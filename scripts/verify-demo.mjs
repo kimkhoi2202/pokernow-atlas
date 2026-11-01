@@ -1,0 +1,17 @@
+import {readFile,writeFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url),A=require('../extension/engine.js');
+const connection=JSON.parse(await readFile(new URL('../../../.secrets/atlas-connection.json',import.meta.url),'utf8'));
+const endpoint='https://frugal-mongoose-110.convex.site',gameId='pglgFh_7C7blFFXBughJp-wrZ';
+if(connection.endpoint!==endpoint||connection.deployment!=='frugal-mongoose-110')throw new Error('Deployment scope mismatch');
+let cursor=null,records=[];
+do {const response=await fetch(endpoint+'/v1/archive',{method:'POST',headers:{Authorization:'Bearer '+connection.token,'Content-Type':'application/json'},body:JSON.stringify({cursor})});if(!response.ok)throw new Error('Archive read failed: '+response.status);const page=await response.json();records.push(...page.hands);cursor=page.done?null:page.cursor;}while(cursor);
+const hands=records.filter(h=>h.gameId===gameId&&h.heroId==='yBVkcZtgdn'&&h.number<=10).sort((a,b)=>a.number-b.number);
+if(hands.length!==10||hands.some((h,i)=>h.number!==i+1||h.status!=='complete'))throw new Error('Expected ten completed demonstration hands');
+if(hands.some(h=>h.heroCards.length!==2||!h.snapshots.length))throw new Error('A hand is missing captured cards or table states');
+const stats=A.stats(hands.flatMap(h=>h.rawEntries));
+const hero=stats.players.find(p=>p.id==='yBVkcZtgdn');
+if(hero.net!==-240)throw new Error('Final chip total did not reconcile');
+const report={verifiedAt:new Date().toISOString(),verifiedAfterGameTabClosed:process.argv.includes('--after-close'),deployment:connection.deployment,gameId,room:'https://www.pokernow.com/games/'+gameId,source:'Installed Chrome extension; no manual log import',participants:'Two controlled test players; no real-money stakes',completedHands:hands.length,hero:'Atlas Learner',startingChips:2000,endingChips:2000+hero.net,netChips:hero.net,metrics:Object.fromEntries(Object.keys(A.definitions).map(k=>[k,A.metric(hero,k)])),hands:hands.map(h=>({number:h.number,status:h.status,cards:h.heroCards,net:h.net,actions:h.rawEntries.length,snapshots:h.snapshots.length,noteSaved:!!h.review?.note}))};
+await writeFile(new URL('../Live Demo/Verification.json',import.meta.url),JSON.stringify(report,null,2));
+console.log(JSON.stringify({deployment:report.deployment,completedHands:report.completedHands,endingChips:report.endingChips,capturedHoleCards:hands.length,withSnapshots:hands.filter(h=>h.snapshots.length).length},null,2));

@@ -1,0 +1,361 @@
+# Atlas 1.5.1: the card grows out of the Atlas button — October 25, 2026
+
+The user asked for the open card's top-right corner to sit on the Atlas button's top-right corner, "so it's like the Atlas button expands out into that card", and asked whether the card would then hide the table. They also asked why the cards looked odd in a fixture screenshot, what "rebuilt from PokerNow's stylesheet" meant, and agreed that shares should read 100% only when they are.
+
+## What changed
+
+- **Docking.** On wide windows the open card's top-right corner is placed on the Atlas button's top-right corner (`dock()` in `content.js`), and the button hides under the card.
+  - The card grows out of the button's square from that corner: a 200 ms scale, with the contents fading in after 45% so nothing is seen squashed. **−**, **Esc** or the toolbar shrink it back into the button.
+  - Reduced motion skips both animations.
+  - Focus moves to the card's **−**, which sits in the button's corner, and returns to the button on close.
+- **Clearance first.** The card docks only when the column under the button stays clear for at least 200 px of every seat, the pot, the board, your seat and the betting buttons.
+  - Taller content scrolls inside the card, with the header and section buttons pinned.
+  - The decision depends only on the table, never on the street's card, so the card does not dock and undock between streets.
+  - The card may narrow to 18em so its left edge clears the board. At 1024×768, for example, it is 271 px wide instead of 280.
+  - With a tray open it extends downwards. It stops above the seats when that leaves 260 px, and never reaches the board, your seat or the buttons.
+  - Otherwise the earlier placement applies, and the button stays visible in its pressed state. That happens when a player sits under the button, when the card is pinned, or on a small window.
+- **Shares.**
+  - The headline, legend, ticker, minimised readout and journal verdict now use whole percentages, with a decimal near either end: `99.6%`, `>99.9%`, `0.3%`, `<0.1%`.
+  - Only a truly pure line (exactly 100%) shows no number. Previously anything from 99.5% up read as pure.
+  - The journal's strategy table now uses the same one-decimal shares as the HUD's Model tray.
+  - `0.9995` now reads `>99.9%`, not `100.0%`.
+- **Fixture fidelity.**
+  - PokerNow's pages load Abril Fatface for card faces alongside Mulish. The fixture loaded only Mulish, so Chrome substituted a cursive font and the fixture's cards looked odd. That was a fixture flaw; Atlas never restyles PokerNow's cards. The fixture now loads both fonts, like PokerNow.
+  - A **Full table** control seats seven folded players in seats 4–10.
+- **Preferences.** `uiVersion` 5 clears any earlier pin once, so the card docks. A look chosen since 1.5 is kept.
+
+## Docking measurements
+
+Fixture, heads-up in seats 1 and 2, facing a bet, real WASM solver. Card and button edges are CSS pixels.
+
+| Window | Docked | Card left, top, width | Card right / top | Button right / top | Seats covered | Players tray | Full table |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2560×1440 | yes | 2243, 433, 280 | 2523 / 433 | 2523 / 433 | 0 | docked, 336 wide | not docked, covers no seat |
+| 1920×1080 | yes | 1613, 325, 280 | 1893 / 325 | 1893 / 325 | 0 | docked, 336 wide | not docked, covers no seat |
+| 1536×864 | yes | 1234, 260, 280 | 1514 / 260 | 1514 / 260 | 0 | docked, 336 wide | not docked, covers no seat |
+| 1440×900 | yes | 1139, 289, 280 | 1419 / 289 | 1419 / 289 | 0 | docked, 336 wide | not docked, covers no seat |
+| 1366×768 | yes | 1066, 231, 280 | 1346 / 231 | 1346 / 231 | 0 | docked, 336 wide | not docked, covers no seat |
+| 1280×800 | yes | 981, 257, 280 | 1261 / 257 | 1261 / 257 | 0 | docked, 336 wide | not docked, covers no seat |
+| 1280×720 | yes | 981, 217, 280 | 1261 / 217 | 1261 / 217 | 0 | docked, 336 wide | not docked, covers no seat |
+| 1024×768 | yes | 738.8, 269, 271.2 | 1010 / 269 | 1010 / 269 | 0 | docked, 271.2 wide | not docked, covers no seat |
+| 900×600 | no | 8, 412.5, 280 | 288 / 412.5 | 887 / 199 | 1 | not docked | not docked, covers 1 seat |
+
+With the full table, a player sits under the button at every size. The card then opens in clear space and covers no seat, except at 900×600. At 900×600, no 18em column beside the button is clear even heads-up, so the earlier placement applies and the card overlaps the edge of one seat.
+
+## Validation
+
+- `npm test`: **44 tests pass**. The share tests now also cover the headline format: pure, `>99.9%`, `99.6%`, `99%`, `66%`, `1%`, `0.3%`, `<0.1%` and `0%`.
+- `npm run check` passes.
+- `npm run test:ui`: **659 assertions pass**.
+  - At 1440×900, 1280×800, 1024×768 and the 24 px default font, the open card's top-right corner sits on the Atlas button's within a pixel, the button is hidden, and no player is covered.
+  - Every tray keeps the card on the button.
+  - A docking scenario checks:
+    - the grow animation starts at the button's size, from the top-right corner;
+    - focus moves to the card's **−**;
+    - the card shrinks back into the button, which is then visible and focused;
+    - reduced motion skips the animation;
+    - with a full table the card opens in clear space without covering a seat;
+    - when the seat empties, the card docks again.
+  - The pill-fallback check now waits for the card to move once PokerNow's column (its anchor) disappears.
+- `npm run test:extension`: **14 assertions pass** on the real unpacked extension, including the docked card's corner on the Atlas button.
+
+**Not validated:**
+- The user's own Chrome at a live table. Apply 1.5.1 with **Reload** in `chrome://extensions` (the card shows 1.5.1 there), then reload the PokerNow tab.
+- Live tables with players in PokerNow's right-hand seats 8–10, beyond the fixture's full-table check.
+- Windows around 900×600, where no 18em column beside the button is clear. The card then takes the earlier placement, which can overlap the edge of a seat.
+
+---
+
+# Atlas 1.5: inside PokerNow's interface — October 25, 2026
+
+After a live heads-up session, the user asked for Atlas's button to blend into PokerNow's interface, "under these 3 buttons". They wanted the card itself to look like part of PokerNow. They also questioned the "256 MB" flop message, and asked whether there really is no preflop strategy, given that heads-up play is different.
+
+## What changed
+
+- **Atlas button in PokerNow's control column.** The globe button sits at the foot of `.top-right-buttons` (sound, and for the owner pause and stop). Its geometry comes from the column, and its size, outline width, bottom edge, corner radius and colours from PokerNow's computed button styles. So it matches PokerNow's scaling and theme, including the portrait row, where it sits to the left. Atlas does not insert anything into PokerNow's React-managed DOM; the button lives in Atlas's own shadow root and is positioned over the column's foot. Hovering shows a PokerNow-style tip. While Atlas is minimised, the current play shows beside the button in the same tip style. If the column is missing or cannot be measured, the old floating pill stands in, with a back-off so render and placement never loop.
+- **PokerNow look (default).**
+  - Mulish (PokerNow's font), PokerNow's `#2F2F2F` panel grey and `#4E4E4E` outlines.
+  - Buttons copy PokerNow's outlined style: a heavier bottom edge, bold uppercase labels and a grey fill when selected.
+  - The header line uses PokerNow's uppercase table-label style.
+  - Paper, Night and System remain in **Settings → Look**. Existing installs move to the PokerNow look once (preferences `uiVersion` 4), and placement returns to Auto.
+- **Never covers PokerNow's controls.** Both control columns and Atlas's button are now protected placement zones, and the owner and blinds line is avoided when possible.
+  - Wide windows rank each side by how much room it has for a typical card, so one spot wins on every street. At 1024×768 the protected column left too little room under the button for the taller turn card.
+  - In portrait, the bar sits just under PokerNow's top controls. The expanded sheet stops above your seat whenever that leaves a usable height.
+- **Plain size limits.** The solver worker reports the tree's real size. The card reads, for example, "Too large to solve live. It needs about 3.4 GB; Atlas can use 256 MB in the browser. Turn and river spots usually fit." A near miss (512 MB or less) still suggests fewer bet sizes. The Model tray no longer repeats the card's headline.
+- **Heads-up default ranges.** Before there is history, a heads-up opener is assumed to play 80% of hands, a caller 65% and a 3-bettor or 4-bettor 24%, instead of the full-table 22% and 45%. History still takes over through the same 40-hand shrinkage.
+- **Honest table shares.** The strategy table shows `<0.1%` and `>99.9%` rather than rounding to `0.0%` or `100.0%`.
+
+## Why the flop said "too large"
+
+The user's flop (3♦ 8♣ 6♠, pot 80, 960 effective, big blind to act, hand #1) was reproduced natively with the bundled `postflop-solver` and the ranges Atlas estimated. Sizes are compressed storage.
+
+| Tree | Memory | Native time per iteration |
+| --- | --- | --- |
+| As configured (50% and all-in bets, 2.5x raises, unlimited) | 3.4 GB | not run |
+| All-in and merging thresholds, raises capped at 1 per street | 2.0 GB | not run |
+| One size per street, all-in the only raise | 521 MB | 0.55 s |
+| Turn on the same board, heads-up-width ranges | 35 to 45 MB | 0.05 s |
+
+Hand combinations (602 × 308) and branching over every turn and river card drive the flop size, not just the raise depth. A converged flop solve also needs hundreds of iterations, which is minutes, not seconds. So the limit is real. Atlas keeps reporting it rather than inventing a flop strategy, and the copy now says so with the actual size.
+
+## Preflop
+
+Atlas has no preflop solution, and none was added. A genuine heads-up preflop strategy needs a solved preflop tree or published solver data with a compatible licence, and neither is bundled. The HUD keeps showing "No preflop strategy" with table math. The user's hand, J♣5♣ in the big blind facing a min-raise to 40 at 10/20, priced a call at 25%. Measured with Atlas's evaluator, which reproduces 85.2% for aces and 34.6% for 7-2 offsuit against a random hand, it had about 50% equity against a random hand, 46% against a top-80% range and 40% against a top-60% range. That makes it a clear defend, not a fold. That analysis is in this note, not in the product.
+
+## Validation
+
+- `npm test`: **44 tests pass**. New tests cover the heads-up priors (opener, caller, 3-bettor, 4-bettor, full table, history taking over), the share formatting edges and both forms of the size message.
+- `npm run check` passes.
+- `npm run test:ui`: **626 assertions pass**. The fixture now carries PokerNow's real control-column markup (sound, pause and stop under PokerNow's live stylesheet) and loads Mulish.
+  - At every size, the Atlas button sits flush under the column (beside it in portrait) at the same size as PokerNow's buttons, with a 24 px minimum.
+  - Minimised, it shows the current play and reopens the card.
+  - PokerNow's control buttons count as protected, like the betting buttons.
+  - The pill fallback appears without the column and gives way to the button when the column returns.
+  - Uppercase is checked everywhere except the PokerNow look's buttons and header line.
+- `npm run test:extension`: **13 assertions pass** on the real unpacked extension.
+
+**Not validated:**
+- PokerNow's icon font does not load on the `127.0.0.1` fixture (it is cross-origin), so the fixture's PokerNow buttons show placeholder squares. In the extension test profile, where PokerNow's hostname maps to the local server, the real sound, pause and stop icons render, and the Atlas button matches them (`Extension test profile/Extension 3 HUD facing a bet.png`).
+- The owner-only pause and stop buttons were reconstructed from PokerNow's stylesheet, because a spectator session does not render them; the placement code measures whatever the column contains.
+- The user's own Chrome at a live table was not exercised. Apply 1.5 with **Reload** in `chrome://extensions`, then reload the PokerNow tab.
+
+---
+
+# Atlas 1.4.2 fix: HUD missing on games opened from PokerNow's start page — October 25, 2026
+
+The user saw no HUD at a two-player table they had just created, even after reloading and using the toolbar button. In their tab, `document.getElementById('pokernow-atlas')` returned `null`, and the page's own console messages were attributed to `/start-game:1`.
+
+## Cause
+
+- **No injection.** PokerNow's create-game page (`/start-game`) switches to `/games/…` without loading a new page. Chrome injects content scripts only on a full page load, and Atlas matched only `/games/*`, so it never attached to games created in that tab. The two-player table was not the cause. Atlas was enabled at 1.4.1 with full site access in the user's only Chrome profile, and its service worker was running. A credential-free test copy, opened as a spectator on the user's actual table URL at their window size (about 1000×490), rendered with no errors. So did a simulated seat holding their 5♣ J♣.
+- **"Extension context invalidated".** An older tab (room `pglgFh…`) still ran the copy that was cut off when the extension reloaded. Its timers kept calling into Chrome and threw that error.
+
+## Fix
+
+- Both content-script entries now match every page on the PokerNow hosts. These are the same hosts already granted in `host_permissions`, so Chrome asks for no new permission. `content.js` starts the HUD whenever the address is a game, checking once a second. Leaving a game removes the HUD, and a later game starts a fresh one.
+- A copy that Chrome no longer answers (`chrome.runtime.id` is unset after a reload) shows **Reload this tab** in place of its advice and table math, stops its timers and observer, and makes no further calls. Settings saves never throw. A game change also stops the old copy's timers, and its message listener ignores further messages.
+- The fixture's mock `chrome.runtime` now has an `id`, as real Chrome does. The version is 1.4.2. Storage, bindings and the backend are unchanged.
+
+## Validation
+
+- `npm test`: **42 pass**. `npm run check` passes.
+- `npm run test:ui`: **603 assertions pass**. A new lifecycle scenario covers:
+  - leaving a game without a page load, which removes the HUD;
+  - opening a game the same way, which starts exactly one fresh HUD;
+  - a disconnected copy, which replaces its advice with the reload prompt and stops reacting to the table, with no errors or warnings.
+- `npm run test:extension`: **13 assertions pass** on the real unpacked extension. A new check loads `/start-game` and switches to a game with `history.pushState`. The HUD appears only after the switch and is removed again on leaving, with no errors.
+
+**Not validated:** the user's own Chrome. Apply the fix with **Reload** on the extension, then reload any tab that is already open.
+
+---
+
+# Atlas 1.4.1 fix: equity warnings at live tables — October 25, 2026
+
+The user's Extensions page showed two warnings from a live table (room `pglgFh_7C7blFFXBughJp-wrZ`): "Atlas calculation unavailable: Invalid Hold’em input". That wording comes from the 1.3 content script, so the entries were logged before 1.4 was loaded. Chrome keeps them until **Clear all**, and its viewer shows the current file at the old line number, which is why line 91 points at unrelated 1.4 markup code. The cause was still present in 1.4.
+
+## Cause
+
+The HUD asks the engine for a random-hand equity estimate (recorded with each snapshot) whenever the table changes. Two short-lived PokerNow states produced input that the engine rightly rejects:
+
+- **Flop mid-flip.** PokerNow turns flop cards over one at a time, so a frame can show a 1- or 2-card board.
+- **Hand changeover.** For a moment, the last hand's board can show beside the new hole cards. If a new hole card is also on that old board, the same card appears twice.
+
+Each rejected request logged a warning. The solver was never affected, because it checks the board against the public log before it runs. The recorder only uses snapshots taken on your turn, which cannot happen mid-deal.
+
+## Fix
+
+- `engine.js` exports `problem(input)`, which gives the reason a request is invalid ("Board is still being dealt", "The same card appears twice", and so on). `simulate()` uses the same rule, so the two cannot drift apart.
+- `content.js` checks the request first and skips frames that are not real spots, without sending or logging anything. The next settled frame has a new key and is estimated normally. A real failure still logs a warning. A stale connection after an extension reload now shows the existing "Reload this tab to reconnect." notice instead of a warning.
+- The version is now 1.4.1, so the Extensions page shows when the reload has taken effect. Storage, bindings and the backend are unchanged.
+
+Reproduced on the fixture before the fix: three warnings, from a 1-card board, a 2-card board, and Q♥ held while Q♥ was still on the old board. After the fix, none of these states sends a request.
+
+## Validation
+
+- `npm test`: **42 tests pass**. A new engine test covers each `problem()` reason and the matching `simulate()` error.
+- `npm run check` passes.
+- `npm run test:ui`: **598 assertions pass**.
+  - A new *flop mid-flip and hand changeover* scenario checks that no request is sent for 1- or 2-card boards or for the changeover frame, that real boards before and after are still estimated, and that nothing is logged.
+  - The other HUD scenarios now also fail on any Atlas console warning, not only on page errors.
+  - The list probe now restores lazy rendering only after measuring row contents. The stress-library check had started failing at 390×844 because off-screen groups fell back to placeholder heights in the middle of the probe. With every group rendered, no row contents overflow, so this was a test bug and the journal is unchanged.
+- `npm run test:extension`: **11 assertions pass** on the real unpacked extension in an isolated profile. The game-page check now also fails on Atlas console warnings.
+
+**Not validated:** a live PokerNow table in the user's own Chrome. After pressing **Reload**, clear the old entries on the Extensions page and reload any open PokerNow tabs.
+
+---
+
+# Atlas 1.4 design refinement — October 24, 2026
+
+After using 1.3, the user asked for a cleaner, more minimal design without generic "AI-designed" tells. They pointed to coloured accent strips, nested boxes, middots and em dashes, uppercase monospace labels, the logo and loose alignment. They also wanted an auto-resizing notes field that looks like a note, and components, especially the replay transport, that work smoothly. Data contracts are unchanged, apart from one metadata field (`basis`) on estimated ranges so the interface can say honestly where a range came from. Existing hands, notes, perspectives and queued uploads carry over. No backend redeploy was needed, and none was done.
+
+## What changed
+
+- **Type and colour.** One sans typeface with tabular numbers; the notes keep a serif. All labels are sentence case, with no uppercase micro-labels and no monospace. Colour appears only where it carries meaning: suits, results, the strategy mix and status. Selected and current items get a quiet fill, never an accent stripe.
+- **Structure.** Section boxes, the stage's grid paper, chips, keyboard-hint pills and dashed placeholders are gone. Sections are separated by space, with hairlines only under column headings. The masthead is the word Atlas. Separator glyphs (· — › ★ ◆ ✓ ✕) are gone from the interface.
+- **Notes.** A borderless ruled page that grows with its text (`field-sizing: content`, with a script fallback). It has no resize handle, and its review prompts sit in the placeholder.
+- **Transport.** It is a custom slider whose thumb and fill glide between steps, with exact tick alignment and orange marks for captured decisions. It supports click, drag, touch (a vertical swipe still scrolls), arrow keys, Home and End, PageUp and PageDown, and Space. Play turns into replay at the end. The layout stacks when its own column is narrow, using a container query.
+- **HUD.** The header line is the drag handle, so there is no grip glyph. The strategy share shows only for mixed spots and is never rounded up to 100%. ΔEV differences inside the solve's convergence gap read as about 0, with no "best" label. Model details sit behind *Assumptions*. Each range says whether it came from earlier hands at this table, from a default, or from Settings.
+
+## Independent review
+
+Two review rounds ran as workflows. Each round had four reviewers with different focuses (visual minimalism, alignment and typography, journal behaviour, HUD behaviour and copy), and each reviewer was followed by an adversarial verifier that tried to refute every finding against the code, the screenshots and live probes. Round one confirmed 85 findings and refuted 10. Round two confirmed that 70 of them were fully fixed and found 27 remaining items and regressions, all of which were then fixed. The more important fixes:
+
+1. **Results hidden leaked hand length and outcome.** The "17 later actions are hidden" count, a "Skip to the end" label on hands that end preflop, the scrubber's scale and `aria-valuemax`, the decision count and the hand-details log counts all hinted at how far a hand went. With results hidden, the scrubber now uses an open-ended scale that depends only on the current step, and that scale is frozen during a drag so the thumb stays under the pointer. Counts are withheld until the end. A check now confirms that a long hand and a short hand look the same at step 1.
+2. **Notes could lose keystrokes.** Text typed while a save was in flight was marked saved but never stored, and a failed save after switching hands was dropped. Notes and flags now have separate save counters. Unsaved text is held per hand and retried, and a check simulates a slow worker.
+3. **Shortcuts died after clicking a hand.** On narrow screens, arrow keys in the list opened hands. On mobile, Space on a row drove the hidden replay. Home and End changed hands instead of stepping. All of these are fixed and checked.
+4. **HUD placement.**
+   - A taller card kept an old position and covered Bet/Check/Fold at 1024×768.
+   - Pinned trays ignored the table.
+   - A 1-pixel click jitter pinned the card.
+   - Pinning or nudging while a tray was open stored the tray's geometry.
+   - Large text on a mid-size window gave a card wider than a third of the window.
+
+   Placement now uses a stable reference height, slides side anchors into gaps between table elements, re-checks a kept position, and switches large-text windows to the ticker. Checks cover bet-then-turn stability and large text at 1024×768.
+5. **HUD honesty and noise.**
+   - A redundant second solve hid a finished strategy for about 18 s after an unsupported spot.
+   - The not-converged caveat was missing from the ticker and pill.
+   - A routine upload showed an orange attention dot.
+   - Identical consecutive strategies were not announced.
+   - The Hands tray showed results while the journal hid them.
+   - A newline in a range field produced a misleading "Solver unavailable".
+6. Smaller fixes: suit colours lost on the first board card and in mobile seats and showdown rows; alignment of headings, controls, pager and masthead edges; focus restoration when a control is disabled or replaced; equal segmented controls; readable 11.4 px minimum HUD labels; dialog actions staying disabled while busy; and the development deployment name removed from user-facing copy.
+
+## Automated validation
+
+- `npm test`: **41 tests pass**. A new guard test rejects separator glyphs in rendered copy and uppercase or monospace labels and inset accent shadows in both stylesheets, and requires the notes to auto-size without a resize handle. Helper tests cover strategy shares, size labels and range sources.
+- `npm run check`: JavaScript syntax and Convex TypeScript pass.
+- `npm run test:ui`: **592 assertions pass** on the local fixture in throwaway Chrome for Testing profiles, under the same seven conditions as 1.3 plus 24 px text at 1024×768. New checks cover:
+  - the design rules: no stripes, uppercase or monospace in computed styles; the logo-free masthead; one-line filters; baseline-aligned rows;
+  - notes growing and shrinking, and the slow-save race;
+  - scrubber clicks, mark alignment, drags, keys and hidden-mode stability;
+  - results-hidden leaks;
+  - HUD dragging, Auto placement, street-to-street stability, and large text.
+- `npm run test:extension`: **11 assertions pass** for the real unpacked extension (sanitized copy, no credentials) in an isolated profile, including the journal showing the live solve recorded at its decision.
+
+Screenshots and both reports are in `UI Evidence/`. Its README is generated from the reports.
+
+## Not validated in this session
+
+The 1.3 limits below still apply. In particular, the user's own Chrome at a live PokerNow table was not exercised. Applying 1.4 needs **Reload** on the extension and a reload of open PokerNow tabs. Touch scrubbing was checked with CDP touch emulation, not on a physical touch screen.
+
+---
+
+# Atlas 1.3 redesign — October 24, 2026
+
+The HUD, player statistics, history, settings and review app were rebuilt with a new design system ("Field Notes"). Data contracts are unchanged: `archive:*` and `atlas:*` messages, IndexedDB stores, snapshot/analysis fields and Convex sync. The only background change is the optional `hand` parameter on `atlas:open-review`, which is validated to belong to the same PokerNow game. Existing hands, notes, perspectives and queued uploads carry over. No backend redeploy was needed, and none was done.
+
+## The reported overlap: measured root cause
+
+The bug was reproduced in the 1.2 review page at 1280×800 with 15 fixture hands. Every `.hand-item` row had a **42 px border box while its content needed 92 px**.
+
+1. `#hand-list` was a column flexbox capped at `max-height: calc(100dvh - 360px)` with `overflow: auto`.
+2. A global `button { min-height: 42px }` gave every row an explicit minimum height. An explicit `min-height` replaces a flex item's automatic, content-based minimum.
+3. With the default `flex-shrink: 1`, the rows were squeezed to fit the capped list. Their three lines (title/status, an 18 px Georgia card line, date/review state) spilled across the following rows. This is the user's screenshot.
+4. The `360px` magic number assumed a fixed header height, so wrapping filter chips or larger fonts made the cap wrong. The mobile `min-height: 122px` override was a fixed-height patch. Rows also used `space-between` lines with no wrapping, so long names collided sideways.
+
+**1.3 layout:** rows are block-level grid items in normal flow. Heights are intrinsic, with no row minimum heights and no shrinkable flex items. The list's height comes from the page grid (`minmax(0,1fr)` and `min-height: 0`), not a `calc()`. Every text container can wrap. The automated check asserts that no row overlaps the next and no row's content exceeds its box. It runs under every condition below, including a 400-hand library.
+
+## Other problems in the 1.2 interface
+
+- The desktop sidebar zoomed PokerNow's `#main-container` with CSS `zoom` and computed margins. That trick is removed. Atlas now measures PokerNow's own elements and docks in clear space.
+- Every tick (2 s, plus each table mutation) rebuilt the whole HUD with `innerHTML`, which destroyed focus and the caret in settings fields mid-typing. A focus-preserving DOM patcher (`AtlasUI.morph`) replaces it.
+- The 1.2 mobile card covered the top of the table, including the pot, and PokerNow's top controls.
+
+## Problems found by testing the new UI, and fixed
+
+1. On desktop, an open tray covered PokerNow's CHECK and FOLD buttons. Tray columns now take the tallest stretch that stays clear of the board, your seat and the betting controls.
+2. Switching trays lost keyboard focus: the patcher rebuilt the siblings after a replaced keyed node. It now removes departed keyed nodes first.
+3. On short screens the expanded sheet clipped its own dock, which became unclickable. The body between the pinned header and dock now scrolls, and viewports under 520 px tall use the one-line ticker.
+4. On a landscape phone (844×390) and at 200% zoom, the card overlapped the board. Both now use the ticker.
+5. With no cloud connection, the HUD said "9 waiting for cloud backup". The not-connected state now takes precedence: "Recording · saved on this device … Cloud archive not connected".
+6. The drag handle was 22 px wide and "Why this play" was 17 px tall. Targets are now at least 24 px at every text size.
+7. Two paper-theme text colours measured 4.27–4.30:1 on the darker surface. They are darkened to at least 4.7:1. All documented text pairs pass WCAG AA in both themes.
+8. The search placeholder promised player search, but stored summaries index only your own name. The copy now says "Hand #, table or note".
+9. The HUD could overwrite a preference changed in the journal. It now merges stored preferences; only its open/minimised state stays per tab.
+10. At a 24 px default font the HUD card grew to about 440 px. The base size is capped at 18 px; Atlas's own S–XL setting still scales it.
+11. The replay stepped through log bookkeeping lines, and the pot read 0 at the end of a hand. Steps now skip bookkeeping lines, and the awarded pot is shown.
+12. Sticky street headers in the action list let rows peek out beneath them. They are now non-sticky.
+
+## Automated validation
+
+- `npm test`: **40 tests pass**. These are the 31 existing tests plus 9 new ones covering:
+  - replay state never reading past the current step;
+  - seat positions from the dealer;
+  - captured-decision grouping;
+  - every solver reason classified as wait, scope, limit or error;
+  - exact sizing and ΔEV formatting;
+  - journal deep-link validation;
+  - manifest and HUD script loading;
+  - an assertion that the HUD never applies CSS `zoom` to the page.
+- `npm run check`: JavaScript syntax and Convex TypeScript pass.
+- `npm run test:ui`: **389 assertions pass** on the local fixture in a throwaway Chrome for Testing 151 profile. Conditions: 1440×900, 1280×800, 1024×768, 390×844, 844×390, 200% zoom and a 24 px default font. The assertions cover:
+  - HUD placement: inside the viewport; clear of the betting buttons, hero cards and board, checked with both rectangles and `elementFromPoint` hit-testing; open trays leaving the betting buttons and hero cards clickable; header, dock and pill controls on top and clickable.
+  - Layout and accessibility: no horizontal overflow; accessible names; 24 px targets; journal rows never overlapping or clipped (400-hand stress, desktop and mobile); no clipped containers.
+  - Journal behaviour: the spoiler shield; the awarded pot at the last step; notes, reviewed and saved flags persisting across a reload; filters and search; keyboard (arrows, J/K, /, Esc); the archive dialog.
+  - Solver honesty: real WASM strategies for river and facing-a-bet spots; the broad flop reported as a 256 MB limit; preflop and multiway showing no recommendation.
+  - HUD behaviour: keys typed in Atlas fields never reaching PokerNow's shortcuts; background rerenders keeping focus and caret; theme and text size applying immediately.
+- `npm run test:extension`: **11 assertions pass** for the **real unpacked extension** (a sanitized copy with no credentials) in an isolated Chrome for Testing profile, with PokerNow hostnames mapped to a local HTTPS fixture. Verified:
+  - the service worker starts, and content-script injection puts the HUD on a PokerNow game URL;
+  - the offscreen WASM solver returns strategies for the river and facing-a-bet spots;
+  - the flop spot reports the solver limit;
+  - a HUD hand row opens the `chrome-extension://` journal deep-linked to that hand, and the journal lists the hands the real recorder saved;
+  - the live solve is stored with its captured decision and shown in the journal;
+  - neither page logs errors.
+
+Screenshots and both JSON reports are in `UI Evidence/` (see its README). Fixture captures are labelled **LOCAL PREVIEW** and isolated-profile captures **EXTENSION TEST PROFILE**.
+
+## Not validated in this session
+
+- **The user's installed extension in their regular Chrome profile at a live PokerNow table was not exercised.** The browser automation available here drives separate test browsers, not the user's Chrome. Applying 1.3 needs **Reload** on the existing extension and a reload of open PokerNow tabs. A short live check at a real table remains the final step. The 1.2 note still applies: browser tools could not observe the user's `chrome-extension://` pages, and no workaround was attempted.
+- **Cloud backup and restore were not exercised by the new UI tests.** The fixture simulates the transport, and the isolated profile deliberately has no recording key. The recorder and Convex code paths are unchanged and remain covered by the existing unit tests and the earlier authenticated readbacks.
+- The fixture models a two- or three-seat table. Placement relies on PokerNow class names verified against PokerNow's public CSS, but crowded 9–10 seat layouts were not observed live.
+- PokerNow's portrait layout is approximated in the fixture, calibrated against the real 390×844 capture from the 1.2 demo. Desktop Chrome narrow windows and responsive mode are the supported surface; Chrome on phones does not run extensions.
+- The T3 in-app preview browser could evaluate scripts, but its screenshot capture timed out in this environment, so every screenshot comes from Chrome for Testing. All viewport, zoom and font overrides applied only inside throwaway profiles, which are deleted after each run.
+
+---
+
+# Atlas 1.2 decision update
+
+The minimal interface and packaged local solver were reloaded into the existing Chrome installation. The real controlled test room continued at hand #11. On the turn Jh 3d 7h 2c with Ac 7c, pot 400, no bet to call, the solver returned Bet 200 83.6% / Check 16.4%, root exploitability 0.436% of pot, 80 iterations, compressed storage 13.5 MB, approximately 2.4 seconds. The result, complete model inputs and captured decision were independently read back from the bound Convex archive. `Decision Demo/Verification.json` is the readback report.
+
+The same hand's broad flop tree exceeded the 256 MiB storage guard and showed no recommendation. That is an explicit coverage limitation, not a successful flop solve. There is no preflop or multiway solution installed. Historical range construction remains heuristic and is labeled separately from the CFR engine.
+
+31 automated tests passed, including a real WASM solve with an off-tree 37-chip bet, frequency normalization, zero folding with the nuts, exact action/stack reconstruction, unsupported/stale-state rejection, hole-card-independent range construction and no future-history leakage. JS and Convex TypeScript checks passed. The installed review page's new analyze controls were not browser-validated because the browser blocks its extension protocol; the solver/review service is covered by direct tests. No workaround of that protected page was used for the demo screenshots.
+
+The final mobile check found that PokerNow omits the desktop game-type element in portrait mode; the adapter now recognizes the visible NLH label, with a regression test. The compact mobile strip, Settings access and return to Decision were checked in the actual installed extension at 390×844. The override was cleared.
+
+The original 1.1 verification below is retained for history. Its pending payout-adapter reload was applied as part of the 1.2 update. Older screenshots show the former larger UI.
+
+---
+
+# Verification — October 24, 2026 · Version 1.1
+
+## Installed Chrome test
+
+The user installed and enabled PokerNow Atlas 1.1.0. The loaded source folder was confirmed in Chrome’s existing extension details. The real HUD ran in the user’s regular Chrome profile. Earlier agent-created test tabs did not have the installed extension; those tabs were not used as evidence of installation.
+
+Played **ten completed hands** in the private play-chip room `pglgFh_7C7blFFXBughJp-wrZ`, using two controlled players, Atlas Learner and Atlas Demo. Actions covered calls, raises, three-bets, folding to raises/three-bets, continuation betting, a check-raise and four showdowns. The room was left between hands with automatic dealing disabled. No strangers or real-money stakes were involved.
+
+The installed extension automatically stored all ten hands without manual log import. Authenticated readback from **khoilam / poker-now-tracker / development frugal-mongoose-110** verified ten complete records, all with both hero cards and captured table states. Final chips reconcile from 2,000 to 1,760: **−240**. Hero statistics reconcile to **60% VPIP (6/10), 30% PFR (3/10), 25% 3-bet (1/4), 50% flop c-bet (1/2)** and one recorded check-raise. The nine older disposable-game records remain separate.
+
+`Live Demo/Verification.json` is the cloud readback report. `scripts/verify-demo.mjs` reproduces the check with the local scoped recording connection; it does not print credentials. The final cloud check is repeated after closing the recorded game tab.
+
+## Bugs found and fixed
+
+The first installed run exposed the service worker’s native fetch receiver requirement. The recorder now binds fetch to the global scope. Reloading the existing extension applied the fix; public logs and cloud sync then worked throughout the ten-hand test. A regression test checks the receiver.
+
+PokerNow displays pending winnings separately from its stack number between hands, such as `1560 + 200`. A targeted adapter patch adds the pending prize to the HUD stack; its regression test passes. This latest source change still needs an extension reload to apply to the running installation. The screenshots captured before that reload retain PokerNow’s separate payout display. Net results and archived chip totals are correct independently.
+
+## Screenshots and UI checks
+
+`Live Demo/*.jpg` are actual Chrome captures of the installed extension on the real PokerNow room: preflop/turn/flop odds, a call decision with pot math, ten saved hands, player metrics and a 390-pixel responsive history drawer. Viewport overrides were cleared after capture. The live PokerNow site remained muted.
+
+The replay page was opened through the HUD’s Open hand review control. Browser tools rejected observing its `chrome-extension://` URL and explicitly prohibited alternate routes to the same content; no workaround was used and no installed replay screenshot is claimed. Earlier `Hand Review.jpg` and other files named Preview remain clearly labeled local harness images, with simulated Chrome/cloud transport. Replay, notes, bookmarks and reviewed-state persistence were previously tested in that harness.
+
+## Automated and backend checks
+
+**25 tests pass**, plus JavaScript syntax and Convex TypeScript checks. Coverage includes all 2,598,960 five-card hands, seven-card comparisons, exact distributions, splits, dead/revealed cards, call-to amounts, player-stat denominators, lossless history merge, sequential card flips, IndexedDB reopen, offline queue/retry, edits during uploads, close cutoffs and newer-note preservation on restore. The fetch receiver and pending-payout cases are covered by regressions.
+
+The backend was deployed and typechecked at the exact development deployment. Missing and invalid recording keys both return 401. Internal archive functions are reached through authenticated HTTP actions. The extension receives only the recording connection; deployment credentials remain in ignored local files.
+
+The install ZIP excludes private config, credentials, environment files and dependency directories. Live game recording/cloud upload are now confirmed. Service-worker recovery after a full browser restart and the installed replay controls remain unverified; automated/local harness checks are not presented as those end-to-end checks.

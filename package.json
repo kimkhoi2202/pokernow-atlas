@@ -1,0 +1,20 @@
+{
+  "name": "pokernow-atlas",
+  "version": "1.5.2",
+  "private": true,
+  "description": "Local-first Chrome extension for PokerNow: decision HUD, local solver, player stats and hand journal",
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "check": "node scripts/check.mjs",
+    "test:ui": "node scripts/ui-check.mjs",
+    "test:extension": "node scripts/extension-check.mjs",
+    "build:solver": "python3 scripts/build-solver.py"
+  },
+  "dependencies": {
+    "convex": "1.48.0"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.4",
+    "typescript": "5.9.3"
+  }
+}

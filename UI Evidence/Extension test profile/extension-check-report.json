@@ -1,0 +1,133 @@
+{
+  "generatedAt": "2026-10-25T23:01:53.798Z",
+  "surface": "Real unpacked extension (sanitized copy, no credentials) in an isolated Chrome for Testing profile; PokerNow hostnames resolved to a local HTTPS fixture. Not the user’s installed Chrome extension or data.",
+  "passed": 14,
+  "failed": 0,
+  "results": [
+    {
+      "name": "Unpacked extension loaded and its service worker started",
+      "ok": true,
+      "detail": "admccjkmockfdflocgggjfgdacdodkdf"
+    },
+    {
+      "name": "Content scripts injected the HUD on the PokerNow game URL",
+      "ok": true
+    },
+    {
+      "name": "Offscreen WASM solver produced a strategy through the service worker (river, checked to you)",
+      "ok": true,
+      "detail": "Bet 20>99.9%"
+    },
+    {
+      "name": "Facing a bet: solver returns a strategy with exact call sizing",
+      "ok": true,
+      "detail": "Raise to 75"
+    },
+    {
+      "name": "The open card sits on the Atlas button, top-right corners together",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "dx": 0,
+        "dy": 0,
+        "hidden": true
+      }
+    },
+    {
+      "name": "Broad flop tree is reported as a solver limit, not a recommendation",
+      "ok": true,
+      "detail": "Too large to solve live"
+    },
+    {
+      "name": "HUD hand row opens the journal deep-linked to that hand",
+      "ok": true,
+      "detail": "chrome-extension://gnbkomhmlilmmnpfiobjcpmeddpaakkh/review.html?game=atlas-preview&hand=https%3A%2F%2Fwww.pokernow.com%7Catlas-preview%7C9%7CyBVkcZtgdn"
+    },
+    {
+      "name": "Journal (chrome-extension:// page) selected the deep-linked hand",
+      "ok": true,
+      "detail": "9"
+    },
+    {
+      "name": "Journal lists the hands recorded by the real recorder",
+      "ok": true,
+      "detail": 9
+    },
+    {
+      "name": "Live solver result was recorded with the captured decision and shows in the journal",
+      "ok": true,
+      "detail": {
+        "saved": [
+          "Solved"
+        ],
+        "shown": "Bet 20>99.9%"
+      }
+    },
+    {
+      "name": "No errors or Atlas warnings on the game page",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "No errors on the journal page",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "A game opened without a page load (from /start-game) gets the HUD",
+      "ok": true,
+      "detail": {
+        "early": false,
+        "joined": true
+      }
+    },
+    {
+      "name": "Leaving the game without a page load removes the HUD, with no errors",
+      "ok": true,
+      "detail": {
+        "left": true,
+        "errors": []
+      }
+    },
+    {
+      "name": "Cloud transport",
+      "ok": true,
+      "info": true,
+      "detail": "Sanitized copy has no recording connection; Convex host mapped to a closed port. Cloud backup was not exercised here."
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "Extension 1 HUD river.png",
+      "caption": "Real unpacked extension in an isolated test profile: river decision solved by the offscreen WASM solver."
+    },
+    {
+      "file": "Extension 2 HUD model details.png",
+      "caption": "Real extension: model details (ranges, tree, convergence) for the live solve."
+    },
+    {
+      "file": "Extension 3 HUD facing a bet.png",
+      "caption": "Real extension: facing a 30-chip river bet. The card sits on the Atlas button under PokerNow’s sound, pause and stop."
+    },
+    {
+      "file": "Extension 4 HUD flop limit.png",
+      "caption": "Real extension: the broad flop tree exceeds the memory guard; no advice is invented."
+    },
+    {
+      "file": "Extension 5 HUD hands tray.png",
+      "caption": "Real extension: hands recorded in this test profile, with local-only status (no cloud connection in the sanitized copy)."
+    },
+    {
+      "file": "Extension 6 journal recorded hand.png",
+      "caption": "Real extension journal (chrome-extension:// page in the isolated test profile): hand #8 with the live solve recorded at the decision."
+    },
+    {
+      "file": "Extension 7 journal mobile.png",
+      "caption": "Real extension journal at 390×844."
+    },
+    {
+      "file": "Extension 8 HUD mobile.png",
+      "caption": "Real extension HUD at 390×844: one-line ticker above the table."
+    }
+  ]
+}

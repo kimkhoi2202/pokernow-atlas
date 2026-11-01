@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" data-theme="paper" data-suits="two"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Atlas hand journal</title><link rel="stylesheet" href="review.css"></head><body>
+<a class="skip" href="#hand">Skip to the selected hand</a>
+<div class="app" id="app" data-view="library">
+  <header class="masthead">
+    <a class="brand" href="review.html">Atlas</a>
+    <div class="mast-tools">
+      <span class="sync-note" id="sync-text" hidden></span>
+      <button class="switch" id="shield" type="button" role="switch" aria-checked="true" title="Keep later actions and results hidden until you step to them"><span>Hide results</span><span class="track" aria-hidden="true"></span></button>
+      <button class="btn quiet icon" id="theme" type="button"></button>
+      <button class="btn quiet" id="open-archive" type="button" aria-haspopup="dialog" aria-controls="archive"><span class="dot" id="sync-dot" aria-hidden="true"></span><span>Archive</span></button>
+    </div>
+  </header>
+  <div class="banner" id="banner" role="alert" hidden></div>
+  <div class="workspace">
+    <aside class="index" id="index" aria-labelledby="index-title">
+      <div class="index-head">
+        <h1 id="index-title">Hands <span class="count" id="count"></span></h1>
+        <label class="search"><span class="sr">Search hands</span><input id="search" type="search" placeholder="Hand number, table or note" autocomplete="off" spellcheck="false"></label>
+        <label class="select" id="table-select" hidden><span class="sr">Table</span><select id="table-filter"><option value="">All tables</option></select></label>
+        <div class="seg filters" id="filters" role="group" aria-label="Show"></div>
+      </div>
+      <div class="list" id="list" aria-busy="true"></div>
+    </aside>
+    <main class="hand" id="hand" tabindex="-1"></main>
+  </div>
+</div>
+<dialog class="dialog" id="archive" aria-labelledby="archive-title"></dialog>
+<p class="sr" id="live" role="status" aria-live="polite"></p>
+<input type="file" id="connection-file" accept=".json,application/json" hidden>
+<script src="engine.js"></script><script src="history-core.js"></script><script src="decision-core.js"></script><script src="ui-core.js"></script><script src="review.js"></script></body></html>

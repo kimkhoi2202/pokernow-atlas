@@ -1,0 +1,558 @@
+#!/usr/bin/env node
+/* Automated layout/interaction checks for the Atlas HUD and hand journal on the local
+ * fixture (tests/preview). Uses a throwaway headless Chrome profile; never touches the
+ * user's browser, installed extension, IndexedDB or Convex archive.
+ *   node scripts/ui-check.mjs                 run assertions
+ *   node scripts/ui-check.mjs --capture DIR   also save screenshots + report to DIR */
+import {launch,sleep} from './cdp.mjs';
+import {spawn} from 'node:child_process';
+import {mkdir,writeFile} from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const root=fileURLToPath(new URL('../',import.meta.url)),argv=process.argv.slice(2);
+const captureDir=argv.includes('--capture')?path.resolve(argv[argv.indexOf('--capture')+1]||path.join(root,'UI Evidence','Fixture')):null;
+const only=argv.includes('--only')?argv[argv.indexOf('--only')+1]:'';
+const BASE='http://127.0.0.1:8766',results=[],shots=[];let failures=0;
+const check=(name,ok,detail)=>{results.push({name,ok:!!ok,detail});if(ok)console.log('  ✔',name);else{failures++;console.log('  ✖',name,detail===undefined?'':JSON.stringify(detail).slice(0,500));}};
+const note=(name,detail)=>{results.push({name,ok:true,info:true,detail});console.log('  ·',name,JSON.stringify(detail).slice(0,300));};
+
+async function ensureServer(){
+  try{if((await fetch(BASE+'/games/atlas-preview')).ok)return null;}catch{}
+  const proc=spawn('python3',[path.join(root,'tests/preview/server.py')],{stdio:'ignore'});
+  for(let i=0;i<60;i++){await sleep(200);try{if((await fetch(BASE+'/games/atlas-preview')).ok)return proc;}catch{}}
+  throw new Error('Fixture server did not start');
+}
+async function shot(page,name,caption,opts={}){
+  if(!captureDir)return;const file=path.join(captureDir,name+'.png');
+  // Full-page captures stitch the whole document; pin the fixture label to the top instead of leaving a fixed copy mid-page.
+  if(opts.full)await page.eval(`(()=>{const b=[...document.body.children].find(e=>/LOCAL PREVIEW/.test(e.textContent||'')&&e.style.position==='fixed');if(b){b.style.position='absolute';b.style.top='4px';b.style.bottom='auto';}})()`);
+  await page.screenshot(file,opts);shots.push({file:path.basename(file),caption});
+}
+
+/* ---------- In-page probes ---------- */
+const HUD=`document.getElementById('pokernow-atlas').shadowRoot`;
+const HUD_PROBE=`(()=>{
+  const host=document.getElementById('pokernow-atlas'),root=host?.shadowRoot;if(!root)return {missing:true};
+  const surface=root.querySelector('.panel,.ticker,.pill')||root.querySelector('.launch');if(!surface)return {missing:true};
+  const vw=document.documentElement.clientWidth,vh=innerHeight,box=e=>{const b=e.getBoundingClientRect();return {x:b.left,y:b.top,w:b.width,h:b.height};};
+  const inter=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
+  const guarded=[...document.querySelectorAll('.game-decisions-ctn .action-buttons button,.you-player .table-player-cards .card-container,.table-cards .card-container,.top-right-buttons button,.top-buttons button')].filter(e=>e.getBoundingClientRect().width>2);
+  const label=e=>e.closest('.table-cards')?'board card':e.closest('.you-player')?'hero card':e.closest('.top-right-buttons,.top-buttons')?'PokerNow '+e.textContent.trim().toLowerCase():e.textContent.trim().slice(0,18)||'control';
+  const s=box(surface),r=surface.getBoundingClientRect();
+  const overlaps=guarded.map(e=>({what:label(e),area:Math.round(inter(s,box(e)))})).filter(o=>o.area>0);
+  const covered=guarded.filter(e=>{const b=e.getBoundingClientRect();return [[b.left+b.width/2,b.top+b.height/2],[b.left+3,b.top+3],[b.right-3,b.bottom-3],[b.left+3,b.bottom-3],[b.right-3,b.top+3]].some(([x,y])=>x>=0&&y>=0&&x<vw&&y<vh&&document.elementFromPoint(x,y)===host);}).map(label);
+  const overflow=[...root.querySelectorAll('.panel,.tray,.ticker,.pill,.live,.math,.dock,.bar,.prow,.hrow,.kv,.field,.mgrid')].filter(e=>e.getClientRects().length&&e.scrollWidth>e.clientWidth+1).map(e=>e.className.split(' ')[0]);
+  const shown=e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';
+  const controls=[...root.querySelectorAll('button,input:not([type=file]),select,textarea,summary')].filter(shown);
+  const name=e=>e.getAttribute('aria-label')||e.textContent.trim()||e.labels?.[0]?.textContent.trim()||e.title;
+  const unnamed=controls.filter(e=>!name(e)).map(e=>e.outerHTML.slice(0,90));
+  const small=controls.filter(e=>{if(e.type==='checkbox')return false;const b=e.getBoundingClientRect();return b.width<24||b.height<24;}).map(e=>(name(e)||'?').slice(0,24)+' '+Math.round(e.getBoundingClientRect().width)+'x'+Math.round(e.getBoundingClientRect().height));
+  const pinned=[...root.querySelectorAll('.bar button,.dock button,.ticker button,button.pill,button.lb')].filter(shown);
+  const lb=root.querySelector('.lb'),col=document.querySelector('.top-right-buttons'),pnb=col?.querySelector('button');
+  const launch=lb&&pnb?{box:box(lb),column:box(col),button:box(pnb),readout:root.querySelector('.lread')?.textContent.trim()||null,expanded:lb.getAttribute('aria-expanded')}:null;
+  const unreachable=pinned.filter(e=>{const b=e.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2;if(x<0||y<0||x>=vw||y>=vh)return true;const hit=root.elementFromPoint(x,y);return !(hit&&(hit===e||e.contains(hit)));}).map(e=>e.getAttribute('aria-label')||e.textContent.trim().slice(0,20));
+  // Docking: the open card's top-right corner on the Atlas button's, with the button hidden under it.
+  const panel=root.querySelector('.panel'),dock=panel&&lb?{docked:root.querySelector('.atlas').hasAttribute('data-docked'),card:box(panel),button:box(lb),hidden:getComputedStyle(root.querySelector('.launch')).visibility==='hidden'}:null;
+  const seatsCovered=[...document.querySelectorAll('.table-player:not(.table-player-seat)')].filter(e=>e.getClientRects().length&&inter(s,box(e))>0).map(e=>e.querySelector('.table-player-name')?.textContent.trim()||'seat');
+  const tray=root.querySelector('.tray');
+  return {unreachable,dock,seatsCovered,kind:surface.className.split(' ')[0],rect:{x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height)},inViewport:r.left>=-.5&&r.top>=-.5&&r.right<=vw+.5&&r.bottom<=vh+.5,overlaps,covered,overflow,unnamed,small,
+    tray:tray?{scrollable:tray.scrollHeight>tray.clientHeight,height:Math.round(tray.clientHeight)}:null,launch,verdict:root.querySelector('.verdict,.tk-verdict,.pill span')?.textContent.trim()};
+})()`;
+const LIST_PROBE=`(()=>{
+  // Off-screen groups skip rendering (content-visibility:auto) and report placeholder geometry, so lay them all out first.
+  const groups=[...document.querySelectorAll('.list .group')];groups.forEach(g=>g.style.contentVisibility='visible');
+  const rows=[...document.querySelectorAll('.list .row')].filter(r=>r.getClientRects().length),rect=rows.map(r=>r.getBoundingClientRect());
+  let overlaps=0;for(let i=1;i<rect.length;i++)if(rect[i].top<rect[i-1].bottom-.5&&rect[i].left<rect[i-1].right)overlaps++;
+  const clipped=rows.filter(r=>r.scrollHeight>r.clientHeight+1||r.scrollWidth>r.clientWidth+1).length;
+  let escaping=0;rows.forEach((r,i)=>{for(const c of r.children){const b=c.getBoundingClientRect();if(b.width&&(b.bottom>rect[i].bottom+.5||b.top<rect[i].top-.5||b.right>rect[i].right+.5||b.left<rect[i].left-.5))escaping++;}});
+  // Restore lazy rendering only after every measurement, or later groups fall back to placeholder heights mid-probe.
+  groups.forEach(g=>g.style.contentVisibility='');
+  const heights=rect.map(b=>Math.round(b.height));return {rows:rows.length,overlaps,clipped,escaping,minHeight:Math.min(...heights),maxHeight:Math.max(...heights)};
+})()`;
+const PAGE_PROBE=`(()=>{
+  const d=document.documentElement,visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('dialog:not([open])');
+  const controls=[...document.querySelectorAll('button,input:not([type=file]),select,textarea,summary,a[href],[role=slider]')].filter(visible).filter(e=>!e.classList.contains('skip'));
+  const name=e=>e.getAttribute('aria-label')||(e.getAttribute('aria-labelledby')&&document.getElementById(e.getAttribute('aria-labelledby'))?.textContent)||e.labels?.[0]?.textContent||e.textContent.trim()||e.title||e.placeholder;
+  const textOverflow=[...document.querySelectorAll('.hand-head,.stage,.transport,.notebook>section,.index-head,.masthead,.seats,.moves,.seat,.move,.decision,.kv,.dlg,.row')].filter(visible).filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className.split(' ')[0]);
+  return {hOverflow:Math.max(0,d.scrollWidth-d.clientWidth),textOverflow,unnamed:controls.filter(e=>!String(name(e)||'').trim()).map(e=>e.outerHTML.slice(0,100)),
+    small:controls.filter(e=>{if(['range','checkbox'].includes(e.type))return false;const b=e.getBoundingClientRect();return b.width<24||b.height<24;}).map(e=>String(name(e)||'?').trim().slice(0,24)+' '+Math.round(e.getBoundingClientRect().width)+'x'+Math.round(e.getBoundingClientRect().height))};
+})()`;
+
+/* Design guard: no accent stripes (inset shadows, thick left borders, thin coloured pseudo-bars),
+ * no uppercase micro-labels and no monospace type anywhere Atlas renders (the PokerNow look's buttons and header
+ * line copy PokerNow's own uppercase style). Fixture labels are excluded. */
+const STYLE_PROBE=root=>`(()=>{
+  const root=${root},seen={stripes:new Set(),upper:new Set(),mono:new Set()};
+  const desc=e=>typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\\s+/)[0]:e.tagName.toLowerCase();
+  for(const e of root.querySelectorAll('*')){
+    if(e.closest('[data-fixture],#qa-label')||!e.getClientRects().length)continue;
+    const cs=getComputedStyle(e);if(cs.visibility==='hidden')continue;
+    if(/inset/.test(cs.boxShadow))seen.stripes.add(desc(e)+' inset shadow');
+    if(parseFloat(cs.borderLeftWidth)>1.5&&cs.borderLeftStyle!=='none')seen.stripes.add(desc(e)+' left border');
+    for(const pseudo of ['::before','::after']){const ps=getComputedStyle(e,pseudo);if(!ps.content||ps.content==='none'||ps.content==='normal')continue;const w=parseFloat(ps.width),h=parseFloat(ps.height);if(w>0&&w<=6&&h>=12&&!/rgba\\(0, 0, 0, 0\\)|transparent/.test(ps.backgroundColor))seen.stripes.add(desc(e)+pseudo);}
+    const text=[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim());
+    // The PokerNow look mirrors PokerNow's uppercase buttons and table labels; anywhere else uppercase is a micro-label.
+    if(text&&cs.textTransform==='uppercase'&&!(e.closest('.atlas[data-theme=pokernow]')&&e.closest('button,.ctx')))seen.upper.add(desc(e));
+    if(text&&/mono|courier|menlo|consolas/i.test(cs.fontFamily))seen.mono.add(desc(e));
+  }
+  return {stripes:[...seen.stripes].slice(0,8),upper:[...seen.upper].slice(0,8),mono:[...seen.mono].slice(0,8)};
+})()`;
+async function styleAsserts(p,label,root='document'){
+  const r=await p.eval(STYLE_PROBE(root));
+  check(`${label}: no accent stripes`,!r.stripes.length,r.stripes);
+  check(`${label}: no uppercase micro-labels or monospace type`,!r.upper.length&&!r.mono.length,r);
+}
+
+/* ---------- Helpers ---------- */
+const verdictReady=`(()=>{const r=${HUD};const v=r?.querySelector('.verdict,.tk-verdict');const t=v?.textContent||'';return /Solving|Preparing|Catching|Reading/.test(t)?'':t;})()`;
+async function hudPage(b,{w,h,dpr=1,font=0},query='?clean'){
+  const p=await b.page();await p.viewport(w,h,{dpr});if(font)await p.fontSize(font);
+  // Start every scenario from default HUD preferences (an earlier scenario may have minimised it).
+  await p.goto(BASE+'/tests/preview/hand5.json');await p.eval(`localStorage.removeItem('atlas:preferences')`);
+  await p.goto(BASE+'/games/atlas-preview'+query);
+  await p.waitFor(`!!document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('[data-placed] .panel,[data-placed] .ticker,[data-placed] .pill')||!!document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('.atlas[data-placed]')`);
+  return p;
+}
+const PRESET_STREET={flop:'Flop',turn:'Turn',river:'River',bet:'River',preflop:'Preflop'};
+async function preset(p,name){
+  const state=await p.eval(`window.__qa.preset(${JSON.stringify(name)})`);
+  await p.eval(`window.__atlasPreview.forcePoll()`);
+  // Wait until the header shows the new hand number and street (wide layouts), then for a settled verdict.
+  const want=JSON.stringify(['#'+state.hand,PRESET_STREET[name]||'']);
+  await p.waitFor(`(()=>{const ctx=${HUD}.querySelector('.ctx');if(!ctx)return true;const [hand,street]=${want};return ctx.textContent.includes(hand)&&ctx.textContent.includes(street);})()`,{timeout:15000}).catch(()=>{});
+  await sleep(500);
+  return p.waitFor(verdictReady,{timeout:60000,interval:300});
+}
+async function hudClick(p,selector){
+  const pt=await p.eval(`(()=>{const e=${HUD}.querySelector(${JSON.stringify(selector)});if(!e)return null;e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+  if(!pt)throw new Error('HUD control not found: '+selector);await p.clickAt(pt.x,pt.y);await sleep(450);
+}
+async function hudAsserts(p,label,{trayOpen=false,allowCover=false}={}){
+  await sleep(350);const r=await p.eval(HUD_PROBE);
+  check(`${label}: HUD inside the viewport`,r.inViewport,r.rect);
+  if(!trayOpen)check(`${label}: HUD clear of betting buttons, hero cards and board`,!r.overlaps.length&&!r.covered.length,{overlaps:r.overlaps,covered:r.covered,rect:r.rect});
+  else if(allowCover)note(`${label}: open tray on a very short viewport`,{covered:r.covered});
+  else check(`${label}: open tray leaves betting buttons and hero cards clickable`,!r.covered.filter(x=>x!=='board card').length,{covered:r.covered,rect:r.rect});
+  check(`${label}: header, dock and Atlas button are on top and clickable`,!r.unreachable.length,r.unreachable);
+  check(`${label}: no horizontal overflow inside the HUD`,!r.overflow.length,r.overflow);
+  check(`${label}: every HUD control has an accessible name`,!r.unnamed.length,r.unnamed);
+  check(`${label}: HUD controls are at least 24px`,!r.small.length,r.small);
+  await styleAsserts(p,label,HUD);
+  return r;
+}
+async function pageAsserts(p,label){
+  const r=await p.eval(PAGE_PROBE);
+  check(`${label}: no horizontal page overflow`,r.hOverflow===0,r.hOverflow);
+  check(`${label}: no clipped text containers`,!r.textOverflow.length,r.textOverflow);
+  check(`${label}: every control has an accessible name`,!r.unnamed.length,r.unnamed);
+  check(`${label}: controls are at least 24px`,!r.small.length,r.small);
+  await styleAsserts(p,label);
+}
+async function listAsserts(p,label){
+  const r=await p.eval(LIST_PROBE);
+  check(`${label}: ${r.rows} hand rows, none overlapping`,r.rows>0&&r.overlaps===0,r);
+  check(`${label}: row content fits inside each row`,r.clipped===0&&r.escaping===0,r);
+  return r;
+}
+async function journalDesign(p,label){
+  const r=await p.eval(`(()=>{
+    const brand=document.querySelector('.brand'),filters=[...document.querySelectorAll('#filters button')].filter(b=>b.getClientRects().length);
+    const rows=[...document.querySelectorAll('.list .row')].filter(r=>r.getClientRects().length).slice(0,40);
+    const top=e=>e?e.getBoundingClientRect().top:null;
+    const misaligned=rows.filter(r=>{const n=top(r.querySelector('.num')),c=top(r.querySelector('.cards')),x=top(r.querySelector('.result'));return Math.abs(n-c)>1||(x!==null&&Math.abs(x-n)>1);}).length;
+    const t=document.getElementById('note'),ts=t&&getComputedStyle(t);
+    return {brand:brand?.textContent.trim(),logo:!!brand?.querySelector('svg,img'),filters:filters.length,filterRows:new Set(filters.map(b=>Math.round(b.getBoundingClientRect().top))).size,rows:rows.length,misaligned,note:t&&t.getClientRects().length?{border:ts.borderTopWidth+' '+ts.borderLeftWidth+' '+ts.borderRightWidth,resize:ts.resize}:null};
+  })()`);
+  check(`${label}: masthead is the word Atlas, with no logo`,r.brand==='Atlas'&&!r.logo,r);
+  if(r.filters)check(`${label}: show filters stay on one line`,r.filterRows===1,r);
+  if(r.rows)check(`${label}: hand number, cards and result line up in every row`,r.misaligned===0,r);
+  if(r.note)check(`${label}: notes look like ruled paper, with no box border or resize handle`,r.note.border==='0px 0px 0px'&&r.note.resize==='none',r.note);
+}
+async function journal(b,{w,h,dpr=1,font=0},query=''){
+  const p=await b.page();await p.viewport(w,h,{dpr});if(font)await p.fontSize(font);
+  await p.goto(BASE+'/tests/preview/hand5.json');await p.eval(`localStorage.removeItem('atlas:preferences')`);
+  await p.goto(BASE+'/extension/review.html'+query);
+  await p.waitFor(`document.getElementById('list')?.getAttribute('aria-busy')==='false'`,{timeout:180000});
+  return p;
+}
+async function pickHand(p,n){
+  const ok=await p.eval(`(()=>{const r=[...document.querySelectorAll('.list .row')].find(r=>r.querySelector('.num').textContent==='#${n}');r?.click();return !!r;})()`);
+  if(!ok)throw new Error('Hand #'+n+' not in list');await p.waitFor(`document.querySelector('.hand-title .hn')?.textContent.replace(/\\D/g,'')==='${n}'`);await sleep(250);
+}
+const atlasWarnings=p=>p.logs.filter(l=>/^warning: Atlas/.test(l));
+// The open card sits on the Atlas button: top-right corners within a pixel, and the button hidden under the card.
+const meets=d=>!!d?.docked&&d.hidden&&Math.abs(d.card.x+d.card.w-d.button.x-d.button.w)<=1&&Math.abs(d.card.y-d.button.y)<=1;
+const clickJ=(p,sel)=>p.eval(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;e.click();return true;})()`);
+
+/* ---------- Scenarios ---------- */
+const SIZES=[
+  {name:'desktop 1440×900',file:'desktop-1440x900',w:1440,h:900},
+  {name:'laptop 1280×800',file:'laptop-1280x800',w:1280,h:800},
+  {name:'intermediate 1024×768',file:'intermediate-1024x768',w:1024,h:768},
+  {name:'mobile 390×844',file:'mobile-390x844',w:390,h:844,narrow:true},
+  {name:'landscape phone 844×390',file:'landscape-844x390',w:844,h:390,narrow:true,short:true},
+  {name:'200% zoom (1280×800 window)',file:'zoom200-1280x800',w:640,h:400,dpr:2,narrow:true,short:true},
+  {name:'24px default font (1280×800)',file:'font24-1280x800',w:1280,h:800,font:24},
+];
+async function hudScenarios(b){
+  for(const size of SIZES){
+    if(only&&!('hud '+size.file).includes(only))continue;
+    console.log(`\nHUD · ${size.name}`);
+    let p;
+    try{p=await hudPage(b,size);
+      const verdict=await preset(p,'bet');note(`${size.name}: facing-a-bet verdict from the real solver`,verdict);
+      const first=await hudAsserts(p,`HUD ${size.name} compact`);
+      await shot(p,`HUD ${size.file} 1 facing a bet`,`HUD, ${size.name}: river, facing a 30-chip bet. Real WASM solver output.`);
+      if(!size.narrow){
+        check(`HUD ${size.name}: the open card grows out of the Atlas button, top-right corners together`,meets(first.dock),first.dock);
+        check(`HUD ${size.name}: the docked card covers no player`,!first.seatsCovered.length,first.seatsCovered);
+        // A taller card (mixed strategy, not converged) must still clear the table, and the card should not hop sides between streets.
+        await preset(p,'turn');const tall=await hudAsserts(p,`HUD ${size.name} taller turn card`);
+        await preset(p,'bet');const again=await p.eval(HUD_PROBE);
+        check(`HUD ${size.name}: the card keeps its side from street to street, and its anchored edge stays put once it fits`,Math.abs(tall.rect.x-first.rect.x)<4&&Math.abs(again.rect.x-first.rect.x)<4&&(Math.abs(again.rect.y-tall.rect.y)<4||Math.abs(again.rect.y+again.rect.h-tall.rect.y-tall.rect.h)<4),{bet:first.rect,turn:tall.rect,betAgain:again.rect});
+      }
+      if(size.narrow){await hudClick(p,'.tk-open');await hudAsserts(p,`HUD ${size.name} sheet`,{trayOpen:true,allowCover:!!size.short});await shot(p,`HUD ${size.file} 2 sheet`,`HUD, ${size.name}: expanded sheet; board echoed, betting buttons stay visible.`);}
+      for(const id of ['model','players','hands','settings']){
+        await hudClick(p,`.tab[data-tray="${id}"]`);
+        const tr=await hudAsserts(p,`HUD ${size.name} ${id} tray`,{trayOpen:true,allowCover:!!size.short});
+        if(!size.narrow)check(`HUD ${size.name} ${id} tray: the card stays on the Atlas button and grows downwards`,meets(tr.dock),tr.dock);
+        if(['desktop-1440x900','mobile-390x844'].includes(size.file)||id==='model')await shot(p,`HUD ${size.file} 3 ${id} tray`,`HUD, ${size.name}: ${id} tray open.`);
+      }
+      await p.key('Escape');await sleep(300);if(size.narrow){await p.key('Escape');await sleep(300);}
+      await p.key('Escape');await sleep(400);
+      const mini=await p.eval(HUD_PROBE),L=mini.launch;
+      check(`HUD ${size.name}: Escape minimises Atlas to its button`,mini.kind==='launch'&&L?.expanded==='false',{kind:mini.kind,launch:L});
+      // The button joins PokerNow's column: same width, flush under it (portrait: beside it), and the same size as PokerNow's buttons.
+      const flush=L&&(size.narrow&&L.column.w>L.column.h*1.5?Math.abs(L.box.y-L.button.y)<2&&L.box.x+L.box.w<=L.column.x+1:Math.abs(L.box.x-L.button.x)<1.5&&L.box.y>=L.column.y+L.column.h-2&&L.box.y<=L.column.y+L.column.h+6);
+      check(`HUD ${size.name}: the Atlas button joins PokerNow's control column at the same size`,flush&&Math.abs(L.box.w-Math.max(24,L.button.w))<1.5,L);
+      check(`HUD ${size.name}: minimised, the button shows the current play`,!!L?.readout&&L.readout.startsWith(verdict.split(/\s/)[0]),{readout:L?.readout,verdict});
+      check(`HUD ${size.name}: the Atlas button stays clear of PokerNow controls`,!mini.overlaps.length&&!mini.covered.length&&mini.inViewport,mini);
+      if(size.file==='desktop-1440x900')await shot(p,`HUD ${size.file} 4 minimised`,`HUD, ${size.name}: minimised to the Atlas button under PokerNow's controls, with the current play beside it.`);
+      // The button reopens Atlas where it was.
+      await hudClick(p,'.lb');const reopened=await p.eval(HUD_PROBE);
+      check(`HUD ${size.name}: the Atlas button reopens the card`,reopened.kind!=='launch'&&reopened.launch?.expanded==='true',reopened.kind);
+    }catch(e){check(`HUD ${size.name}: scenario completed`,false,e.message);if(p)await shot(p,`HUD ${size.file} FAILED`,'failure state').catch(()=>{});}
+    if(p){check(`HUD ${size.name}: no page errors or Atlas warnings`,!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));await p.close();}
+  }
+}
+async function hudStates(b){
+  if(only&&!'hud states'.includes(only))return;
+  console.log('\nHUD · solver states, honesty and safety (1440×900)');
+  const p=await hudPage(b,{w:1440,h:900});
+  try{
+    const flop=await preset(p,'flop');check('The flop gets no recommendation: Atlas starts at the turn',/Turn and river only|from the turn/i.test(flop)&&!/Too large/i.test(flop),flop);
+    await shot(p,'HUD state 1 flop not solved','HUD: the flop is not solved; Atlas recommends from the turn and shows table math.');
+    const pre=await preset(p,'preflop');
+    check('Preflop shows table math only (no solver output)',/Turn and river only|from the turn/i.test(pre),pre);
+    await shot(p,'HUD state 2 preflop scope','HUD: preflop is outside the solver; table math only.');
+    await p.eval(`window.__qa.set({three:true})`);await sleep(1200);
+    const multi=await p.eval(`${HUD}.querySelector('.verdict')?.textContent`);check('Three players in the hand never produce a recommendation',/Multiway|preflop|from the turn|Turn and river/i.test(multi),multi);
+    await p.eval(`window.__qa.set({three:false})`);
+    const river=await preset(p,'river');note('River verdict',river);
+    await p.eval(`window.__qa.set({turn:false})`);await sleep(900);
+    const wait=await p.eval(`${HUD}.querySelector('.verdict')?.textContent`);check('Not your turn: waiting state, no stale advice',/Waiting for your turn/.test(wait),wait);
+    // Auto-clear: a tray opened while waiting folds away when your turn starts if it would cover the table.
+    await hudClick(p,'.tab[data-tray="settings"]');
+    await p.eval(`window.__qa.set({turn:true})`);await p.waitFor(verdictReady,{timeout:60000});await sleep(900);
+    const after=await p.eval(HUD_PROBE);check('Your turn starting keeps betting buttons and hero cards clickable',!after.covered.filter(x=>x!=='board card').length,after.covered);
+    // Typing into an Atlas field must not reach PokerNow's single-key shortcuts.
+    await p.eval(`window.__keys=[];document.addEventListener('keydown',e=>window.__keys.push(e.key));`);
+    if(!(await p.eval(`!!${HUD}.querySelector('.tray #a-bet')`))){await hudClick(p,'.tab[data-tray="settings"]');}
+    await p.eval(`${HUD}.querySelector('#a-bet').focus()`);await p.key('End');
+    for(const ch of 'kfc')await p.key(ch,{text:ch});
+    const leaked=await p.eval('window.__keys');check('Keys typed in Atlas settings never reach PokerNow shortcuts',!leaked.length,leaked);
+    const value=await p.eval(`${HUD}.querySelector('#a-bet').value`);check('Typed text lands in the Atlas field',value.endsWith('kfc'),value);
+    await p.eval(`${HUD}.querySelector('#a-bet').value='50%, a'`);
+    // Re-render stability: focus and caret survive background updates.
+    await p.eval(`(()=>{const i=${HUD}.querySelector('#a-raise');i.focus();i.setSelectionRange(1,1);})()`);
+    await sleep(2600);
+    const stable=await p.eval(`(()=>{const a=${HUD}.activeElement;return {id:a?.id,caret:a?.selectionStart};})()`);
+    check('Background rerenders keep focus and caret in a settings field',stable.id==='a-raise'&&stable.caret===1,stable);
+    await p.key('Escape');await sleep(300);
+    // The header text is the drag handle: dragging it moves and pins the card; Auto placement undoes it.
+    const before=await p.eval(HUD_PROBE),grab=await p.eval(`(()=>{const r=${HUD}.querySelector('.ctx[data-drag]').getBoundingClientRect();return {x:r.left+12,y:r.top+r.height/2};})()`);
+    await p.mouse('mouseMoved',grab.x,grab.y);await p.mouse('mousePressed',grab.x,grab.y);
+    await p.mouse('mouseMoved',grab.x-160,grab.y+40,{buttons:1});await p.mouse('mouseMoved',grab.x-320,grab.y+80,{buttons:1});await p.mouse('mouseReleased',grab.x-320,grab.y+80);await sleep(500);
+    const moved=await p.eval(HUD_PROBE);
+    check('Dragging the HUD header moves and pins the card',Math.abs(moved.rect.x-before.rect.x)>200&&moved.inViewport,{before:before.rect,after:moved.rect});
+    await hudClick(p,'.tab[data-tray="settings"]');await hudClick(p,'[data-pref="placement"][data-value="auto"]');await p.key('Escape');await sleep(500);
+    const back=await p.eval(HUD_PROBE);check('Auto placement returns the card to clear space',Math.abs(back.rect.x-before.rect.x)<40&&!back.overlaps.length,{before:before.rect,after:back.rect});
+    // Night theme, XL text and long names.
+    await hudClick(p,'.tab[data-tray="settings"]');await hudClick(p,'[data-pref="look"][data-value="night"]');await hudClick(p,'[data-pref="scale"][data-value="1.25"]');
+    const applied=await p.eval(`({theme:${HUD}.querySelector('.atlas').dataset.theme,scale:${HUD}.querySelector('.atlas').style.getPropertyValue('--scale')})`);
+    check('Theme and text-size settings apply immediately',applied.theme==='night'&&applied.scale==='1.25',applied);
+    await hudClick(p,'.tab[data-tray="settings"]');await sleep(500);
+    await hudAsserts(p,'HUD night + XL text');await shot(p,'HUD state 3 night XL text','HUD: Night theme at XL text size.');
+    await p.eval(`window.__qa.set({long:true})`);await sleep(900);await hudClick(p,'.tab[data-tray="players"]');await hudClick(p,'.prow');
+    await hudAsserts(p,'HUD long names + 8-digit stacks, players tray',{trayOpen:true});await shot(p,'HUD state 4 long names','HUD: very long player names and 8-digit stacks wrap without overflow.');
+  }catch(e){check('HUD states scenario completed',false,e.message);await shot(p,'HUD states FAILED','failure state').catch(()=>{});}
+  check('HUD states: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));
+  await p.close();
+}
+async function hudLargeText(b){
+  if(only&&!'hud large text'.includes(only))return;
+  console.log('\nHUD · 24px default font at 1024×768 (large text on a mid-size window)');
+  const p=await hudPage(b,{w:1024,h:768,font:24});
+  try{await preset(p,'turn');const r=await hudAsserts(p,'HUD large text 1024');
+    check('Large text on a mid-size window switches to the one-line ticker',r.kind==='ticker',r.kind);
+    await shot(p,'HUD large-text-1024x768 1 ticker','HUD, 1024×768 with a 24px default font: the card would be too wide, so the ticker is used.');
+  }catch(e){check('HUD large text scenario completed',false,e.message);}
+  check('HUD large text: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));await p.close();
+}
+async function hudDealing(b){
+  if(only&&!'hud dealing'.includes(only))return;
+  console.log('\nHUD · flop mid-flip and hand changeover (1440×900)');
+  const p=await hudPage(b,{w:1440,h:900});
+  try{
+    await sleep(1500);
+    // Record every equity request the HUD makes, and whether the engine would accept it.
+    await p.eval(`(()=>{window.__sims=[];const run=PokerAtlas.simulate;PokerAtlas.simulate=i=>{window.__sims.push({board:i.board,problem:PokerAtlas.problem(i)});return run(i);};})()`);
+    const frame=async next=>{await p.eval(`window.__qa.set(${JSON.stringify(next)})`);await sleep(900);return p.eval('window.__sims.splice(0)');};
+    const one=await frame({hand:10,board:['Kd']}),two=await frame({hand:10,board:['Kd','7c']}),flop=await frame({hand:10,board:['Kd','7c','2s']});
+    check('A flop caught mid-flip sends no equity request',!one.length&&!two.length,{one,two});
+    check('The settled flop gets its equity estimate',flop.length===1&&!flop[0].problem,flop);
+    // Hand #11 starts while hand #10's board still shows a card now in your hand (Q♥).
+    const stale=await frame({hand:11,board:['Qh','7c','2s']}),next=await frame({hand:11,board:['Ad','Jc','3s']});
+    check('The last hand’s board beside new hole cards sends no equity request',!stale.length,stale);
+    check('The next real board is estimated again',next.length===1&&!next[0].problem,next);
+    const warned=p.logs.filter(l=>/^warning: Atlas|^error/.test(l));
+    check('Dealing and changeover frames log no warnings',!warned.length,warned);
+  }catch(e){check('HUD dealing scenario completed',false,e.message);}
+  check('HUD dealing: no page errors',!p.errors.length,p.errors.slice(0,3));await p.close();
+}
+async function hudLifecycle(b){
+  if(only&&!'hud lifecycle'.includes(only))return;
+  console.log('\nHUD · games opened and left without a page load, and a disconnected copy (1440×900)');
+  const p=await hudPage(b,{w:1440,h:900});
+  try{
+    // Without PokerNow's control column (a layout Atlas does not recognise), minimising falls back to the floating pill.
+    // The docked card moves to clear space once the column (its anchor) is gone, so minimise after it has moved.
+    await p.eval(`document.querySelector('.top-right-buttons').style.display='none'`);await sleep(2600);await hudClick(p,'[data-act="minimize"]');await sleep(600);
+    const fallback=await p.eval(HUD_PROBE);
+    check('Without PokerNow\u2019s control column, Atlas minimises to a floating pill instead',fallback.kind==='pill'&&!fallback.launch,fallback.kind);
+    await p.eval(`document.querySelector('.top-right-buttons').style.display=''`);await sleep(2600);
+    const back=await p.eval(HUD_PROBE);
+    check('When the column returns, the pill gives way to the Atlas button',back.kind==='launch'&&!!back.launch,back.kind);
+    await hudClick(p,'.lb');await sleep(400);
+    const has=`!!document.getElementById('pokernow-atlas')`;
+    await p.eval(`history.pushState({},'','/start-game')`);await sleep(3000);
+    check('Leaving the game without a page load removes the HUD',!(await p.eval(has)));
+    await p.eval(`history.pushState({},'','/games/atlas-preview?clean')`);
+    const fresh=await p.waitFor(`!!document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('[data-placed] .panel,[data-placed] .ticker')`,{timeout:15000}).then(()=>true,()=>false);
+    check('Opening a game without a page load starts a fresh HUD',fresh&&(await p.eval(`document.querySelectorAll('#pokernow-atlas').length`))===1);
+    // Reloading the extension leaves open tabs with a copy Chrome no longer answers (no runtime id).
+    await p.eval(`chrome.runtime.id=undefined`);await sleep(3000);
+    const text=await p.eval(`document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('.atlas')?.textContent||''`);
+    check('A disconnected copy replaces its advice with a reload prompt',/Reload this tab/.test(text)&&!/Too large|Pot\d/.test(text),text.slice(0,200));
+    await p.eval(`window.__qa.preset('turn')`);await sleep(2500);
+    const after=await p.eval(`document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('.atlas')?.textContent||''`);
+    check('After disconnecting it no longer reacts to the table',after===text,{before:text.slice(0,80),after:after.slice(0,80)});
+  }catch(e){check('HUD lifecycle scenario completed',false,e.message);}
+  check('HUD lifecycle: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));await p.close();
+}
+/* The card grows out of the Atlas button and folds back into it; a player seated under the button moves it aside. */
+const OPEN_PROBE=`(()=>{const r=${HUD};r.querySelector('.lb').click();const panel=r.querySelector('.panel');if(!panel)return {panel:false};
+  const a=panel.getAnimations()[0],k=a?.effect.getKeyframes()||[],c={width:panel.offsetWidth,height:panel.offsetHeight},b=r.querySelector('.lb').getBoundingClientRect(),o=getComputedStyle(panel).transformOrigin.split(' ').map(parseFloat);
+  const m=String(k[0]?.transform||'').match(/^scale\\(([\\d.]+), ([\\d.]+)\\)/);
+  return {panel:true,running:!!a,from:k[0]?.transform||'',to:k.at(-1)?.transform||'',sx:m?+m[1]:null,sy:m?+m[2]:null,expect:{sx:b.width/c.width,sy:b.height/c.height},topRight:Math.abs(o[0]-c.width)<1&&Math.abs(o[1])<1};})()`;
+const CLOSE_PROBE=`(()=>{const r=${HUD};r.querySelector('.panel [data-act="minimize"]').click();const a=r.querySelector('.panel')?.getAnimations()[0],k=a?.effect.getKeyframes()||[];return {running:!!a,to:k.at(-1)?.transform||''};})()`;
+async function hudDock(b){
+  if(only&&!'hud dock'.includes(only))return;
+  console.log('\nHUD · the card grows out of the Atlas button (1440×900)');
+  const p=await hudPage(b,{w:1440,h:900});
+  try{
+    await preset(p,'bet');
+    await hudClick(p,'[data-act="minimize"]');await sleep(300);
+    const open=await p.eval(OPEN_PROBE);
+    check('Opening from the Atlas button grows the card out of the button’s square, from its top-right corner',open.running&&open.topRight&&Math.abs(open.sx-open.expect.sx)<.01&&Math.abs(open.sy-open.expect.sy)<.01&&open.to==='none',open);
+    await sleep(500);
+    const focus=await p.eval(`${HUD}.activeElement?.dataset.act||''`);
+    check('Opening moves focus to the card’s minimise control in the button’s corner',focus==='minimize',focus);
+    const close=await p.eval(CLOSE_PROBE);
+    check('Minimising shrinks the card back into the button',close.running&&/^scale\(/.test(close.to),close);
+    await sleep(500);
+    const shut=await p.eval(HUD_PROBE);
+    check('After folding back, the Atlas button is visible and focused',shut.kind==='launch'&&(await p.eval(`${HUD}.activeElement?.classList.contains('lb')`)),shut.kind);
+    await p.media([{name:'prefers-reduced-motion',value:'reduce'}]);
+    const calm=await p.eval(OPEN_PROBE);
+    check('With reduced motion the card opens without the unfold',calm.panel&&!calm.running,calm);
+    await p.media([]);await sleep(500);
+    await shot(p,'HUD dock 1 card on the button','HUD, 1440×900: the open card sits on the Atlas button, top-right corners together; PokerNow’s sound, pause and stop stay uncovered above it.');
+    // A full ring puts a player in the seat under the button, so the card must open elsewhere.
+    await p.eval(`window.__qa.set({full:true})`);await sleep(2600);
+    const full=await p.eval(HUD_PROBE);
+    check('With a player seated under the button, the card opens in clear space instead',!full.dock?.docked&&!full.dock?.hidden&&!full.seatsCovered.length,{dock:full.dock,seats:full.seatsCovered});
+    check('That card still leaves PokerNow’s controls, the board and your cards uncovered',!full.overlaps.length&&!full.covered.length,{overlaps:full.overlaps,covered:full.covered});
+    await shot(p,'HUD dock 2 full table','HUD, 1440×900, full table: a player sits under the Atlas button, so the card opens in clear space and the button stays visible (pressed).');
+    await p.eval(`window.__qa.set({full:false})`);await sleep(2600);
+    const back=await p.eval(HUD_PROBE);
+    check('When that seat empties, the card docks on the button again',meets(back.dock),back.dock);
+  }catch(e){check('HUD dock scenario completed',false,e.message);await shot(p,'HUD dock FAILED','failure state').catch(()=>{});}
+  check('HUD dock: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));await p.close();
+}
+async function hudNarrowLong(b){
+  if(only&&!'hud narrow long'.includes(only))return;
+  console.log('\nHUD · mobile with long names and 8-digit stacks');
+  const p=await hudPage(b,{w:390,h:844});
+  try{await p.eval(`window.__qa.set({long:true})`);await preset(p,'bet');await hudAsserts(p,'HUD mobile long names');
+    await hudClick(p,'.tk-open');await hudClick(p,'.tab[data-tray="players"]');await hudAsserts(p,'HUD mobile long names players',{trayOpen:true});
+    await shot(p,'HUD mobile-390x844 5 long names players','HUD, 390×844: players tray with very long names; the betting buttons stay visible.');
+  }catch(e){check('HUD mobile long names scenario completed',false,e.message);}
+  await p.close();
+}
+async function journalScenarios(b){
+  const sizes=[SIZES[0],SIZES[2],SIZES[3],SIZES[5],SIZES[6]];
+  for(const size of sizes){
+    if(only&&!('journal '+size.file).includes(only))continue;
+    console.log(`\nJournal · ${size.name}`);
+    let p;
+    try{p=await journal(b,size);
+      await listAsserts(p,`Journal ${size.name} list`);
+      await journalDesign(p,`Journal ${size.name} list`);
+      await pickHand(p,5);
+      await pageAsserts(p,`Journal ${size.name} hand view`);
+      await journalDesign(p,`Journal ${size.name} hand view`);
+      await shot(p,`Journal ${size.file} 1 replay start`,`Journal, ${size.name}: hand #5 at its first step; later actions and the result are hidden.`);
+      for(let i=0;i<6;i++)await clickJ(p,'[data-act="next"]');
+      const shield=await p.eval(`({moves:document.querySelectorAll('#moves .move').length,step:document.getElementById('step-count').textContent,fog:!!document.querySelector('.fog')})`);
+      check(`Journal ${size.name}: hidden future actions stay hidden while stepping`,shield.fog&&shield.moves<=7,shield);
+      await clickJ(p,'[data-act="last"]');await sleep(200);
+      const end=await p.eval(`({result:document.querySelector('.now .result')?.textContent,pot:document.querySelector('.pot b')?.textContent})`);
+      check(`Journal ${size.name}: result revealed at the last step with the awarded pot`,/won 20/.test(end.result)&&end.pot==='40',end);
+      await pageAsserts(p,`Journal ${size.name} at last step`);
+      await shot(p,`Journal ${size.file} 2 last step`,`Journal, ${size.name}: hand #5 at the river; result revealed at the end.`,{full:size.narrow});
+    }catch(e){check(`Journal ${size.name}: scenario completed`,false,e.message);if(p)await shot(p,`Journal ${size.file} FAILED`,'failure state').catch(()=>{});}
+    if(p){check(`Journal ${size.name}: no page errors`,!p.errors.length,p.errors.slice(0,3));await p.close();}
+  }
+}
+async function journalFeatures(b){
+  if(only&&!'journal features'.includes(only))return;
+  console.log('\nJournal · notes, flags, filters, model check (1440×900)');
+  let p=await journal(b,{w:1440,h:900});
+  try{
+    await pickHand(p,5);
+    // Notes grow with what you type instead of scrolling inside a box, and shrink back.
+    const grow=await p.eval(`(async()=>{const t=document.getElementById('note'),frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const h0=t.getBoundingClientRect().height;t.focus();t.value=Array.from({length:16},(_,i)=>'Line '+(i+1)).join(String.fromCharCode(10));t.dispatchEvent(new Event('input',{bubbles:true}));await frame();const h1=t.getBoundingClientRect().height,inner=t.scrollHeight-t.clientHeight;t.value='';t.dispatchEvent(new Event('input',{bubbles:true}));await frame();return {h0,h1,inner,h2:t.getBoundingClientRect().height};})()`);
+    check('Notes grow to fit what you type, with no inner scrollbar, and shrink back',grow.h1>grow.h0*1.8&&grow.inner<=1&&Math.abs(grow.h2-grow.h0)<2,grow);
+    // Typing while a save is still in flight (a slow, waking worker) must not drop the later keystrokes.
+    const race=await p.eval(`(async()=>{window.__annotateDelay=300;const t=document.getElementById('note'),wait=ms=>new Promise(r=>setTimeout(r,ms));t.focus();
+      t.value='Race check A';t.dispatchEvent(new Event('input',{bubbles:true}));await wait(520);t.value='Race check AB';t.dispatchEvent(new Event('input',{bubbles:true}));await wait(1600);
+      t.blur();await wait(900);window.__annotateDelay=0;const key=new URL(location.href).searchParams.get('hand');const r=await chrome.runtime.sendMessage({type:'archive:get',key});
+      return {stored:r.result.review?.note,status:document.getElementById('note-status').textContent};})()`);
+    check('A note typed during a slow save is stored in full',race.stored==='Race check AB'&&/Saved/.test(race.status),race);
+    // Hide results: nothing on screen may reveal how long a hand runs or how it ends before you step there.
+    const leak=async n=>{await pickHand(p,n);return p.eval(`({max:document.getElementById('scrubber').getAttribute('aria-valuemax'),f:getComputedStyle(document.getElementById('scrubber')).getPropertyValue('--f').trim(),fog:document.querySelector('.fog')?.textContent||'',next:document.querySelector('[data-act="next-street"]')?.textContent||'',count:document.getElementById('step-count').textContent,aside:[...document.querySelectorAll('.notebook .aside')].map(a=>a.textContent).join('|'),details:document.querySelector('.details')?.textContent||''})`);};
+    const l5=await leak(5),l4=await leak(4);
+    check('Hide results: the replay looks the same at step 1 for a long hand and a short one',l5.max===l4.max&&l5.f===l4.f&&l5.next===l4.next&&l5.count===l4.count&&l5.next==='Next street',{l5,l4});
+    check('Hide results: no counts of later actions, decisions or log lines',!/\d/.test(l5.fog)&&!/captured/.test(l5.aside)&&!/log lines/i.test(l5.details),{fog:l5.fog,aside:l5.aside});
+    await pickHand(p,5);
+    const text='Fixture check: I checked back the river with a flush draw that got there — '+Date.now();
+    await p.eval(`document.getElementById('note').focus()`);await p.type(text.slice(0,40));
+    await p.eval(`(()=>{const t=document.getElementById('note');t.value=${JSON.stringify(text)};t.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await p.waitFor(`/Saved/.test(document.getElementById('note-status').textContent)`,{timeout:10000});
+    await clickJ(p,'[data-act="reviewed"]');await sleep(300);await clickJ(p,'.hand-tools [data-act="star"]');await sleep(600);
+    await p.goto(BASE+'/extension/review.html');await p.waitFor(`document.getElementById('list')?.getAttribute('aria-busy')==='false'`);
+    await pickHand(p,5);
+    const saved=await p.eval(`({note:document.getElementById('note').value,reviewed:document.querySelector('[data-act="reviewed"]').getAttribute('aria-pressed'),starred:document.querySelector('.hand-tools [data-act="star"]').getAttribute('aria-pressed')})`);
+    check('Notes, reviewed and saved flags persist across a reload',saved.note===text&&saved.reviewed==='true'&&saved.starred==='true',saved);
+    await clickJ(p,'[data-filter="starred"]');await sleep(200);
+    const starred=await p.eval(`[...document.querySelectorAll('.list .row')].map(r=>r.querySelector('.num').textContent)`);
+    check('“Starred” filter lists only starred hands',starred.length===1&&starred[0]==='#5',starred);
+    await clickJ(p,'[data-filter="unreviewed"]');await sleep(200);
+    const toReview=await p.eval(`[...document.querySelectorAll('.list .row .num')].map(n=>n.textContent)`);
+    check('“To review” filter excludes reviewed hands',!toReview.includes('#5')&&toReview.length>0,toReview);
+    await clickJ(p,'[data-filter="all"]');await sleep(200);
+    await p.eval(`(()=>{const s=document.getElementById('search');s.value='#5';s.dispatchEvent(new Event('input'))})()`);await sleep(350);
+    const searched=await p.eval(`[...document.querySelectorAll('.list .row .num')].map(n=>n.textContent)`);check('Search finds a hand by number',searched.includes('#5'),searched);
+    await p.eval(`(()=>{const s=document.getElementById('search');s.value='flush draw';s.dispatchEvent(new Event('input'))})()`);await sleep(350);
+    const byNote=await p.eval(`[...document.querySelectorAll('.list .row .num')].map(n=>n.textContent)`);check('Search finds a hand by its note',byNote.length===1&&byNote[0]==='#5',byNote);
+    await p.eval(`(()=>{const s=document.getElementById('search');s.value='zzzz-no-match';s.dispatchEvent(new Event('input'))})()`);await sleep(350);
+    const empty=await p.eval(`document.querySelector('.list-empty')?.textContent||''`);check('Empty search shows a clear “no hands match” state',/No hands match/.test(empty),empty);
+    await clickJ(p,'[data-act="clear-filters"]');await sleep(300);
+    // Model check on the captured river decision (real WASM solver via the fixture worker).
+    await pickHand(p,5);await clickJ(p,'[data-act="last"]');await sleep(200);
+    await p.eval(`[...document.querySelectorAll('.decision')].at(-1).click()`);await sleep(200);await clickJ(p,'[data-act="analyze"]');
+    await p.waitFor(`!document.querySelector('.analysis .progress')&&!!document.querySelector('.analysis .verdict,.analysis .state-title')`,{timeout:60000});
+    const verdict=await p.eval(`document.querySelector('.analysis .verdict')?.textContent||document.querySelector('.analysis .state-title')?.textContent`);
+    check('Model check returns a solver strategy for a captured river decision',/Bet|Check|All-in/.test(verdict),verdict);
+    await p.eval(`document.querySelector('.analysis').scrollIntoView({block:'center'})`);await sleep(200);
+    await shot(p,'Journal desktop-1440x900 3 model check','Journal: captured river decision analysed with the real local solver; frequencies, ΔEV and convergence.');
+    // Keyboard: arrows step, J/K change hands, slash focuses search.
+    await p.eval(`document.activeElement.blur()`);await clickJ(p,'[data-act="first"]');await p.key('ArrowRight');await p.key('ArrowRight');
+    const stepped=await p.eval(`document.getElementById('step-count').textContent`);check('Arrow keys step the replay',/Step 3/.test(stepped),stepped);
+    // Hide results on: a press keeps the thumb under the pointer, and small wiggles never run the hand forward.
+    {await clickJ(p,'[data-act="first"]');await sleep(300);
+      const gh=await p.eval(`(()=>{const t=document.querySelector('#scrubber .track').getBoundingClientRect();return {left:t.left,width:t.width,y:t.top+t.height/2};})()`);
+      const x=gh.left+gh.width*.85;await p.mouse('mouseMoved',x,gh.y);await p.mouse('mousePressed',x,gh.y);await sleep(250);
+      const held=await p.eval(`(()=>{const s=document.getElementById('scrubber'),th=s.querySelector('.thumb').getBoundingClientRect();return {step:s.getAttribute('aria-valuenow'),thumb:th.left+th.width/2};})()`);
+      for(let i=0;i<8;i++){await p.mouse('mouseMoved',x+(i%2?1:-1),gh.y,{buttons:1});await sleep(60);}
+      const after=await p.eval(`document.getElementById('scrubber').getAttribute('aria-valuenow')`);await p.mouse('mouseReleased',x,gh.y);await sleep(400);
+      check('Hide results: pressing the scrubber keeps the thumb under the pointer, and wiggling never runs ahead',Math.abs(held.thumb-x)<=gh.width/8+2&&Math.abs(Number(after)-Number(held.step))<=1,{x,held,after});}
+    // Scrubber: clicks land on the nearest step, marks sit exactly under the thumb, drags follow the pointer, keys work on the slider.
+    await clickJ(p,'#shield');await sleep(300);await clickJ(p,'[data-act="last"]');await sleep(300);
+    const geo=()=>p.eval(`(()=>{const s=document.getElementById('scrubber'),t=s.querySelector('.track').getBoundingClientRect(),th=s.querySelector('.thumb').getBoundingClientRect();return {left:t.left,width:t.width,y:t.top+t.height/2,thumb:th.left+th.width/2,now:+s.getAttribute('aria-valuenow'),max:+s.getAttribute('aria-valuemax'),marks:[...new Set([...s.querySelectorAll('.mark')].map(m=>{const r=m.getBoundingClientRect();return Math.round((r.left+r.width/2)*10)/10;}))],dragging:s.classList.contains('still'),transition:getComputedStyle(s.querySelector('.thumb')).transitionProperty};})()`);
+    const g=await geo();
+    await p.clickAt(g.left+g.width*.5,g.y);await sleep(450);const half=await geo();
+    check('Clicking the scrubber jumps to the nearest step',half.now===Math.round(.5*(g.max-1))+1,{now:half.now,max:g.max});
+    let worst=0;for(const x of g.marks){await p.clickAt(x,g.y);await sleep(450);const m=await geo();worst=Math.max(worst,Math.abs(m.thumb-x));}
+    check('Decision marks sit exactly under the thumb',g.marks.length>=1&&worst<=1.5,{worst,marks:g.marks.length});
+    check('The thumb glides between steps',/left|all/.test(g.transition),g.transition);
+    await p.mouse('mouseMoved',g.left+2,g.y);await p.mouse('mousePressed',g.left+2,g.y);
+    await p.mouse('mouseMoved',g.left+g.width*.3,g.y,{buttons:1});await sleep(80);const mid=await geo();
+    await p.mouse('mouseMoved',g.left+g.width*.9,g.y,{buttons:1});await sleep(80);const late=await geo();
+    await p.mouse('mouseReleased',g.left+g.width*.9,g.y);await sleep(300);const after=await geo();
+    const expected=g.left+g.width*((late.now-1)/Math.max(1,g.max-1));
+    check('Dragging the scrubber follows the pointer directly',mid.dragging&&late.now>mid.now&&!after.dragging&&Math.abs(late.thumb-expected)<=1.5,{mid:mid.now,late:late.now,dragging:mid.dragging,released:!after.dragging,offset:Math.round(late.thumb-expected)});
+    await p.eval(`document.getElementById('scrubber').focus()`);await p.key('End');await sleep(250);const kEnd=await geo();await p.key('Home');await sleep(250);const kHome=await geo();await p.key('ArrowRight');await sleep(250);const kNext=await geo();
+    check('Slider keys: End, Home and arrows',kEnd.now===kEnd.max&&kHome.now===1&&kNext.now===2,{end:kEnd.now,home:kHome.now,next:kNext.now});
+    await clickJ(p,'[data-street="turn"]');await sleep(250);const street=await p.eval(`document.querySelector('.stage .street').textContent`);check('Street buttons jump to that street',street==='Turn',street);
+    await clickJ(p,'#shield');await sleep(300);
+    await p.key('j',{text:'j'});await sleep(500);const jk=await p.eval(`document.querySelector('.hand-title .hn').textContent`);check('J opens the next (older) hand',/4/.test(jk),jk);
+    await p.key('/',{text:'/'});const focused=await p.eval(`document.activeElement.id`);check('Slash focuses search',focused==='search',focused);
+    await p.eval(`document.activeElement.blur()`);
+    await clickJ(p,'#open-archive');await sleep(300);await pageAsserts(p,'Archive dialog');
+    await shot(p,'Journal desktop-1440x900 4 archive dialog','Journal: archive dialog with local/cloud status and data controls (simulated cloud transport).');
+    await p.key('Escape');await sleep(200);const closed=await p.eval(`!document.getElementById('archive').open`);check('Escape closes the archive dialog',closed,closed);
+  }catch(e){check('Journal features scenario completed',false,e.message);await shot(p,'Journal features FAILED','failure state').catch(()=>{});}
+  check('Journal features: no page errors',!p.errors.length,p.errors.slice(0,3));
+  await p.close();
+}
+async function journalStress(b){
+  for(const size of [SIZES[0],SIZES[3]]){
+    if(only&&!('journal stress '+size.file).includes(only))continue;
+    console.log(`\nJournal · 400-hand stress library · ${size.name}`);
+    let p;
+    try{p=await journal(b,size,'?stress=400');
+      const total=await p.eval(`document.getElementById('count').textContent`);check(`Stress ${size.name}: library loaded`,/400/.test(total),total);
+      const scroller=size.narrow?'document.scrollingElement':`document.getElementById('list')`;
+      for(const y of [0,2400,6000,12000]){await p.eval(`${scroller}.scrollTop=${y}`);await sleep(250);await listAsserts(p,`Stress ${size.name} at scroll ${y}`);}
+      if(!size.narrow)await shot(p,'Journal stress 1 desktop scrolled','Journal: simulated 400-hand library with long table names, multi-tabling and 8-digit stacks, scrolled mid-list.');
+      await p.eval(`${scroller}.scrollTop=${scroller}.scrollHeight`);await sleep(300);
+      const more=await clickJ(p,'.list .more');await sleep(500);
+      const count=await p.eval(`document.querySelectorAll('.list .row').length`);check(`Stress ${size.name}: “Show more” extends the list`,more&&count===400,count);
+      await listAsserts(p,`Stress ${size.name} after show more`);
+      if(size.narrow){await p.eval(`${scroller}.scrollTop=0`);await sleep(200);await shot(p,'Journal stress 2 mobile library','Journal, 390×844: stress library list view.');
+        await p.eval(`document.querySelector('.list .row').click()`);await p.waitFor(`document.getElementById('app').dataset.view==='hand'`);await sleep(300);
+        await pageAsserts(p,'Stress mobile hand');await shot(p,'Journal stress 3 mobile hand','Journal, 390×844: stress hand detail with a long table name.');
+        await clickJ(p,'[data-act="back"]');await sleep(400);const view=await p.eval(`document.getElementById('app').dataset.view`);check('Mobile back button returns to the list',view==='library',view);}
+      else{await p.eval(`document.querySelector('.list .row').click()`);await sleep(500);await clickJ(p,'#theme');await sleep(300);await pageAsserts(p,'Stress desktop night');await shot(p,'Journal stress 4 night theme','Journal: Night theme on the stress library.');}
+    }catch(e){check(`Stress ${size.name}: scenario completed`,false,e.message);if(p)await shot(p,`Journal stress ${size.file} FAILED`,'failure state').catch(()=>{});}
+    if(p){check(`Stress ${size.name}: no page errors`,!p.errors.length,p.errors.slice(0,3));await p.close();}
+  }
+}
+
+const server=await ensureServer();
+if(captureDir)await mkdir(captureDir,{recursive:true});
+const started=Date.now();let chromePath='';
+// Each group gets its own throwaway profile so fixture state from one group never affects another.
+try{
+  for(const group of [hudScenarios,hudStates,hudLargeText,hudDealing,hudLifecycle,hudDock,hudNarrowLong,journalScenarios,journalFeatures,journalStress]){
+    const browser=await launch();chromePath=browser.chrome;
+    try{await group(browser);}catch(e){check(`${group.name}: group completed`,false,e.message);}finally{await browser.close();}
+  }
+}finally{server?.kill();}
+const summary={generatedAt:new Date().toISOString(),surface:'Local fixture (tests/preview) in a throwaway headless Chrome for Testing profile. Not the installed extension; cloud transport is simulated.',chrome:chromePath,durationSeconds:Math.round((Date.now()-started)/1000),passed:results.filter(r=>r.ok&&!r.info).length,failed:failures,results,screenshots:shots};
+if(captureDir)await writeFile(path.join(captureDir,'ui-check-report.json'),JSON.stringify(summary,null,2));
+console.log(`\n${summary.passed} checks passed, ${failures} failed${captureDir?' · evidence in '+captureDir:''}`);
+process.exit(failures?1:0);

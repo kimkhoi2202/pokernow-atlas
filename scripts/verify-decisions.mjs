@@ -1,0 +1,12 @@
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
+const c=JSON.parse(await readFile(new URL('../../../.secrets/atlas-connection.json',import.meta.url),'utf8'));
+if(c.deployment!=='frugal-mongoose-110'||c.endpoint!=='https://frugal-mongoose-110.convex.site')throw new Error('Scope mismatch');
+let cursor=null,hands=[];
+do{const response=await fetch(c.endpoint+'/v1/archive',{method:'POST',headers:{Authorization:'Bearer '+c.token,'Content-Type':'application/json'},body:JSON.stringify({cursor})});if(!response.ok)throw new Error('Archive read failed');const page=await response.json();hands.push(...page.hands);cursor=page.done?null:page.cursor;}while(cursor);
+const hand=hands.find(h=>h.gameId==='pglgFh_7C7blFFXBughJp-wrZ'&&h.heroId==='yBVkcZtgdn'&&h.number===11);
+if(!hand)throw new Error('Verification hand not yet synced');
+const solves=hand.snapshots.filter(s=>s.analysis?.supported).map(s=>({board:s.board,hole:s.hole,pot:s.pot,toCall:s.toCall,at:s.at,engine:s.analysis.engine,converged:s.analysis.converged,gapPercent:s.analysis.gapPercent,iterations:s.analysis.iterations,memory:s.analysis.memory,elapsedMs:s.analysis.elapsedMs,choices:s.analysis.choices,model:s.analysis.model}));
+if(!solves.length)throw new Error('No solver result found in Convex');
+const report={verifiedAt:new Date().toISOString(),deployment:c.deployment,source:'Installed Atlas 1.2.0 in user Chrome, two controlled test players, no manual import',gameId:hand.gameId,hand:hand.number,status:hand.status,solves};
+await mkdir(new URL('../Decision Demo/',import.meta.url),{recursive:true});await writeFile(new URL('../Decision Demo/Verification.json',import.meta.url),JSON.stringify(report,null,2));
+console.log(JSON.stringify({deployment:report.deployment,hand:hand.number,status:hand.status,solves:solves.length,streets:[...new Set(solves.map(s=>s.model.street))],converged:solves.filter(s=>s.converged).length},null,2));

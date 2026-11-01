@@ -1,0 +1,6222 @@
+{
+  "generatedAt": "2026-10-25T23:13:09.334Z",
+  "surface": "Local fixture (tests/preview) in a throwaway headless Chrome for Testing profile. Not the installed extension; cloud transport is simulated.",
+  "chrome": "/Users/khoilam/.cache/puppeteer/chrome/mac_arm-151.0.7922.47/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+  "durationSeconds": 308,
+  "passed": 659,
+  "failed": 0,
+  "results": [
+    {
+      "name": "desktop 1440×900: facing-a-bet verdict from the real solver",
+      "ok": true,
+      "info": true,
+      "detail": "Raise to 75"
+    },
+    {
+      "name": "HUD desktop 1440×900 compact: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 1139,
+        "y": 289,
+        "w": 280,
+        "h": 180
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 compact: HUD clear of betting buttons, hero cards and board",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": [],
+        "rect": {
+          "x": 1139,
+          "y": 289,
+          "w": 280,
+          "h": 180
+        }
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 compact: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 compact: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 compact: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 compact: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 compact: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 compact: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900: the open card grows out of the Atlas button, top-right corners together",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 1139,
+          "y": 289,
+          "w": 280,
+          "h": 179.5
+        },
+        "button": {
+          "x": 1365,
+          "y": 289,
+          "w": 54,
+          "h": 54
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900: the docked card covers no player",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 taller turn card: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 1139,
+        "y": 289,
+        "w": 280,
+        "h": 225
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 taller turn card: HUD clear of betting buttons, hero cards and board",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": [],
+        "rect": {
+          "x": 1139,
+          "y": 289,
+          "w": 280,
+          "h": 225
+        }
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 taller turn card: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 taller turn card: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 taller turn card: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 taller turn card: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 taller turn card: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 taller turn card: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900: the card keeps its side from street to street, and its anchored edge stays put once it fits",
+      "ok": true,
+      "detail": {
+        "bet": {
+          "x": 1139,
+          "y": 289,
+          "w": 280,
+          "h": 180
+        },
+        "turn": {
+          "x": 1139,
+          "y": 289,
+          "w": 280,
+          "h": 225
+        },
+        "betAgain": {
+          "x": 1139,
+          "y": 289,
+          "w": 280,
+          "h": 180
+        }
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 model tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 1083,
+        "y": 289,
+        "w": 336,
+        "h": 381
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 model tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 1083,
+          "y": 289,
+          "w": 336,
+          "h": 381
+        }
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 model tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 model tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 model tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 model tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 model tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 model tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 model tray: the card stays on the Atlas button and grows downwards",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 1083,
+          "y": 289,
+          "w": 336,
+          "h": 381
+        },
+        "button": {
+          "x": 1365,
+          "y": 289,
+          "w": 54,
+          "h": 54
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 players tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 1083,
+        "y": 289,
+        "w": 336,
+        "h": 456
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 players tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 1083,
+          "y": 289,
+          "w": 336,
+          "h": 456
+        }
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 players tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 players tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 players tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 players tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 players tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 players tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 players tray: the card stays on the Atlas button and grows downwards",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 1083,
+          "y": 289,
+          "w": 336,
+          "h": 456
+        },
+        "button": {
+          "x": 1365,
+          "y": 289,
+          "w": 54,
+          "h": 54
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 hands tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 1083,
+        "y": 289,
+        "w": 336,
+        "h": 456
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 hands tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 1083,
+          "y": 289,
+          "w": 336,
+          "h": 456
+        }
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 hands tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 hands tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 hands tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 hands tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 hands tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 hands tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 hands tray: the card stays on the Atlas button and grows downwards",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 1083,
+          "y": 289,
+          "w": 336,
+          "h": 456
+        },
+        "button": {
+          "x": 1365,
+          "y": 289,
+          "w": 54,
+          "h": 54
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 settings tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 1083,
+        "y": 289,
+        "w": 336,
+        "h": 456
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 settings tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 1083,
+          "y": 289,
+          "w": 336,
+          "h": 456
+        }
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 settings tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 settings tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 settings tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 settings tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 settings tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD desktop 1440×900 settings tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900 settings tray: the card stays on the Atlas button and grows downwards",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 1083,
+          "y": 289,
+          "w": 336,
+          "h": 456
+        },
+        "button": {
+          "x": 1365,
+          "y": 289,
+          "w": 54,
+          "h": 54
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900: Escape minimises Atlas to its button",
+      "ok": true,
+      "detail": {
+        "kind": "launch",
+        "launch": {
+          "box": {
+            "x": 1365,
+            "y": 289,
+            "w": 54,
+            "h": 54
+          },
+          "column": {
+            "x": 1364.84375,
+            "y": 117.5625,
+            "w": 54.421875,
+            "h": 171
+          },
+          "button": {
+            "x": 1364.84375,
+            "y": 117.5625,
+            "w": 54.421875,
+            "h": 54.421875
+          },
+          "readout": "Raise to 75",
+          "expanded": "false"
+        }
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900: the Atlas button joins PokerNow's control column at the same size",
+      "ok": true,
+      "detail": {
+        "box": {
+          "x": 1365,
+          "y": 289,
+          "w": 54,
+          "h": 54
+        },
+        "column": {
+          "x": 1364.84375,
+          "y": 117.5625,
+          "w": 54.421875,
+          "h": 171
+        },
+        "button": {
+          "x": 1364.84375,
+          "y": 117.5625,
+          "w": 54.421875,
+          "h": 54.421875
+        },
+        "readout": "Raise to 75",
+        "expanded": "false"
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900: minimised, the button shows the current play",
+      "ok": true,
+      "detail": {
+        "readout": "Raise to 75",
+        "verdict": "Raise to 75"
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900: the Atlas button stays clear of PokerNow controls",
+      "ok": true,
+      "detail": {
+        "unreachable": [],
+        "dock": null,
+        "seatsCovered": [],
+        "kind": "launch",
+        "rect": {
+          "x": 1365,
+          "y": 289,
+          "w": 54,
+          "h": 54
+        },
+        "inViewport": true,
+        "overlaps": [],
+        "covered": [],
+        "overflow": [],
+        "unnamed": [],
+        "small": [],
+        "tray": null,
+        "launch": {
+          "box": {
+            "x": 1365,
+            "y": 289,
+            "w": 54,
+            "h": 54
+          },
+          "column": {
+            "x": 1364.84375,
+            "y": 117.5625,
+            "w": 54.421875,
+            "h": 171
+          },
+          "button": {
+            "x": 1364.84375,
+            "y": 117.5625,
+            "w": 54.421875,
+            "h": 54.421875
+          },
+          "readout": "Raise to 75",
+          "expanded": "false"
+        }
+      }
+    },
+    {
+      "name": "HUD desktop 1440×900: the Atlas button reopens the card",
+      "ok": true,
+      "detail": "panel"
+    },
+    {
+      "name": "HUD desktop 1440×900: no page errors or Atlas warnings",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "laptop 1280×800: facing-a-bet verdict from the real solver",
+      "ok": true,
+      "info": true,
+      "detail": "Raise to 75"
+    },
+    {
+      "name": "HUD laptop 1280×800 compact: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 981,
+        "y": 257,
+        "w": 280,
+        "h": 180
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 compact: HUD clear of betting buttons, hero cards and board",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": [],
+        "rect": {
+          "x": 981,
+          "y": 257,
+          "w": 280,
+          "h": 180
+        }
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 compact: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 compact: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 compact: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 compact: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 compact: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 compact: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800: the open card grows out of the Atlas button, top-right corners together",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 981,
+          "y": 257,
+          "w": 280,
+          "h": 179.5
+        },
+        "button": {
+          "x": 1213,
+          "y": 257,
+          "w": 48,
+          "h": 48
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800: the docked card covers no player",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 taller turn card: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 981,
+        "y": 257,
+        "w": 280,
+        "h": 225
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 taller turn card: HUD clear of betting buttons, hero cards and board",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": [],
+        "rect": {
+          "x": 981,
+          "y": 257,
+          "w": 280,
+          "h": 225
+        }
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 taller turn card: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 taller turn card: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 taller turn card: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 taller turn card: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 taller turn card: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 taller turn card: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800: the card keeps its side from street to street, and its anchored edge stays put once it fits",
+      "ok": true,
+      "detail": {
+        "bet": {
+          "x": 981,
+          "y": 257,
+          "w": 280,
+          "h": 180
+        },
+        "turn": {
+          "x": 981,
+          "y": 257,
+          "w": 280,
+          "h": 225
+        },
+        "betAgain": {
+          "x": 981,
+          "y": 257,
+          "w": 280,
+          "h": 180
+        }
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 model tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 925,
+        "y": 257,
+        "w": 336,
+        "h": 381
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 model tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 925,
+          "y": 257,
+          "w": 336,
+          "h": 381
+        }
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 model tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 model tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 model tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 model tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 model tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 model tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 model tray: the card stays on the Atlas button and grows downwards",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 925,
+          "y": 257,
+          "w": 336,
+          "h": 381
+        },
+        "button": {
+          "x": 1213,
+          "y": 257,
+          "w": 48,
+          "h": 48
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 players tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 925,
+        "y": 257,
+        "w": 336,
+        "h": 405
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 players tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 925,
+          "y": 257,
+          "w": 336,
+          "h": 405
+        }
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 players tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 players tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 players tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 players tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 players tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 players tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 players tray: the card stays on the Atlas button and grows downwards",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 925,
+          "y": 257,
+          "w": 336,
+          "h": 405
+        },
+        "button": {
+          "x": 1213,
+          "y": 257,
+          "w": 48,
+          "h": 48
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 hands tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 925,
+        "y": 257,
+        "w": 336,
+        "h": 405
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 hands tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 925,
+          "y": 257,
+          "w": 336,
+          "h": 405
+        }
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 hands tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 hands tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 hands tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 hands tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 hands tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 hands tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 hands tray: the card stays on the Atlas button and grows downwards",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 925,
+          "y": 257,
+          "w": 336,
+          "h": 405
+        },
+        "button": {
+          "x": 1213,
+          "y": 257,
+          "w": 48,
+          "h": 48
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 settings tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 925,
+        "y": 257,
+        "w": 336,
+        "h": 405
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 settings tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 925,
+          "y": 257,
+          "w": 336,
+          "h": 405
+        }
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 settings tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 settings tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 settings tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 settings tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 settings tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD laptop 1280×800 settings tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800 settings tray: the card stays on the Atlas button and grows downwards",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 925,
+          "y": 257,
+          "w": 336,
+          "h": 405
+        },
+        "button": {
+          "x": 1213,
+          "y": 257,
+          "w": 48,
+          "h": 48
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800: Escape minimises Atlas to its button",
+      "ok": true,
+      "detail": {
+        "kind": "launch",
+        "launch": {
+          "box": {
+            "x": 1213,
+            "y": 257,
+            "w": 48,
+            "h": 48
+          },
+          "column": {
+            "x": 1213.203125,
+            "y": 104.5,
+            "w": 48.375,
+            "h": 152.015625
+          },
+          "button": {
+            "x": 1213.203125,
+            "y": 104.5,
+            "w": 48.375,
+            "h": 48.375
+          },
+          "readout": "Raise to 75",
+          "expanded": "false"
+        }
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800: the Atlas button joins PokerNow's control column at the same size",
+      "ok": true,
+      "detail": {
+        "box": {
+          "x": 1213,
+          "y": 257,
+          "w": 48,
+          "h": 48
+        },
+        "column": {
+          "x": 1213.203125,
+          "y": 104.5,
+          "w": 48.375,
+          "h": 152.015625
+        },
+        "button": {
+          "x": 1213.203125,
+          "y": 104.5,
+          "w": 48.375,
+          "h": 48.375
+        },
+        "readout": "Raise to 75",
+        "expanded": "false"
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800: minimised, the button shows the current play",
+      "ok": true,
+      "detail": {
+        "readout": "Raise to 75",
+        "verdict": "Raise to 75"
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800: the Atlas button stays clear of PokerNow controls",
+      "ok": true,
+      "detail": {
+        "unreachable": [],
+        "dock": null,
+        "seatsCovered": [],
+        "kind": "launch",
+        "rect": {
+          "x": 1213,
+          "y": 257,
+          "w": 48,
+          "h": 48
+        },
+        "inViewport": true,
+        "overlaps": [],
+        "covered": [],
+        "overflow": [],
+        "unnamed": [],
+        "small": [],
+        "tray": null,
+        "launch": {
+          "box": {
+            "x": 1213,
+            "y": 257,
+            "w": 48,
+            "h": 48
+          },
+          "column": {
+            "x": 1213.203125,
+            "y": 104.5,
+            "w": 48.375,
+            "h": 152.015625
+          },
+          "button": {
+            "x": 1213.203125,
+            "y": 104.5,
+            "w": 48.375,
+            "h": 48.375
+          },
+          "readout": "Raise to 75",
+          "expanded": "false"
+        }
+      }
+    },
+    {
+      "name": "HUD laptop 1280×800: the Atlas button reopens the card",
+      "ok": true,
+      "detail": "panel"
+    },
+    {
+      "name": "HUD laptop 1280×800: no page errors or Atlas warnings",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "intermediate 1024×768: facing-a-bet verdict from the real solver",
+      "ok": true,
+      "info": true,
+      "detail": "Raise to 75"
+    },
+    {
+      "name": "HUD intermediate 1024×768 compact: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 739,
+        "y": 269,
+        "w": 271,
+        "h": 180
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 compact: HUD clear of betting buttons, hero cards and board",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": [],
+        "rect": {
+          "x": 739,
+          "y": 269,
+          "w": 271,
+          "h": 180
+        }
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 compact: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 compact: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 compact: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 compact: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 compact: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 compact: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768: the open card grows out of the Atlas button, top-right corners together",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 738.78125,
+          "y": 269,
+          "w": 271.21875,
+          "h": 179.5
+        },
+        "button": {
+          "x": 971,
+          "y": 269,
+          "w": 39,
+          "h": 39
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768: the docked card covers no player",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 taller turn card: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 739,
+        "y": 269,
+        "w": 271,
+        "h": 225
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 taller turn card: HUD clear of betting buttons, hero cards and board",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": [],
+        "rect": {
+          "x": 739,
+          "y": 269,
+          "w": 271,
+          "h": 225
+        }
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 taller turn card: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 taller turn card: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 taller turn card: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 taller turn card: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 taller turn card: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 taller turn card: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768: the card keeps its side from street to street, and its anchored edge stays put once it fits",
+      "ok": true,
+      "detail": {
+        "bet": {
+          "x": 739,
+          "y": 269,
+          "w": 271,
+          "h": 180
+        },
+        "turn": {
+          "x": 739,
+          "y": 269,
+          "w": 271,
+          "h": 225
+        },
+        "betAgain": {
+          "x": 739,
+          "y": 269,
+          "w": 271,
+          "h": 180
+        }
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 model tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 739,
+        "y": 269,
+        "w": 271,
+        "h": 323
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 model tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 739,
+          "y": 269,
+          "w": 271,
+          "h": 323
+        }
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 model tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 model tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 model tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 model tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 model tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 model tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 model tray: the card stays on the Atlas button and grows downwards",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 738.78125,
+          "y": 269,
+          "w": 271.21875,
+          "h": 323
+        },
+        "button": {
+          "x": 971,
+          "y": 269,
+          "w": 39,
+          "h": 39
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 players tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 739,
+        "y": 269,
+        "w": 271,
+        "h": 323
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 players tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 739,
+          "y": 269,
+          "w": 271,
+          "h": 323
+        }
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 players tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 players tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 players tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 players tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 players tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 players tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 players tray: the card stays on the Atlas button and grows downwards",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 738.78125,
+          "y": 269,
+          "w": 271.21875,
+          "h": 323
+        },
+        "button": {
+          "x": 971,
+          "y": 269,
+          "w": 39,
+          "h": 39
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 hands tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 739,
+        "y": 269,
+        "w": 271,
+        "h": 323
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 hands tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 739,
+          "y": 269,
+          "w": 271,
+          "h": 323
+        }
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 hands tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 hands tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 hands tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 hands tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 hands tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 hands tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 hands tray: the card stays on the Atlas button and grows downwards",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 738.78125,
+          "y": 269,
+          "w": 271.21875,
+          "h": 323
+        },
+        "button": {
+          "x": 971,
+          "y": 269,
+          "w": 39,
+          "h": 39
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 settings tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 739,
+        "y": 269,
+        "w": 271,
+        "h": 323
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 settings tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 739,
+          "y": 269,
+          "w": 271,
+          "h": 323
+        }
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 settings tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 settings tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 settings tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 settings tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 settings tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD intermediate 1024×768 settings tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768 settings tray: the card stays on the Atlas button and grows downwards",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 738.78125,
+          "y": 269,
+          "w": 271.21875,
+          "h": 323
+        },
+        "button": {
+          "x": 971,
+          "y": 269,
+          "w": 39,
+          "h": 39
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768: Escape minimises Atlas to its button",
+      "ok": true,
+      "detail": {
+        "kind": "launch",
+        "launch": {
+          "box": {
+            "x": 971,
+            "y": 269,
+            "w": 39,
+            "h": 39
+          },
+          "column": {
+            "x": 970.5625,
+            "y": 147.609375,
+            "w": 38.703125,
+            "h": 121.59375
+          },
+          "button": {
+            "x": 970.5625,
+            "y": 147.609375,
+            "w": 38.703125,
+            "h": 38.703125
+          },
+          "readout": "Raise to 75",
+          "expanded": "false"
+        }
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768: the Atlas button joins PokerNow's control column at the same size",
+      "ok": true,
+      "detail": {
+        "box": {
+          "x": 971,
+          "y": 269,
+          "w": 39,
+          "h": 39
+        },
+        "column": {
+          "x": 970.5625,
+          "y": 147.609375,
+          "w": 38.703125,
+          "h": 121.59375
+        },
+        "button": {
+          "x": 970.5625,
+          "y": 147.609375,
+          "w": 38.703125,
+          "h": 38.703125
+        },
+        "readout": "Raise to 75",
+        "expanded": "false"
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768: minimised, the button shows the current play",
+      "ok": true,
+      "detail": {
+        "readout": "Raise to 75",
+        "verdict": "Raise to 75"
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768: the Atlas button stays clear of PokerNow controls",
+      "ok": true,
+      "detail": {
+        "unreachable": [],
+        "dock": null,
+        "seatsCovered": [],
+        "kind": "launch",
+        "rect": {
+          "x": 971,
+          "y": 269,
+          "w": 39,
+          "h": 39
+        },
+        "inViewport": true,
+        "overlaps": [],
+        "covered": [],
+        "overflow": [],
+        "unnamed": [],
+        "small": [],
+        "tray": null,
+        "launch": {
+          "box": {
+            "x": 971,
+            "y": 269,
+            "w": 39,
+            "h": 39
+          },
+          "column": {
+            "x": 970.5625,
+            "y": 147.609375,
+            "w": 38.703125,
+            "h": 121.59375
+          },
+          "button": {
+            "x": 970.5625,
+            "y": 147.609375,
+            "w": 38.703125,
+            "h": 38.703125
+          },
+          "readout": "Raise to 75",
+          "expanded": "false"
+        }
+      }
+    },
+    {
+      "name": "HUD intermediate 1024×768: the Atlas button reopens the card",
+      "ok": true,
+      "detail": "panel"
+    },
+    {
+      "name": "HUD intermediate 1024×768: no page errors or Atlas warnings",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "mobile 390×844: facing-a-bet verdict from the real solver",
+      "ok": true,
+      "info": true,
+      "detail": "Raise to 75"
+    },
+    {
+      "name": "HUD mobile 390×844 compact: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 6,
+        "y": 115,
+        "w": 378,
+        "h": 48
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 compact: HUD clear of betting buttons, hero cards and board",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": [],
+        "rect": {
+          "x": 6,
+          "y": 115,
+          "w": 378,
+          "h": 48
+        }
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 compact: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 compact: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 compact: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 compact: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 compact: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 compact: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 sheet: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 6,
+        "y": 115,
+        "w": 378,
+        "h": 203
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 sheet: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [
+          "board card",
+          "board card",
+          "board card",
+          "board card",
+          "board card"
+        ],
+        "rect": {
+          "x": 6,
+          "y": 115,
+          "w": 378,
+          "h": 203
+        }
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 sheet: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 sheet: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 sheet: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 sheet: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 sheet: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 sheet: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 model tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 6,
+        "y": 115,
+        "w": 378,
+        "h": 304
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 model tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [
+          "board card",
+          "board card",
+          "board card",
+          "board card",
+          "board card"
+        ],
+        "rect": {
+          "x": 6,
+          "y": 115,
+          "w": 378,
+          "h": 304
+        }
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 model tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 model tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 model tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 model tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 model tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 model tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 players tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 6,
+        "y": 115,
+        "w": 378,
+        "h": 304
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 players tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [
+          "board card",
+          "board card",
+          "board card",
+          "board card",
+          "board card"
+        ],
+        "rect": {
+          "x": 6,
+          "y": 115,
+          "w": 378,
+          "h": 304
+        }
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 players tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 players tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 players tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 players tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 players tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 players tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 hands tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 6,
+        "y": 115,
+        "w": 378,
+        "h": 304
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 hands tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [
+          "board card",
+          "board card",
+          "board card",
+          "board card",
+          "board card"
+        ],
+        "rect": {
+          "x": 6,
+          "y": 115,
+          "w": 378,
+          "h": 304
+        }
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 hands tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 hands tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 hands tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 hands tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 hands tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 hands tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 settings tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 6,
+        "y": 115,
+        "w": 378,
+        "h": 304
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 settings tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [
+          "board card",
+          "board card",
+          "board card",
+          "board card",
+          "board card"
+        ],
+        "rect": {
+          "x": 6,
+          "y": 115,
+          "w": 378,
+          "h": 304
+        }
+      }
+    },
+    {
+      "name": "HUD mobile 390×844 settings tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 settings tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 settings tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 settings tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 settings tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile 390×844 settings tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD mobile 390×844: Escape minimises Atlas to its button",
+      "ok": true,
+      "detail": {
+        "kind": "launch",
+        "launch": {
+          "box": {
+            "x": 295,
+            "y": 74,
+            "w": 24,
+            "h": 24
+          },
+          "column": {
+            "x": 321.1640625,
+            "y": 74,
+            "w": 67.3359375,
+            "h": 21.470314025878906
+          },
+          "button": {
+            "x": 321.1640625,
+            "y": 74,
+            "w": 20.49530029296875,
+            "h": 20.495315551757812
+          },
+          "readout": "Raise to 75",
+          "expanded": "false"
+        }
+      }
+    },
+    {
+      "name": "HUD mobile 390×844: the Atlas button joins PokerNow's control column at the same size",
+      "ok": true,
+      "detail": {
+        "box": {
+          "x": 295,
+          "y": 74,
+          "w": 24,
+          "h": 24
+        },
+        "column": {
+          "x": 321.1640625,
+          "y": 74,
+          "w": 67.3359375,
+          "h": 21.470314025878906
+        },
+        "button": {
+          "x": 321.1640625,
+          "y": 74,
+          "w": 20.49530029296875,
+          "h": 20.495315551757812
+        },
+        "readout": "Raise to 75",
+        "expanded": "false"
+      }
+    },
+    {
+      "name": "HUD mobile 390×844: minimised, the button shows the current play",
+      "ok": true,
+      "detail": {
+        "readout": "Raise to 75",
+        "verdict": "Raise to 75"
+      }
+    },
+    {
+      "name": "HUD mobile 390×844: the Atlas button stays clear of PokerNow controls",
+      "ok": true,
+      "detail": {
+        "unreachable": [],
+        "dock": null,
+        "seatsCovered": [],
+        "kind": "launch",
+        "rect": {
+          "x": 295,
+          "y": 74,
+          "w": 24,
+          "h": 24
+        },
+        "inViewport": true,
+        "overlaps": [],
+        "covered": [],
+        "overflow": [],
+        "unnamed": [],
+        "small": [],
+        "tray": null,
+        "launch": {
+          "box": {
+            "x": 295,
+            "y": 74,
+            "w": 24,
+            "h": 24
+          },
+          "column": {
+            "x": 321.1640625,
+            "y": 74,
+            "w": 67.3359375,
+            "h": 21.470314025878906
+          },
+          "button": {
+            "x": 321.1640625,
+            "y": 74,
+            "w": 20.49530029296875,
+            "h": 20.495315551757812
+          },
+          "readout": "Raise to 75",
+          "expanded": "false"
+        }
+      }
+    },
+    {
+      "name": "HUD mobile 390×844: the Atlas button reopens the card",
+      "ok": true,
+      "detail": "ticker"
+    },
+    {
+      "name": "HUD mobile 390×844: no page errors or Atlas warnings",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "landscape phone 844×390: facing-a-bet verdict from the real solver",
+      "ok": true,
+      "info": true,
+      "detail": "Raise to 75"
+    },
+    {
+      "name": "HUD landscape phone 844×390 compact: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 170,
+        "y": 6,
+        "w": 504,
+        "h": 48
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 compact: HUD clear of betting buttons, hero cards and board",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": [],
+        "rect": {
+          "x": 170,
+          "y": 6,
+          "w": 504,
+          "h": 48
+        }
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 compact: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 compact: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 compact: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 compact: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 compact: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 compact: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 sheet: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 170,
+        "y": 6,
+        "w": 504,
+        "h": 203
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 sheet: open tray on a very short viewport",
+      "ok": true,
+      "info": true,
+      "detail": {
+        "covered": [
+          "board card",
+          "board card",
+          "board card",
+          "board card",
+          "board card"
+        ]
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 sheet: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 sheet: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 sheet: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 sheet: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 sheet: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 sheet: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 model tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 170,
+        "y": 6,
+        "w": 504,
+        "h": 251
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 model tray: open tray on a very short viewport",
+      "ok": true,
+      "info": true,
+      "detail": {
+        "covered": [
+          "board card",
+          "board card",
+          "board card",
+          "board card",
+          "board card"
+        ]
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 model tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 model tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 model tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 model tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 model tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 model tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 players tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 170,
+        "y": 6,
+        "w": 504,
+        "h": 251
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 players tray: open tray on a very short viewport",
+      "ok": true,
+      "info": true,
+      "detail": {
+        "covered": [
+          "board card",
+          "board card",
+          "board card",
+          "board card",
+          "board card"
+        ]
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 players tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 players tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 players tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 players tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 players tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 players tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 hands tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 170,
+        "y": 6,
+        "w": 504,
+        "h": 251
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 hands tray: open tray on a very short viewport",
+      "ok": true,
+      "info": true,
+      "detail": {
+        "covered": [
+          "board card",
+          "board card",
+          "board card",
+          "board card",
+          "board card"
+        ]
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 hands tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 hands tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 hands tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 hands tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 hands tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 hands tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 settings tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 170,
+        "y": 6,
+        "w": 504,
+        "h": 251
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 settings tray: open tray on a very short viewport",
+      "ok": true,
+      "info": true,
+      "detail": {
+        "covered": [
+          "board card",
+          "board card",
+          "board card",
+          "board card",
+          "board card"
+        ]
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390 settings tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 settings tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 settings tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 settings tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 settings tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD landscape phone 844×390 settings tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390: Escape minimises Atlas to its button",
+      "ok": true,
+      "detail": {
+        "kind": "launch",
+        "launch": {
+          "box": {
+            "x": 732,
+            "y": 117,
+            "w": 26,
+            "h": 26
+          },
+          "column": {
+            "x": 732.484375,
+            "y": 34.9375,
+            "w": 26.203125,
+            "h": 82.3125
+          },
+          "button": {
+            "x": 732.484375,
+            "y": 34.9375,
+            "w": 26.203125,
+            "h": 26.203125
+          },
+          "readout": "Raise to 75",
+          "expanded": "false"
+        }
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390: the Atlas button joins PokerNow's control column at the same size",
+      "ok": true,
+      "detail": {
+        "box": {
+          "x": 732,
+          "y": 117,
+          "w": 26,
+          "h": 26
+        },
+        "column": {
+          "x": 732.484375,
+          "y": 34.9375,
+          "w": 26.203125,
+          "h": 82.3125
+        },
+        "button": {
+          "x": 732.484375,
+          "y": 34.9375,
+          "w": 26.203125,
+          "h": 26.203125
+        },
+        "readout": "Raise to 75",
+        "expanded": "false"
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390: minimised, the button shows the current play",
+      "ok": true,
+      "detail": {
+        "readout": "Raise to 75",
+        "verdict": "Raise to 75"
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390: the Atlas button stays clear of PokerNow controls",
+      "ok": true,
+      "detail": {
+        "unreachable": [],
+        "dock": null,
+        "seatsCovered": [],
+        "kind": "launch",
+        "rect": {
+          "x": 732,
+          "y": 117,
+          "w": 26,
+          "h": 26
+        },
+        "inViewport": true,
+        "overlaps": [],
+        "covered": [],
+        "overflow": [],
+        "unnamed": [],
+        "small": [],
+        "tray": null,
+        "launch": {
+          "box": {
+            "x": 732,
+            "y": 117,
+            "w": 26,
+            "h": 26
+          },
+          "column": {
+            "x": 732.484375,
+            "y": 34.9375,
+            "w": 26.203125,
+            "h": 82.3125
+          },
+          "button": {
+            "x": 732.484375,
+            "y": 34.9375,
+            "w": 26.203125,
+            "h": 26.203125
+          },
+          "readout": "Raise to 75",
+          "expanded": "false"
+        }
+      }
+    },
+    {
+      "name": "HUD landscape phone 844×390: the Atlas button reopens the card",
+      "ok": true,
+      "detail": "ticker"
+    },
+    {
+      "name": "HUD landscape phone 844×390: no page errors or Atlas warnings",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "200% zoom (1280×800 window): facing-a-bet verdict from the real solver",
+      "ok": true,
+      "info": true,
+      "detail": "Raise to 75"
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) compact: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 68,
+        "y": 6,
+        "w": 504,
+        "h": 48
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) compact: HUD clear of betting buttons, hero cards and board",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": [],
+        "rect": {
+          "x": 68,
+          "y": 6,
+          "w": 504,
+          "h": 48
+        }
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) compact: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) compact: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) compact: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) compact: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) compact: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) compact: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) sheet: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 68,
+        "y": 6,
+        "w": 504,
+        "h": 203
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) sheet: open tray on a very short viewport",
+      "ok": true,
+      "info": true,
+      "detail": {
+        "covered": [
+          "board card",
+          "board card",
+          "board card",
+          "board card",
+          "board card"
+        ]
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) sheet: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) sheet: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) sheet: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) sheet: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) sheet: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) sheet: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) model tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 68,
+        "y": 6,
+        "w": 504,
+        "h": 250
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) model tray: open tray on a very short viewport",
+      "ok": true,
+      "info": true,
+      "detail": {
+        "covered": [
+          "board card",
+          "board card",
+          "board card",
+          "board card",
+          "board card"
+        ]
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) model tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) model tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) model tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) model tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) model tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) model tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) players tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 68,
+        "y": 6,
+        "w": 504,
+        "h": 250
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) players tray: open tray on a very short viewport",
+      "ok": true,
+      "info": true,
+      "detail": {
+        "covered": [
+          "board card",
+          "board card",
+          "board card",
+          "board card",
+          "board card"
+        ]
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) players tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) players tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) players tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) players tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) players tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) players tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) hands tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 68,
+        "y": 6,
+        "w": 504,
+        "h": 250
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) hands tray: open tray on a very short viewport",
+      "ok": true,
+      "info": true,
+      "detail": {
+        "covered": [
+          "board card",
+          "board card",
+          "board card",
+          "board card",
+          "board card"
+        ]
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) hands tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) hands tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) hands tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) hands tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) hands tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) hands tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) settings tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 68,
+        "y": 6,
+        "w": 504,
+        "h": 250
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) settings tray: open tray on a very short viewport",
+      "ok": true,
+      "info": true,
+      "detail": {
+        "covered": [
+          "board card",
+          "board card",
+          "board card",
+          "board card",
+          "board card"
+        ]
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) settings tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) settings tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) settings tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) settings tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) settings tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window) settings tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window): Escape minimises Atlas to its button",
+      "ok": true,
+      "detail": {
+        "kind": "launch",
+        "launch": {
+          "box": {
+            "x": 607,
+            "y": 128,
+            "w": 24,
+            "h": 24
+          },
+          "column": {
+            "x": 606.609375,
+            "y": 52.25,
+            "w": 24.1875,
+            "h": 75.984375
+          },
+          "button": {
+            "x": 606.609375,
+            "y": 52.25,
+            "w": 24.1875,
+            "h": 24.1875
+          },
+          "readout": "Raise to 75",
+          "expanded": "false"
+        }
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window): the Atlas button joins PokerNow's control column at the same size",
+      "ok": true,
+      "detail": {
+        "box": {
+          "x": 607,
+          "y": 128,
+          "w": 24,
+          "h": 24
+        },
+        "column": {
+          "x": 606.609375,
+          "y": 52.25,
+          "w": 24.1875,
+          "h": 75.984375
+        },
+        "button": {
+          "x": 606.609375,
+          "y": 52.25,
+          "w": 24.1875,
+          "h": 24.1875
+        },
+        "readout": "Raise to 75",
+        "expanded": "false"
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window): minimised, the button shows the current play",
+      "ok": true,
+      "detail": {
+        "readout": "Raise to 75",
+        "verdict": "Raise to 75"
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window): the Atlas button stays clear of PokerNow controls",
+      "ok": true,
+      "detail": {
+        "unreachable": [],
+        "dock": null,
+        "seatsCovered": [],
+        "kind": "launch",
+        "rect": {
+          "x": 607,
+          "y": 128,
+          "w": 24,
+          "h": 24
+        },
+        "inViewport": true,
+        "overlaps": [],
+        "covered": [],
+        "overflow": [],
+        "unnamed": [],
+        "small": [],
+        "tray": null,
+        "launch": {
+          "box": {
+            "x": 607,
+            "y": 128,
+            "w": 24,
+            "h": 24
+          },
+          "column": {
+            "x": 606.609375,
+            "y": 52.25,
+            "w": 24.1875,
+            "h": 75.984375
+          },
+          "button": {
+            "x": 606.609375,
+            "y": 52.25,
+            "w": 24.1875,
+            "h": 24.1875
+          },
+          "readout": "Raise to 75",
+          "expanded": "false"
+        }
+      }
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window): the Atlas button reopens the card",
+      "ok": true,
+      "detail": "ticker"
+    },
+    {
+      "name": "HUD 200% zoom (1280×800 window): no page errors or Atlas warnings",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "24px default font (1280×800): facing-a-bet verdict from the real solver",
+      "ok": true,
+      "info": true,
+      "detail": "Raise to 75"
+    },
+    {
+      "name": "HUD 24px default font (1280×800) compact: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 922,
+        "y": 257,
+        "w": 339,
+        "h": 224
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) compact: HUD clear of betting buttons, hero cards and board",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": [],
+        "rect": {
+          "x": 922,
+          "y": 257,
+          "w": 339,
+          "h": 224
+        }
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) compact: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) compact: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) compact: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) compact: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) compact: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) compact: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800): the open card grows out of the Atlas button, top-right corners together",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 921.984375,
+          "y": 257,
+          "w": 339.015625,
+          "h": 223.875
+        },
+        "button": {
+          "x": 1213,
+          "y": 257,
+          "w": 48,
+          "h": 48
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800): the docked card covers no player",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) taller turn card: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 922,
+        "y": 257,
+        "w": 339,
+        "h": 282
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) taller turn card: HUD clear of betting buttons, hero cards and board",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": [],
+        "rect": {
+          "x": 922,
+          "y": 257,
+          "w": 339,
+          "h": 282
+        }
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) taller turn card: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) taller turn card: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) taller turn card: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) taller turn card: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) taller turn card: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) taller turn card: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800): the card keeps its side from street to street, and its anchored edge stays put once it fits",
+      "ok": true,
+      "detail": {
+        "bet": {
+          "x": 922,
+          "y": 257,
+          "w": 339,
+          "h": 224
+        },
+        "turn": {
+          "x": 922,
+          "y": 257,
+          "w": 339,
+          "h": 282
+        },
+        "betAgain": {
+          "x": 922,
+          "y": 257,
+          "w": 339,
+          "h": 224
+        }
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) model tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 922,
+        "y": 257,
+        "w": 339,
+        "h": 405
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) model tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 922,
+          "y": 257,
+          "w": 339,
+          "h": 405
+        }
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) model tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) model tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) model tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) model tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) model tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) model tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) model tray: the card stays on the Atlas button and grows downwards",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 921.984375,
+          "y": 257,
+          "w": 339.015625,
+          "h": 405
+        },
+        "button": {
+          "x": 1213,
+          "y": 257,
+          "w": 48,
+          "h": 48
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) players tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 922,
+        "y": 257,
+        "w": 339,
+        "h": 405
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) players tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 922,
+          "y": 257,
+          "w": 339,
+          "h": 405
+        }
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) players tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) players tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) players tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) players tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) players tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) players tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) players tray: the card stays on the Atlas button and grows downwards",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 921.984375,
+          "y": 257,
+          "w": 339.015625,
+          "h": 405
+        },
+        "button": {
+          "x": 1213,
+          "y": 257,
+          "w": 48,
+          "h": 48
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) hands tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 922,
+        "y": 257,
+        "w": 339,
+        "h": 405
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) hands tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 922,
+          "y": 257,
+          "w": 339,
+          "h": 405
+        }
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) hands tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) hands tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) hands tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) hands tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) hands tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) hands tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) hands tray: the card stays on the Atlas button and grows downwards",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 921.984375,
+          "y": 257,
+          "w": 339.015625,
+          "h": 405
+        },
+        "button": {
+          "x": 1213,
+          "y": 257,
+          "w": 48,
+          "h": 48
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) settings tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 922,
+        "y": 257,
+        "w": 339,
+        "h": 405
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) settings tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 922,
+          "y": 257,
+          "w": 339,
+          "h": 405
+        }
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) settings tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) settings tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) settings tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) settings tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) settings tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD 24px default font (1280×800) settings tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800) settings tray: the card stays on the Atlas button and grows downwards",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 921.984375,
+          "y": 257,
+          "w": 339.015625,
+          "h": 405
+        },
+        "button": {
+          "x": 1213,
+          "y": 257,
+          "w": 48,
+          "h": 48
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800): Escape minimises Atlas to its button",
+      "ok": true,
+      "detail": {
+        "kind": "launch",
+        "launch": {
+          "box": {
+            "x": 1213,
+            "y": 257,
+            "w": 48,
+            "h": 48
+          },
+          "column": {
+            "x": 1213.203125,
+            "y": 104.5,
+            "w": 48.375,
+            "h": 152.015625
+          },
+          "button": {
+            "x": 1213.203125,
+            "y": 104.5,
+            "w": 48.375,
+            "h": 48.375
+          },
+          "readout": "Raise to 75",
+          "expanded": "false"
+        }
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800): the Atlas button joins PokerNow's control column at the same size",
+      "ok": true,
+      "detail": {
+        "box": {
+          "x": 1213,
+          "y": 257,
+          "w": 48,
+          "h": 48
+        },
+        "column": {
+          "x": 1213.203125,
+          "y": 104.5,
+          "w": 48.375,
+          "h": 152.015625
+        },
+        "button": {
+          "x": 1213.203125,
+          "y": 104.5,
+          "w": 48.375,
+          "h": 48.375
+        },
+        "readout": "Raise to 75",
+        "expanded": "false"
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800): minimised, the button shows the current play",
+      "ok": true,
+      "detail": {
+        "readout": "Raise to 75",
+        "verdict": "Raise to 75"
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800): the Atlas button stays clear of PokerNow controls",
+      "ok": true,
+      "detail": {
+        "unreachable": [],
+        "dock": null,
+        "seatsCovered": [],
+        "kind": "launch",
+        "rect": {
+          "x": 1213,
+          "y": 257,
+          "w": 48,
+          "h": 48
+        },
+        "inViewport": true,
+        "overlaps": [],
+        "covered": [],
+        "overflow": [],
+        "unnamed": [],
+        "small": [],
+        "tray": null,
+        "launch": {
+          "box": {
+            "x": 1213,
+            "y": 257,
+            "w": 48,
+            "h": 48
+          },
+          "column": {
+            "x": 1213.203125,
+            "y": 104.5,
+            "w": 48.375,
+            "h": 152.015625
+          },
+          "button": {
+            "x": 1213.203125,
+            "y": 104.5,
+            "w": 48.375,
+            "h": 48.375
+          },
+          "readout": "Raise to 75",
+          "expanded": "false"
+        }
+      }
+    },
+    {
+      "name": "HUD 24px default font (1280×800): the Atlas button reopens the card",
+      "ok": true,
+      "detail": "panel"
+    },
+    {
+      "name": "HUD 24px default font (1280×800): no page errors or Atlas warnings",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Broad flop tree reports the 256 MB guard instead of a recommendation",
+      "ok": true,
+      "detail": "Too large to solve live"
+    },
+    {
+      "name": "Preflop shows table math only (no solver output)",
+      "ok": true,
+      "detail": "No preflop strategy"
+    },
+    {
+      "name": "Three players in the hand never produce a recommendation",
+      "ok": true,
+      "detail": "No preflop strategy"
+    },
+    {
+      "name": "River verdict",
+      "ok": true,
+      "info": true,
+      "detail": "Bet 20>99.9%"
+    },
+    {
+      "name": "Not your turn: waiting state, no stale advice",
+      "ok": true,
+      "detail": "Waiting for your turn"
+    },
+    {
+      "name": "Your turn starting keeps betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Keys typed in Atlas settings never reach PokerNow shortcuts",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Typed text lands in the Atlas field",
+      "ok": true,
+      "detail": "50%, akfc"
+    },
+    {
+      "name": "Background rerenders keep focus and caret in a settings field",
+      "ok": true,
+      "detail": {
+        "id": "a-raise",
+        "caret": 1
+      }
+    },
+    {
+      "name": "Dragging the HUD header moves and pins the card",
+      "ok": true,
+      "detail": {
+        "before": {
+          "x": 1139,
+          "y": 289,
+          "w": 280,
+          "h": 202
+        },
+        "after": {
+          "x": 819,
+          "y": 369,
+          "w": 280,
+          "h": 202
+        }
+      }
+    },
+    {
+      "name": "Auto placement returns the card to clear space",
+      "ok": true,
+      "detail": {
+        "before": {
+          "x": 1139,
+          "y": 289,
+          "w": 280,
+          "h": 202
+        },
+        "after": {
+          "x": 1139,
+          "y": 289,
+          "w": 280,
+          "h": 202
+        }
+      }
+    },
+    {
+      "name": "Theme and text-size settings apply immediately",
+      "ok": true,
+      "detail": {
+        "theme": "night",
+        "scale": "1.25"
+      }
+    },
+    {
+      "name": "HUD night + XL text: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 1069,
+        "y": 289,
+        "w": 350,
+        "h": 248
+      }
+    },
+    {
+      "name": "HUD night + XL text: HUD clear of betting buttons, hero cards and board",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": [],
+        "rect": {
+          "x": 1069,
+          "y": 289,
+          "w": 350,
+          "h": 248
+        }
+      }
+    },
+    {
+      "name": "HUD night + XL text: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD night + XL text: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD night + XL text: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD night + XL text: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD night + XL text: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD night + XL text: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD long names + 8-digit stacks, players tray: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 1036,
+        "y": 289,
+        "w": 383,
+        "h": 456
+      }
+    },
+    {
+      "name": "HUD long names + 8-digit stacks, players tray: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [],
+        "rect": {
+          "x": 1036,
+          "y": 289,
+          "w": 383,
+          "h": 456
+        }
+      }
+    },
+    {
+      "name": "HUD long names + 8-digit stacks, players tray: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD long names + 8-digit stacks, players tray: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD long names + 8-digit stacks, players tray: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD long names + 8-digit stacks, players tray: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD long names + 8-digit stacks, players tray: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD long names + 8-digit stacks, players tray: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD states: no page errors or Atlas warnings",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD large text 1024: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 188,
+        "y": 6,
+        "w": 648,
+        "h": 61
+      }
+    },
+    {
+      "name": "HUD large text 1024: HUD clear of betting buttons, hero cards and board",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": [],
+        "rect": {
+          "x": 188,
+          "y": 6,
+          "w": 648,
+          "h": 61
+        }
+      }
+    },
+    {
+      "name": "HUD large text 1024: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD large text 1024: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD large text 1024: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD large text 1024: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD large text 1024: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD large text 1024: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "Large text on a mid-size window switches to the one-line ticker",
+      "ok": true,
+      "detail": "ticker"
+    },
+    {
+      "name": "HUD large text: no page errors or Atlas warnings",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "A flop caught mid-flip sends no equity request",
+      "ok": true,
+      "detail": {
+        "one": [],
+        "two": []
+      }
+    },
+    {
+      "name": "The settled flop gets its equity estimate",
+      "ok": true,
+      "detail": [
+        {
+          "board": [
+            "Kd",
+            "7c",
+            "2s"
+          ],
+          "problem": ""
+        }
+      ]
+    },
+    {
+      "name": "The last hand’s board beside new hole cards sends no equity request",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "The next real board is estimated again",
+      "ok": true,
+      "detail": [
+        {
+          "board": [
+            "Ad",
+            "Jc",
+            "3s"
+          ],
+          "problem": ""
+        }
+      ]
+    },
+    {
+      "name": "Dealing and changeover frames log no warnings",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD dealing: no page errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Without PokerNow’s control column, Atlas minimises to a floating pill instead",
+      "ok": true,
+      "detail": "pill"
+    },
+    {
+      "name": "When the column returns, the pill gives way to the Atlas button",
+      "ok": true,
+      "detail": "launch"
+    },
+    {
+      "name": "Leaving the game without a page load removes the HUD",
+      "ok": true
+    },
+    {
+      "name": "Opening a game without a page load starts a fresh HUD",
+      "ok": true
+    },
+    {
+      "name": "A disconnected copy replaces its advice with a reload prompt",
+      "ok": true,
+      "detail": "Atlas#6FlopBTN/SBQ♥︎5♥︎Reload this tabAtlas was reloaded or updated, so this copy has stopped. Reload the page to reconnect.ModelPlayersHands, Not recordingSettings"
+    },
+    {
+      "name": "After disconnecting it no longer reacts to the table",
+      "ok": true,
+      "detail": {
+        "before": "Atlas#6FlopBTN/SBQ♥︎5♥︎Reload this tabAtlas was reloaded or updated, so this cop",
+        "after": "Atlas#6FlopBTN/SBQ♥︎5♥︎Reload this tabAtlas was reloaded or updated, so this cop"
+      }
+    },
+    {
+      "name": "HUD lifecycle: no page errors or Atlas warnings",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Opening from the Atlas button grows the card out of the button’s square, from its top-right corner",
+      "ok": true,
+      "detail": {
+        "panel": true,
+        "running": true,
+        "from": "scale(0.1944, 0.3023)",
+        "to": "none",
+        "sx": 0.1944,
+        "sy": 0.3023,
+        "expect": {
+          "sx": 0.19285714285714287,
+          "sy": 0.3
+        },
+        "topRight": true
+      }
+    },
+    {
+      "name": "Opening moves focus to the card’s minimise control in the button’s corner",
+      "ok": true,
+      "detail": "minimize"
+    },
+    {
+      "name": "Minimising shrinks the card back into the button",
+      "ok": true,
+      "detail": {
+        "running": true,
+        "to": "scale(0.1944, 0.3023)"
+      }
+    },
+    {
+      "name": "After folding back, the Atlas button is visible and focused",
+      "ok": true,
+      "detail": "launch"
+    },
+    {
+      "name": "With reduced motion the card opens without the unfold",
+      "ok": true,
+      "detail": {
+        "panel": true,
+        "running": false,
+        "from": "",
+        "to": "",
+        "sx": null,
+        "sy": null,
+        "expect": {
+          "sx": 0.19285714285714287,
+          "sy": 0.3
+        },
+        "topRight": true
+      }
+    },
+    {
+      "name": "With a player seated under the button, the card opens in clear space instead",
+      "ok": true,
+      "detail": {
+        "dock": {
+          "docked": false,
+          "card": {
+            "x": 8,
+            "y": 415,
+            "w": 280,
+            "h": 179.5
+          },
+          "button": {
+            "x": 1365,
+            "y": 289,
+            "w": 54,
+            "h": 54
+          },
+          "hidden": false
+        },
+        "seats": []
+      }
+    },
+    {
+      "name": "That card still leaves PokerNow’s controls, the board and your cards uncovered",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": []
+      }
+    },
+    {
+      "name": "When that seat empties, the card docks on the button again",
+      "ok": true,
+      "detail": {
+        "docked": true,
+        "card": {
+          "x": 1139,
+          "y": 289,
+          "w": 280,
+          "h": 179.5
+        },
+        "button": {
+          "x": 1365,
+          "y": 289,
+          "w": 54,
+          "h": 54
+        },
+        "hidden": true
+      }
+    },
+    {
+      "name": "HUD dock: no page errors or Atlas warnings",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile long names: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 6,
+        "y": 115,
+        "w": 378,
+        "h": 48
+      }
+    },
+    {
+      "name": "HUD mobile long names: HUD clear of betting buttons, hero cards and board",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": [],
+        "rect": {
+          "x": 6,
+          "y": 115,
+          "w": 378,
+          "h": 48
+        }
+      }
+    },
+    {
+      "name": "HUD mobile long names: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile long names: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile long names: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile long names: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile long names: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile long names: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "HUD mobile long names players: HUD inside the viewport",
+      "ok": true,
+      "detail": {
+        "x": 6,
+        "y": 115,
+        "w": 378,
+        "h": 304
+      }
+    },
+    {
+      "name": "HUD mobile long names players: open tray leaves betting buttons and hero cards clickable",
+      "ok": true,
+      "detail": {
+        "covered": [
+          "board card",
+          "board card",
+          "board card",
+          "board card",
+          "board card"
+        ],
+        "rect": {
+          "x": 6,
+          "y": 115,
+          "w": 378,
+          "h": 304
+        }
+      }
+    },
+    {
+      "name": "HUD mobile long names players: header, dock and Atlas button are on top and clickable",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile long names players: no horizontal overflow inside the HUD",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile long names players: every HUD control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile long names players: HUD controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile long names players: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "HUD mobile long names players: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "Journal desktop 1440×900 list: 5 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 5,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Journal desktop 1440×900 list: row content fits inside each row",
+      "ok": true,
+      "detail": {
+        "rows": 5,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Journal desktop 1440×900 list: masthead is the word Atlas, with no logo",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal desktop 1440×900 list: show filters stay on one line",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal desktop 1440×900 list: hand number, cards and result line up in every row",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal desktop 1440×900 list: notes look like ruled paper, with no box border or resize handle",
+      "ok": true,
+      "detail": {
+        "border": "0px 0px 0px",
+        "resize": "none"
+      }
+    },
+    {
+      "name": "Journal desktop 1440×900 hand view: no horizontal page overflow",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "Journal desktop 1440×900 hand view: no clipped text containers",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal desktop 1440×900 hand view: every control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal desktop 1440×900 hand view: controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal desktop 1440×900 hand view: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal desktop 1440×900 hand view: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "Journal desktop 1440×900 hand view: masthead is the word Atlas, with no logo",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal desktop 1440×900 hand view: show filters stay on one line",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal desktop 1440×900 hand view: hand number, cards and result line up in every row",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal desktop 1440×900 hand view: notes look like ruled paper, with no box border or resize handle",
+      "ok": true,
+      "detail": {
+        "border": "0px 0px 0px",
+        "resize": "none"
+      }
+    },
+    {
+      "name": "Journal desktop 1440×900: hidden future actions stay hidden while stepping",
+      "ok": true,
+      "detail": {
+        "moves": 7,
+        "step": "Step 7",
+        "fog": true
+      }
+    },
+    {
+      "name": "Journal desktop 1440×900: result revealed at the last step with the awarded pot",
+      "ok": true,
+      "detail": {
+        "result": "You won 20 chips",
+        "pot": "40"
+      }
+    },
+    {
+      "name": "Journal desktop 1440×900 at last step: no horizontal page overflow",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "Journal desktop 1440×900 at last step: no clipped text containers",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal desktop 1440×900 at last step: every control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal desktop 1440×900 at last step: controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal desktop 1440×900 at last step: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal desktop 1440×900 at last step: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "Journal desktop 1440×900: no page errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal intermediate 1024×768 list: 5 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 5,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Journal intermediate 1024×768 list: row content fits inside each row",
+      "ok": true,
+      "detail": {
+        "rows": 5,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Journal intermediate 1024×768 list: masthead is the word Atlas, with no logo",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal intermediate 1024×768 list: show filters stay on one line",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal intermediate 1024×768 list: hand number, cards and result line up in every row",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal intermediate 1024×768 list: notes look like ruled paper, with no box border or resize handle",
+      "ok": true,
+      "detail": {
+        "border": "0px 0px 0px",
+        "resize": "none"
+      }
+    },
+    {
+      "name": "Journal intermediate 1024×768 hand view: no horizontal page overflow",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "Journal intermediate 1024×768 hand view: no clipped text containers",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal intermediate 1024×768 hand view: every control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal intermediate 1024×768 hand view: controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal intermediate 1024×768 hand view: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal intermediate 1024×768 hand view: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "Journal intermediate 1024×768 hand view: masthead is the word Atlas, with no logo",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal intermediate 1024×768 hand view: show filters stay on one line",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal intermediate 1024×768 hand view: hand number, cards and result line up in every row",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal intermediate 1024×768 hand view: notes look like ruled paper, with no box border or resize handle",
+      "ok": true,
+      "detail": {
+        "border": "0px 0px 0px",
+        "resize": "none"
+      }
+    },
+    {
+      "name": "Journal intermediate 1024×768: hidden future actions stay hidden while stepping",
+      "ok": true,
+      "detail": {
+        "moves": 7,
+        "step": "Step 7",
+        "fog": true
+      }
+    },
+    {
+      "name": "Journal intermediate 1024×768: result revealed at the last step with the awarded pot",
+      "ok": true,
+      "detail": {
+        "result": "You won 20 chips",
+        "pot": "40"
+      }
+    },
+    {
+      "name": "Journal intermediate 1024×768 at last step: no horizontal page overflow",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "Journal intermediate 1024×768 at last step: no clipped text containers",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal intermediate 1024×768 at last step: every control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal intermediate 1024×768 at last step: controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal intermediate 1024×768 at last step: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal intermediate 1024×768 at last step: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "Journal intermediate 1024×768: no page errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal mobile 390×844 list: 5 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 5,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Journal mobile 390×844 list: row content fits inside each row",
+      "ok": true,
+      "detail": {
+        "rows": 5,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Journal mobile 390×844 list: masthead is the word Atlas, with no logo",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": null
+      }
+    },
+    {
+      "name": "Journal mobile 390×844 list: show filters stay on one line",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": null
+      }
+    },
+    {
+      "name": "Journal mobile 390×844 list: hand number, cards and result line up in every row",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": null
+      }
+    },
+    {
+      "name": "Journal mobile 390×844 hand view: no horizontal page overflow",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "Journal mobile 390×844 hand view: no clipped text containers",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal mobile 390×844 hand view: every control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal mobile 390×844 hand view: controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal mobile 390×844 hand view: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal mobile 390×844 hand view: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "Journal mobile 390×844 hand view: masthead is the word Atlas, with no logo",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 0,
+        "filterRows": 0,
+        "rows": 0,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal mobile 390×844 hand view: notes look like ruled paper, with no box border or resize handle",
+      "ok": true,
+      "detail": {
+        "border": "0px 0px 0px",
+        "resize": "none"
+      }
+    },
+    {
+      "name": "Journal mobile 390×844: hidden future actions stay hidden while stepping",
+      "ok": true,
+      "detail": {
+        "moves": 7,
+        "step": "Step 7",
+        "fog": true
+      }
+    },
+    {
+      "name": "Journal mobile 390×844: result revealed at the last step with the awarded pot",
+      "ok": true,
+      "detail": {
+        "result": "You won 20 chips",
+        "pot": "40"
+      }
+    },
+    {
+      "name": "Journal mobile 390×844 at last step: no horizontal page overflow",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "Journal mobile 390×844 at last step: no clipped text containers",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal mobile 390×844 at last step: every control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal mobile 390×844 at last step: controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal mobile 390×844 at last step: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal mobile 390×844 at last step: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "Journal mobile 390×844: no page errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) list: 5 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 5,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) list: row content fits inside each row",
+      "ok": true,
+      "detail": {
+        "rows": 5,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) list: masthead is the word Atlas, with no logo",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": null
+      }
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) list: show filters stay on one line",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": null
+      }
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) list: hand number, cards and result line up in every row",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": null
+      }
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) hand view: no horizontal page overflow",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) hand view: no clipped text containers",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) hand view: every control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) hand view: controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) hand view: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) hand view: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) hand view: masthead is the word Atlas, with no logo",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 0,
+        "filterRows": 0,
+        "rows": 0,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) hand view: notes look like ruled paper, with no box border or resize handle",
+      "ok": true,
+      "detail": {
+        "border": "0px 0px 0px",
+        "resize": "none"
+      }
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window): hidden future actions stay hidden while stepping",
+      "ok": true,
+      "detail": {
+        "moves": 7,
+        "step": "Step 7",
+        "fog": true
+      }
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window): result revealed at the last step with the awarded pot",
+      "ok": true,
+      "detail": {
+        "result": "You won 20 chips",
+        "pot": "40"
+      }
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) at last step: no horizontal page overflow",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) at last step: no clipped text containers",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) at last step: every control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) at last step: controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) at last step: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window) at last step: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window): no page errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 24px default font (1280×800) list: 5 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 5,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 88,
+        "maxHeight": 88
+      }
+    },
+    {
+      "name": "Journal 24px default font (1280×800) list: row content fits inside each row",
+      "ok": true,
+      "detail": {
+        "rows": 5,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 88,
+        "maxHeight": 88
+      }
+    },
+    {
+      "name": "Journal 24px default font (1280×800) list: masthead is the word Atlas, with no logo",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal 24px default font (1280×800) list: show filters stay on one line",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal 24px default font (1280×800) list: hand number, cards and result line up in every row",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal 24px default font (1280×800) list: notes look like ruled paper, with no box border or resize handle",
+      "ok": true,
+      "detail": {
+        "border": "0px 0px 0px",
+        "resize": "none"
+      }
+    },
+    {
+      "name": "Journal 24px default font (1280×800) hand view: no horizontal page overflow",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "Journal 24px default font (1280×800) hand view: no clipped text containers",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 24px default font (1280×800) hand view: every control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 24px default font (1280×800) hand view: controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 24px default font (1280×800) hand view: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 24px default font (1280×800) hand view: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "Journal 24px default font (1280×800) hand view: masthead is the word Atlas, with no logo",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal 24px default font (1280×800) hand view: show filters stay on one line",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal 24px default font (1280×800) hand view: hand number, cards and result line up in every row",
+      "ok": true,
+      "detail": {
+        "brand": "Atlas",
+        "logo": false,
+        "filters": 4,
+        "filterRows": 1,
+        "rows": 5,
+        "misaligned": 0,
+        "note": {
+          "border": "0px 0px 0px",
+          "resize": "none"
+        }
+      }
+    },
+    {
+      "name": "Journal 24px default font (1280×800) hand view: notes look like ruled paper, with no box border or resize handle",
+      "ok": true,
+      "detail": {
+        "border": "0px 0px 0px",
+        "resize": "none"
+      }
+    },
+    {
+      "name": "Journal 24px default font (1280×800): hidden future actions stay hidden while stepping",
+      "ok": true,
+      "detail": {
+        "moves": 7,
+        "step": "Step 7",
+        "fog": true
+      }
+    },
+    {
+      "name": "Journal 24px default font (1280×800): result revealed at the last step with the awarded pot",
+      "ok": true,
+      "detail": {
+        "result": "You won 20 chips",
+        "pot": "40"
+      }
+    },
+    {
+      "name": "Journal 24px default font (1280×800) at last step: no horizontal page overflow",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "Journal 24px default font (1280×800) at last step: no clipped text containers",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 24px default font (1280×800) at last step: every control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 24px default font (1280×800) at last step: controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 24px default font (1280×800) at last step: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Journal 24px default font (1280×800) at last step: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "Journal 24px default font (1280×800): no page errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Notes grow to fit what you type, with no inner scrollbar, and shrink back",
+      "ok": true,
+      "detail": {
+        "h0": 168,
+        "h1": 448,
+        "inner": 0,
+        "h2": 168
+      }
+    },
+    {
+      "name": "A note typed during a slow save is stored in full",
+      "ok": true,
+      "detail": {
+        "stored": "Race check AB",
+        "status": "Saved 4:12 PM"
+      }
+    },
+    {
+      "name": "Hide results: the replay looks the same at step 1 for a long hand and a short one",
+      "ok": true,
+      "detail": {
+        "l5": {
+          "max": "5",
+          "f": "0.0000",
+          "fog": "Later actions are hidden.",
+          "next": "Next street",
+          "count": "Step 1",
+          "aside": "Saved 4:12 PM",
+          "details": "Hand detailsGameNo Limit Texas Hold'emPlayers2You played asAtlas TestTableatlas-previewTable idatlas-previewSource127.0.0.1:8766StatusCompleteSeparate recording perspectives stay separate. Private cards from other sessions are never merged."
+        },
+        "l4": {
+          "max": "5",
+          "f": "0.0000",
+          "fog": "Later actions are hidden.",
+          "next": "Next street",
+          "count": "Step 1",
+          "aside": "Saves as you type",
+          "details": "Hand detailsGameNo Limit Texas Hold'emPlayers2You played asAtlas TestTableatlas-previewTable idatlas-previewSource127.0.0.1:8766StatusCompleteSeparate recording perspectives stay separate. Private cards from other sessions are never merged."
+        }
+      }
+    },
+    {
+      "name": "Hide results: no counts of later actions, decisions or log lines",
+      "ok": true,
+      "detail": {
+        "fog": "Later actions are hidden.",
+        "aside": "Saved 4:12 PM"
+      }
+    },
+    {
+      "name": "Notes, reviewed and saved flags persist across a reload",
+      "ok": true,
+      "detail": {
+        "note": "Fixture check: I checked back the river with a flush draw that got there — 1792969961521",
+        "reviewed": "true",
+        "starred": "true"
+      }
+    },
+    {
+      "name": "“Starred” filter lists only starred hands",
+      "ok": true,
+      "detail": [
+        "#5"
+      ]
+    },
+    {
+      "name": "“To review” filter excludes reviewed hands",
+      "ok": true,
+      "detail": [
+        "#4",
+        "#3",
+        "#2",
+        "#1"
+      ]
+    },
+    {
+      "name": "Search finds a hand by number",
+      "ok": true,
+      "detail": [
+        "#5"
+      ]
+    },
+    {
+      "name": "Search finds a hand by its note",
+      "ok": true,
+      "detail": [
+        "#5"
+      ]
+    },
+    {
+      "name": "Empty search shows a clear “no hands match” state",
+      "ok": true,
+      "detail": "No hands matchTry another search, table or filter.Clear filters"
+    },
+    {
+      "name": "Model check returns a solver strategy for a captured river decision",
+      "ok": true,
+      "detail": "Bet 2078%"
+    },
+    {
+      "name": "Arrow keys step the replay",
+      "ok": true,
+      "detail": "Step 3"
+    },
+    {
+      "name": "Hide results: pressing the scrubber keeps the thumb under the pointer, and wiggling never runs ahead",
+      "ok": true,
+      "detail": {
+        "x": 826.321875,
+        "held": {
+          "step": "4",
+          "thumb": 797.203125
+        },
+        "after": "4"
+      }
+    },
+    {
+      "name": "Clicking the scrubber jumps to the nearest step",
+      "ok": true,
+      "detail": {
+        "now": 10,
+        "max": 18
+      }
+    },
+    {
+      "name": "Decision marks sit exactly under the thumb",
+      "ok": true,
+      "detail": {
+        "worst": 0.059375000000045475,
+        "marks": 2
+      }
+    },
+    {
+      "name": "The thumb glides between steps",
+      "ok": true,
+      "detail": "left"
+    },
+    {
+      "name": "Dragging the scrubber follows the pointer directly",
+      "ok": true,
+      "detail": {
+        "mid": 6,
+        "late": 16,
+        "dragging": true,
+        "released": true,
+        "offset": 0
+      }
+    },
+    {
+      "name": "Slider keys: End, Home and arrows",
+      "ok": true,
+      "detail": {
+        "end": 18,
+        "home": 1,
+        "next": 2
+      }
+    },
+    {
+      "name": "Street buttons jump to that street",
+      "ok": true,
+      "detail": "Turn"
+    },
+    {
+      "name": "J opens the next (older) hand",
+      "ok": true,
+      "detail": "Hand 4"
+    },
+    {
+      "name": "Slash focuses search",
+      "ok": true,
+      "detail": "search"
+    },
+    {
+      "name": "Archive dialog: no horizontal page overflow",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "Archive dialog: no clipped text containers",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Archive dialog: every control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Archive dialog: controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Archive dialog: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Archive dialog: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "Escape closes the archive dialog",
+      "ok": true,
+      "detail": true
+    },
+    {
+      "name": "Journal features: no page errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Stress desktop 1440×900: library loaded",
+      "ok": true,
+      "detail": "400"
+    },
+    {
+      "name": "Stress desktop 1440×900 at scroll 0: 300 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 300,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 78
+      }
+    },
+    {
+      "name": "Stress desktop 1440×900 at scroll 0: row content fits inside each row",
+      "ok": true,
+      "detail": {
+        "rows": 300,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 78
+      }
+    },
+    {
+      "name": "Stress desktop 1440×900 at scroll 2400: 300 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 300,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 78
+      }
+    },
+    {
+      "name": "Stress desktop 1440×900 at scroll 2400: row content fits inside each row",
+      "ok": true,
+      "detail": {
+        "rows": 300,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 78
+      }
+    },
+    {
+      "name": "Stress desktop 1440×900 at scroll 6000: 300 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 300,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 78
+      }
+    },
+    {
+      "name": "Stress desktop 1440×900 at scroll 6000: row content fits inside each row",
+      "ok": true,
+      "detail": {
+        "rows": 300,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 78
+      }
+    },
+    {
+      "name": "Stress desktop 1440×900 at scroll 12000: 300 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 300,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 78
+      }
+    },
+    {
+      "name": "Stress desktop 1440×900 at scroll 12000: row content fits inside each row",
+      "ok": true,
+      "detail": {
+        "rows": 300,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 78
+      }
+    },
+    {
+      "name": "Stress desktop 1440×900: “Show more” extends the list",
+      "ok": true,
+      "detail": 400
+    },
+    {
+      "name": "Stress desktop 1440×900 after show more: 400 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 400,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 78
+      }
+    },
+    {
+      "name": "Stress desktop 1440×900 after show more: row content fits inside each row",
+      "ok": true,
+      "detail": {
+        "rows": 400,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 78
+      }
+    },
+    {
+      "name": "Stress desktop night: no horizontal page overflow",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "Stress desktop night: no clipped text containers",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Stress desktop night: every control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Stress desktop night: controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Stress desktop night: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Stress desktop night: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "Stress desktop 1440×900: no page errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Stress mobile 390×844: library loaded",
+      "ok": true,
+      "detail": "400"
+    },
+    {
+      "name": "Stress mobile 390×844 at scroll 0: 300 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 300,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Stress mobile 390×844 at scroll 0: row content fits inside each row",
+      "ok": true,
+      "detail": {
+        "rows": 300,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Stress mobile 390×844 at scroll 2400: 300 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 300,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Stress mobile 390×844 at scroll 2400: row content fits inside each row",
+      "ok": true,
+      "detail": {
+        "rows": 300,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Stress mobile 390×844 at scroll 6000: 300 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 300,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Stress mobile 390×844 at scroll 6000: row content fits inside each row",
+      "ok": true,
+      "detail": {
+        "rows": 300,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Stress mobile 390×844 at scroll 12000: 300 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 300,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Stress mobile 390×844 at scroll 12000: row content fits inside each row",
+      "ok": true,
+      "detail": {
+        "rows": 300,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Stress mobile 390×844: “Show more” extends the list",
+      "ok": true,
+      "detail": 400
+    },
+    {
+      "name": "Stress mobile 390×844 after show more: 400 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 400,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Stress mobile 390×844 after show more: row content fits inside each row",
+      "ok": true,
+      "detail": {
+        "rows": 400,
+        "overlaps": 0,
+        "clipped": 0,
+        "escaping": 0,
+        "minHeight": 59,
+        "maxHeight": 59
+      }
+    },
+    {
+      "name": "Stress mobile hand: no horizontal page overflow",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "Stress mobile hand: no clipped text containers",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Stress mobile hand: every control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Stress mobile hand: controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Stress mobile hand: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Stress mobile hand: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "Mobile back button returns to the list",
+      "ok": true,
+      "detail": "library"
+    },
+    {
+      "name": "Stress mobile 390×844: no page errors",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "HUD desktop-1440x900 1 facing a bet.png",
+      "caption": "HUD, desktop 1440×900: river, facing a 30-chip bet. Real WASM solver output."
+    },
+    {
+      "file": "HUD desktop-1440x900 3 model tray.png",
+      "caption": "HUD, desktop 1440×900: model tray open."
+    },
+    {
+      "file": "HUD desktop-1440x900 3 players tray.png",
+      "caption": "HUD, desktop 1440×900: players tray open."
+    },
+    {
+      "file": "HUD desktop-1440x900 3 hands tray.png",
+      "caption": "HUD, desktop 1440×900: hands tray open."
+    },
+    {
+      "file": "HUD desktop-1440x900 3 settings tray.png",
+      "caption": "HUD, desktop 1440×900: settings tray open."
+    },
+    {
+      "file": "HUD desktop-1440x900 4 minimised.png",
+      "caption": "HUD, desktop 1440×900: minimised to the Atlas button under PokerNow's controls, with the current play beside it."
+    },
+    {
+      "file": "HUD laptop-1280x800 1 facing a bet.png",
+      "caption": "HUD, laptop 1280×800: river, facing a 30-chip bet. Real WASM solver output."
+    },
+    {
+      "file": "HUD laptop-1280x800 3 model tray.png",
+      "caption": "HUD, laptop 1280×800: model tray open."
+    },
+    {
+      "file": "HUD intermediate-1024x768 1 facing a bet.png",
+      "caption": "HUD, intermediate 1024×768: river, facing a 30-chip bet. Real WASM solver output."
+    },
+    {
+      "file": "HUD intermediate-1024x768 3 model tray.png",
+      "caption": "HUD, intermediate 1024×768: model tray open."
+    },
+    {
+      "file": "HUD mobile-390x844 1 facing a bet.png",
+      "caption": "HUD, mobile 390×844: river, facing a 30-chip bet. Real WASM solver output."
+    },
+    {
+      "file": "HUD mobile-390x844 2 sheet.png",
+      "caption": "HUD, mobile 390×844: expanded sheet; board echoed, betting buttons stay visible."
+    },
+    {
+      "file": "HUD mobile-390x844 3 model tray.png",
+      "caption": "HUD, mobile 390×844: model tray open."
+    },
+    {
+      "file": "HUD mobile-390x844 3 players tray.png",
+      "caption": "HUD, mobile 390×844: players tray open."
+    },
+    {
+      "file": "HUD mobile-390x844 3 hands tray.png",
+      "caption": "HUD, mobile 390×844: hands tray open."
+    },
+    {
+      "file": "HUD mobile-390x844 3 settings tray.png",
+      "caption": "HUD, mobile 390×844: settings tray open."
+    },
+    {
+      "file": "HUD landscape-844x390 1 facing a bet.png",
+      "caption": "HUD, landscape phone 844×390: river, facing a 30-chip bet. Real WASM solver output."
+    },
+    {
+      "file": "HUD landscape-844x390 2 sheet.png",
+      "caption": "HUD, landscape phone 844×390: expanded sheet; board echoed, betting buttons stay visible."
+    },
+    {
+      "file": "HUD landscape-844x390 3 model tray.png",
+      "caption": "HUD, landscape phone 844×390: model tray open."
+    },
+    {
+      "file": "HUD zoom200-1280x800 1 facing a bet.png",
+      "caption": "HUD, 200% zoom (1280×800 window): river, facing a 30-chip bet. Real WASM solver output."
+    },
+    {
+      "file": "HUD zoom200-1280x800 2 sheet.png",
+      "caption": "HUD, 200% zoom (1280×800 window): expanded sheet; board echoed, betting buttons stay visible."
+    },
+    {
+      "file": "HUD zoom200-1280x800 3 model tray.png",
+      "caption": "HUD, 200% zoom (1280×800 window): model tray open."
+    },
+    {
+      "file": "HUD font24-1280x800 1 facing a bet.png",
+      "caption": "HUD, 24px default font (1280×800): river, facing a 30-chip bet. Real WASM solver output."
+    },
+    {
+      "file": "HUD font24-1280x800 3 model tray.png",
+      "caption": "HUD, 24px default font (1280×800): model tray open."
+    },
+    {
+      "file": "HUD state 1 too large to solve.png",
+      "caption": "HUD: broad flop tree exceeds the 256 MB guard; no recommendation is invented."
+    },
+    {
+      "file": "HUD state 2 preflop scope.png",
+      "caption": "HUD: preflop is outside the solver; table math only."
+    },
+    {
+      "file": "HUD state 3 night XL text.png",
+      "caption": "HUD: Night theme at XL text size."
+    },
+    {
+      "file": "HUD state 4 long names.png",
+      "caption": "HUD: very long player names and 8-digit stacks wrap without overflow."
+    },
+    {
+      "file": "HUD large-text-1024x768 1 ticker.png",
+      "caption": "HUD, 1024×768 with a 24px default font: the card would be too wide, so the ticker is used."
+    },
+    {
+      "file": "HUD dock 1 card on the button.png",
+      "caption": "HUD, 1440×900: the open card sits on the Atlas button, top-right corners together; PokerNow’s sound, pause and stop stay uncovered above it."
+    },
+    {
+      "file": "HUD dock 2 full table.png",
+      "caption": "HUD, 1440×900, full table: a player sits under the Atlas button, so the card opens in clear space and the button stays visible (pressed)."
+    },
+    {
+      "file": "HUD mobile-390x844 5 long names players.png",
+      "caption": "HUD, 390×844: players tray with very long names; the betting buttons stay visible."
+    },
+    {
+      "file": "Journal desktop-1440x900 1 replay start.png",
+      "caption": "Journal, desktop 1440×900: hand #5 at its first step; later actions and the result are hidden."
+    },
+    {
+      "file": "Journal desktop-1440x900 2 last step.png",
+      "caption": "Journal, desktop 1440×900: hand #5 at the river; result revealed at the end."
+    },
+    {
+      "file": "Journal intermediate-1024x768 1 replay start.png",
+      "caption": "Journal, intermediate 1024×768: hand #5 at its first step; later actions and the result are hidden."
+    },
+    {
+      "file": "Journal intermediate-1024x768 2 last step.png",
+      "caption": "Journal, intermediate 1024×768: hand #5 at the river; result revealed at the end."
+    },
+    {
+      "file": "Journal mobile-390x844 1 replay start.png",
+      "caption": "Journal, mobile 390×844: hand #5 at its first step; later actions and the result are hidden."
+    },
+    {
+      "file": "Journal mobile-390x844 2 last step.png",
+      "caption": "Journal, mobile 390×844: hand #5 at the river; result revealed at the end."
+    },
+    {
+      "file": "Journal zoom200-1280x800 1 replay start.png",
+      "caption": "Journal, 200% zoom (1280×800 window): hand #5 at its first step; later actions and the result are hidden."
+    },
+    {
+      "file": "Journal zoom200-1280x800 2 last step.png",
+      "caption": "Journal, 200% zoom (1280×800 window): hand #5 at the river; result revealed at the end."
+    },
+    {
+      "file": "Journal font24-1280x800 1 replay start.png",
+      "caption": "Journal, 24px default font (1280×800): hand #5 at its first step; later actions and the result are hidden."
+    },
+    {
+      "file": "Journal font24-1280x800 2 last step.png",
+      "caption": "Journal, 24px default font (1280×800): hand #5 at the river; result revealed at the end."
+    },
+    {
+      "file": "Journal desktop-1440x900 3 model check.png",
+      "caption": "Journal: captured river decision analysed with the real local solver; frequencies, ΔEV and convergence."
+    },
+    {
+      "file": "Journal desktop-1440x900 4 archive dialog.png",
+      "caption": "Journal: archive dialog with local/cloud status and data controls (simulated cloud transport)."
+    },
+    {
+      "file": "Journal stress 1 desktop scrolled.png",
+      "caption": "Journal: simulated 400-hand library with long table names, multi-tabling and 8-digit stacks, scrolled mid-list."
+    },
+    {
+      "file": "Journal stress 4 night theme.png",
+      "caption": "Journal: Night theme on the stress library."
+    },
+    {
+      "file": "Journal stress 2 mobile library.png",
+      "caption": "Journal, 390×844: stress library list view."
+    },
+    {
+      "file": "Journal stress 3 mobile hand.png",
+      "caption": "Journal, 390×844: stress hand detail with a long table name."
+    }
+  ]
+}

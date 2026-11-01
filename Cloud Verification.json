@@ -1,0 +1,17 @@
+{
+  "deployment": "frugal-mongoose-110",
+  "version": "1.1.0",
+  "anonymousRead": 401,
+  "wrongKeyRead": 401,
+  "importedThisRun": 0,
+  "storedHands": 9,
+  "completedHands": 8,
+  "testGameHands": 9,
+  "showdown": {
+    "number": 5,
+    "status": "complete",
+    "rawEntries": 19,
+    "net": 20
+  },
+  "verifiedAt": "2026-10-24T14:38:26.663Z"
+}

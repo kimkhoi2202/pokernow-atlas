@@ -1,0 +1,208 @@
+{
+  "verifiedAt": "2026-10-24T22:45:20.548Z",
+  "verifiedAfterGameTabClosed": true,
+  "deployment": "frugal-mongoose-110",
+  "gameId": "pglgFh_7C7blFFXBughJp-wrZ",
+  "room": "https://www.pokernow.com/games/pglgFh_7C7blFFXBughJp-wrZ",
+  "source": "Installed Chrome extension; no manual log import",
+  "participants": "Two controlled test players; no real-money stakes",
+  "completedHands": 10,
+  "hero": "Atlas Learner",
+  "startingChips": 2000,
+  "endingChips": 1760,
+  "netChips": -240,
+  "metrics": {
+    "vpip": {
+      "value": 0.6,
+      "n": 6,
+      "d": 10
+    },
+    "pfr": {
+      "value": 0.3,
+      "n": 3,
+      "d": 10
+    },
+    "rfi": {
+      "value": 0.4,
+      "n": 2,
+      "d": 5
+    },
+    "threeBet": {
+      "value": 0.25,
+      "n": 1,
+      "d": 4
+    },
+    "foldThree": {
+      "value": 1,
+      "n": 1,
+      "d": 1
+    },
+    "fourBet": {
+      "value": 0,
+      "n": 0,
+      "d": 1
+    },
+    "cbet": {
+      "value": 0.5,
+      "n": 1,
+      "d": 2
+    },
+    "foldCbet": {
+      "value": 0,
+      "n": 0,
+      "d": 2
+    },
+    "checkRaise": {
+      "value": 1,
+      "n": 1,
+      "d": 1
+    },
+    "wtsd": {
+      "value": 0.6666666666666666,
+      "n": 4,
+      "d": 6
+    },
+    "wsd": {
+      "value": 0.5,
+      "n": 2,
+      "d": 4
+    },
+    "won": {
+      "value": 0.5,
+      "n": 5,
+      "d": 10
+    },
+    "af": {
+      "value": 3,
+      "n": 3,
+      "d": 1
+    },
+    "afq": {
+      "value": 0.75,
+      "n": 3,
+      "d": 4
+    }
+  },
+  "hands": [
+    {
+      "number": 1,
+      "status": "complete",
+      "cards": [
+        "7d",
+        "Qs"
+      ],
+      "net": 20,
+      "actions": 22,
+      "snapshots": 18,
+      "noteSaved": false
+    },
+    {
+      "number": 2,
+      "status": "complete",
+      "cards": [
+        "4d",
+        "8c"
+      ],
+      "net": -160,
+      "actions": 21,
+      "snapshots": 19,
+      "noteSaved": false
+    },
+    {
+      "number": 3,
+      "status": "complete",
+      "cards": [
+        "Qd",
+        "6c"
+      ],
+      "net": 80,
+      "actions": 14,
+      "snapshots": 15,
+      "noteSaved": false
+    },
+    {
+      "number": 4,
+      "status": "complete",
+      "cards": [
+        "5c",
+        "4s"
+      ],
+      "net": -20,
+      "actions": 10,
+      "snapshots": 6,
+      "noteSaved": false
+    },
+    {
+      "number": 5,
+      "status": "complete",
+      "cards": [
+        "Qd",
+        "6d"
+      ],
+      "net": -10,
+      "actions": 9,
+      "snapshots": 2,
+      "noteSaved": false
+    },
+    {
+      "number": 6,
+      "status": "complete",
+      "cards": [
+        "7h",
+        "4c"
+      ],
+      "net": 20,
+      "actions": 19,
+      "snapshots": 16,
+      "noteSaved": false
+    },
+    {
+      "number": 7,
+      "status": "complete",
+      "cards": [
+        "Ah",
+        "2d"
+      ],
+      "net": -60,
+      "actions": 11,
+      "snapshots": 8,
+      "noteSaved": false
+    },
+    {
+      "number": 8,
+      "status": "complete",
+      "cards": [
+        "As",
+        "8d"
+      ],
+      "net": 10,
+      "actions": 9,
+      "snapshots": 4,
+      "noteSaved": false
+    },
+    {
+      "number": 9,
+      "status": "complete",
+      "cards": [
+        "6c",
+        "5s"
+      ],
+      "net": -220,
+      "actions": 21,
+      "snapshots": 28,
+      "noteSaved": false
+    },
+    {
+      "number": 10,
+      "status": "complete",
+      "cards": [
+        "3d",
+        "2d"
+      ],
+      "net": 100,
+      "actions": 15,
+      "snapshots": 16,
+      "noteSaved": false
+    }
+  ]
+}

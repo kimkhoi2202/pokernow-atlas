@@ -1,0 +1,130 @@
+# PokerNow Atlas 1.5.2
+
+A decision HUD for PokerNow with a real local postflop solver, honest player statistics, automatic hand recording, and a hand journal backed up to your Convex development deployment.
+
+Version 1.3 replaced the whole interface: the HUD became a compact card that docks in clear space instead of a sidebar that shrank the table, and the review page became the **Atlas Journal**. Version 1.4 refines that design to be quieter and more exact. It uses one sans typeface with tabular numbers, sentence-case labels and no accent stripes, nested boxes, separator glyphs or logo. Colour appears only where it carries meaning: suits, results, the strategy mix and status. The paper palette and the optional Night theme remain. Recording, storage, the solver and the cloud backend are unchanged, so existing hands, notes, perspectives and queued uploads carry over without a redeploy.
+
+Version 1.4.1 stops the "equity estimate unavailable: Invalid Hold’em input" warnings. These appeared on the Extensions page when Atlas read the table while PokerNow was still flipping the flop, or while the last hand's board was still showing beside new hole cards. The HUD now waits for the table to settle before it asks for an estimate.
+
+Version 1.5 moves Atlas into PokerNow's own interface. Its button sits at the foot of PokerNow's control column (sound, pause, stop) and copies those buttons' size, outline and colour from PokerNow's live styles. The card uses PokerNow's font, dark panels and outlined uppercase buttons by default, and never covers PokerNow's controls. When a flop is too big to solve in the browser, Atlas now says how much memory it would need. Heads-up hands use heads-up default ranges, and strategy shares never round a sliver to 0% or a near-certainty to 100%.
+
+Version 1.4.2 makes the HUD appear on games you create from PokerNow's start page. PokerNow opens these without loading a new page, and Chrome only adds extension scripts on a page load, so before this fix the table stayed blank until you reloaded it. Atlas now runs on every PokerNow page and starts when the address becomes a game. A tab left open while Atlas is reloaded shows **Reload this tab** instead of stale advice and "Extension context invalidated" errors.
+
+Version 1.5.2 recommends from the turn only. Preflop and flop show pot, to call and break-even, and never start a solve, live or in Review. Measured on real hands, turn solves reached 0.5% of the pot in a median 3.4 seconds (9 of 10 within the 18-second limit) and river solves in under 0.1 second; flop trees need gigabytes, far over the browser budget.
+
+Version 1.5.1 makes the card grow out of the Atlas button. Open, the card sits on the button with their top-right corners together, and it grows from the button's square and shrinks back into it. It docks only where it covers no seat, pot, board, your cards or PokerNow's buttons. When a player sits under that spot, it opens in clear space and the button stays visible. The headline's share now never rounds up to 100% or down to 0%: it shows *99.6%* or *>99.9%*, and only a truly pure line shows no number.
+
+## Install or update
+
+1. Open Chrome’s **Extensions → Manage Extensions**, enable **Developer mode**, and choose **Load unpacked**.
+2. Select this folder’s `extension` directory:
+   `/Users/khoilam/Documents/Codex/2026-10-24/i-wan/outputs/PokerNow Atlas/extension`
+3. If Atlas is already loaded, press its **Reload** button instead, then reload any open PokerNow game tabs. Content scripts only attach when a page loads.
+
+The source folder on this computer already contains the private recording connection. A clean ZIP intentionally excludes credentials. If you install from the extracted ZIP, open the journal’s **Archive** dialog, choose **Connect recording file…**, and select the workspace’s `.secrets/atlas-connection.json`. Chrome’s file picker accepts **Command–Shift–G** to type a path. This is the recording connection, not the Convex deploy key.
+
+## At the table — the HUD
+
+Atlas attaches to PokerNow game pages. Its globe button sits under PokerNow's own sound, pause and stop buttons and matches them. Hovering shows its name the way PokerNow's buttons do. Pressing it opens the card out of the button: the card's top-right corner sits on the button's, the card grows from the button's square, and the **−** in the same corner folds it back. While Atlas is minimised the current play (for example *Check 66%*) shows beside the button. The toolbar icon does the same; elsewhere it opens the journal. If PokerNow's control column is not on screen, a small floating pill stands in for the button.
+
+- **Placement.** Atlas never zooms or transforms PokerNow. It measures PokerNow’s board, your seat, the betting buttons, the raise slider, other seats, both control columns and the owner and blinds line, then docks where those stay visible. On wide windows the open card sits on the Atlas button, top-right corners together. It narrows slightly, to no less than 18em, if that keeps its edge off the board. It docks only when no seat, the pot, the board, your cards or the betting buttons are under it. Otherwise (a player seated under the button, or a small window) it opens in the nearest clear spot, and the button stays visible. It never covers PokerNow's controls. Wide windows get a compact card. Narrow, portrait and short windows (landscape phones, 200% zoom) get a one-line ticker. In portrait it sits just under PokerNow's top controls, and the expanded sheet stops above your seat. Drag the card by its header line (or focus it and use the arrow keys) to pin it; a click with a little jitter does not count as a drag. **Settings → Placement → Auto** returns to automatic docking. A pinned card's trays still stay clear of the board, your seat and the buttons. Very large text on a mid-size window also switches to the ticker. **Esc** steps back: tray → card or ticker → minimised to the Atlas button.
+- **Decision.** It shows the model play with exact chip sizing (for example *Raise to 75*, or *Bet 200* with *50% pot* beneath). When the strategy mixes, the share of each line sits right after it, with a strategy bar and legend. Shares are whole percentages with a decimal near either end, so they never round up to 100% or down to 0% (*99.6%*, *>99.9%*, *0.3%*, *<0.1%*). Only a truly pure line shows no percentage. The strategy table uses one decimal throughout. Pot, to call and break-even price sit underneath. If the solve did not converge, the card says so.
+- **Honest states.** You always see one of: *waiting for your turn*, *solving locally*, *catching up with the hand log*, a model play, or a plain statement of why there is none. Reasons include preflop or flop (Atlas recommends from the turn), a multiway pot, an unsupported variant, a tree too large for the 256 MB guard (with the size it would need), or the 25-second timeout. Atlas never substitutes random-hand equity or a guess for a solution, and never bets for you.
+- **Trays** open below the live decision, which stays visible:
+  - **Model**: the strategy table with each line's frequency and ΔEV against the highest-EV line (differences inside the solve's own convergence gap read as about 0), whether it converged, and an **Assumptions** section with the estimated ranges and where each came from, the bet tree, the exploitability gap, solve time and memory.
+  - **Players**: VPIP, PFR and 3-bet on every row. Selecting a player shows the other measures with successes out of chances, net chips and a sample-size warning. **Export player stats (CSV)** includes each value with its successes and chances.
+  - **Hands**: recording and backup status, and recent hands at this table. Choosing a hand opens it directly in the journal. Results stay hidden here while the journal's **Hide results** is on.
+  - **Settings**: ranges, bet/raise sizes, rake and cap; look (PokerNow, or the journal's Paper, Night or System themes); two- or four-colour suits; text size S–XL; placement; seat tags; recorded-equity options; log import/export; reset of the live stats cache.
+- **Table safety.** A tray never covers the betting buttons or your cards when there is room. If your turn starts while a tray would cover the board, your seat or the buttons, the tray folds away. Keys typed into Atlas fields never reach PokerNow’s single-key betting shortcuts.
+
+The solver uses Discounted CFR, not an equity threshold. It solves an abstract heads-up postflop game from the recorded street-start pot, effective stack and exact observed action sizes. Default ranges are heuristics informed by earlier completed hands (VPIP/PFR, preflop actions, prior-street made-hand weighting), with strong shrinkage for small samples. Before there is history, a heads-up hand assumes the opener plays 80% of hands, the caller 65% and a 3-bettor or 4-bettor 24%; a full table assumes 22% and 45%. They are **not known ranges or solved preflop charts**. Your current cards select the output after the range-v-range solve; they do not shape the ranges. A model strategy is an approximate equilibrium **inside its selected ranges and betting tree**, not an unconditional answer for unrestricted poker. Defaults are 50% pot and all-in bets, 2.5x raises and zero rake. Deep or broad flop trees commonly exceed the memory guard: a heads-up flop at 48 big blinds with one bet size per street needs roughly 0.5 to 10 GB, depending on the ranges and raises allowed. That is far beyond a browser's practical budget, and a converged solve would also take minutes, not the seconds a decision allows. Turn and river trees are typically 15 to 50 MB and solve live, so since 1.5.2 Atlas solves only those streets. See `solver/README.md`.
+
+Player statistics use completed, fully observed supported hands. Recording keeps partial hands too, marked in progress or interrupted.
+
+## After the session — the Atlas Journal
+
+Open **Hands → Open hand journal** in the HUD, the extension’s options page, or the toolbar icon on any non-game tab.
+
+- **Index.** Search by hand number, table or note. Filter by **All / Starred / To review / Lost**, and by table once there is more than one. Each day’s hands are grouped per table, so multi-tabling stays readable. Large libraries load 300 rows at a time. Rows have no fixed height and never overlap. Arrow keys move through the list, **J/K** change hands from anywhere outside a text field, and **/** focuses search.
+- **Replay.** The stage shows the street, the pot (or the awarded pot), the board and the current action in words, with your result at the last step. The transport has first/previous/play/next/last controls, a scrubber whose thumb glides between steps (drag it, click it, or use the arrow keys, Home and End on it), and buttons for each street. Orange marks on the track are your captured decisions. Space plays and pauses; at the end, play replays from the start. A seat table shows each player’s position, stack, chips in front, last action and any cards revealed **so far**. The action list shows the amount and the pot after every action.
+- **Hide results** (on by default) keeps later actions, the result and future streets hidden until you step to them. The step counter, scrubber scale, decision count and hand details are built so they don't reveal how long the hand runs either. Turning it off reveals everything, including results in the index and the HUD's Hands tray.
+- **Header.** **Star** and **Reviewed** toggles, **Export** (this hand as JSON), and newer/older hand.
+- **Notebook.**
+  - **Notes**: a ruled, borderless page that grows as you type. The placeholder carries review prompts for the hand. Notes save about half a second after you stop typing, and on blur or tab close. A save that is in flight never drops what you type meanwhile, and unsaved text is retried even after you move to another hand.
+  - **Model check**: lists each captured decision once, with its pot, step and capture time. **Analyze decision** solves it using only the public log and earlier completed hands available at that moment, never later boards, reveals, results or hands. The result is saved with the hand and synced. **Assumptions** opens the ranges, bet tree and convergence details.
+  - **Hand details** (collapsed): game, players, table, source, log and snapshot counts, status, and the recorded random-hand equity at each decision you have reached, labelled as never a recommendation.
+- **Archive.** The masthead's Archive button carries a status dot; the status is spelled out beside it only when something needs attention. The dialog shows device and cloud status. Actions: **Back up now**, **Restore from cloud** (newer local notes are kept), **Connect recording file…**, and **Export all hands** (JSON). Theme and suit colours are set here too.
+- Saved hands and notes stay available after the game tab closes. Separate recording perspectives stay separate, and private cards from other browser sessions are never combined.
+
+## Recording, storage and backup (unchanged)
+
+Atlas saves action logs, timestamps, player identities and stacks, board cards, pot progression, contributions, results, your visible cards, public reveals and table snapshots. Snapshots keep position, call price, turn state, the random-hand equity estimate and any solver analysis. Older backfilled hands keep their public log; private cards or table states that were never captured remain unavailable.
+
+Each update is written to IndexedDB before cloud upload. Closing a game tab stops new recording for that tab. The background worker can still finish fetching hands it had already observed, up to the close cutoff, and unfinished hands stay interrupted. Failed uploads stay queued and retry; Chrome alarms wake the worker about every 30 seconds. Removing the extension removes its local storage; uploaded hands can be restored from Convex after reconnecting.
+
+## Convex binding and credentials
+
+The deployed backend is bound only to:
+
+| Scope | Value |
+| --- | --- |
+| Account | Kim Khoi Lam · kimkhoi2202@gmail.com |
+| Team / project | `khoilam` / `poker-now-tracker` |
+| Deployment | Development · `frugal-mongoose-110` · `dev/kim-khoi-lam` |
+| Cloud | `https://frugal-mongoose-110.convex.cloud` |
+| HTTP archive | `https://frugal-mongoose-110.convex.site` |
+
+The tables are `vaults`, `games` and `hands`. A recording token authenticates HTTP sync/read requests; Convex stores only its SHA-256 hash. Unauthenticated and invalid-token archive reads return 401, and no public database function exposes the archive. The extension receives a recording token only, never the deploy key, and that token grants read/write access to its archive.
+
+Local ignored credentials live in the workspace’s `.secrets/convex.env` (deployment key) and `.secrets/atlas-connection.json` (recording connection). The unpacked folder’s ignored `extension/.private/connection.json` holds the same recording connection for automatic setup. No credentials are packaged in the ZIP. `.codex/bindings/convex.json` records the non-secret scope. Deployment uses the local wrapper instead of global Convex authentication.
+
+## Calculation and capture limits
+
+The content script reads visible cards and the public table UI. A small MAIN-world bridge exposes only the public hand number from React UI props; it does not copy sockets, authentication or private player state. While a game is tracked, the background worker polls the numbered public hand log about every seven seconds, refetches transitions and backfills earlier hands. Chrome lifecycle throttling, network failures or unavailable PokerNow logs can delay capture; queue and cloud status stay visible.
+
+Recorded equity samples unknown hands uniformly. Revealed cards are fixed, and folded revealed cards leave the deck. Pot math excludes fees, future action and side-pot eligibility. Live odds support standard 52-card Texas Hold’em only. Omaha, short deck, multiple boards and other variants are unsupported, and unrevealed opponent cards cannot be recovered. PokerNow markup or log changes may require adapter updates.
+
+Chrome permissions are `storage`, `unlimitedStorage` (durable history), `alarms` (retry) and `offscreen` (local solver worker). The packaged WASM engine needs the extension-only `wasm-unsafe-eval` CSP directive; no remote code is loaded. Network scope is limited to PokerNow and the named Convex HTTP deployment. Exported hands can include player names, actions, your cards and notes.
+
+## Development and verification
+
+The extension needs no build step. To run the checks:
+
+```sh
+npm ci
+npm test                      # 44 unit/integration tests (Node)
+npm run check                 # syntax checks + Convex TypeScript
+npm run test:ui               # 659 layout, interaction and design-rule assertions on the local fixture (Chrome for Testing)
+npm run test:extension        # real unpacked extension in an isolated test profile (Chrome for Testing)
+python3 tests/preview/server.py
+node scripts/convex.mjs run archive:health
+node scripts/verify-cloud.mjs
+```
+
+The fixture runs at `http://127.0.0.1:8766/games/atlas-preview` (QA controls switch between flop, turn, river, facing a bet, preflop, not-your-turn, fold, 3-way, full table, Omaha, long names and paused). The journal is at `/extension/review.html`; add `?stress=400` for a simulated 400-hand library. Production UI, recorder, IndexedDB and the real WASM solver run with **simulated Chrome/cloud transport**, which is labelled on screen. A fixture pass is distinct from installed-extension validation and from real Convex write/readback (`scripts/verify-cloud.mjs`). See `Verification.md` and `UI Evidence/README.md`.
+
+| Source | Purpose |
+| --- | --- |
+| `extension/content.js` | Shadow-DOM HUD: live decision, trays, collision-aware placement, recording messages |
+| `extension/hud-style.js` | HUD stylesheet (PokerNow look, and the Paper and Night themes) |
+| `extension/ui-core.js` | Shared formatting, cards, icons, honest solver wording, focus-preserving DOM patcher |
+| `extension/review.html`, `review.css`, `review.js` | Atlas Journal: index, replay, notebook, archive dialog |
+| `extension/adapter.js`, `hand-number.js` | Visible UI capture and the minimal public hand counter |
+| `extension/engine.js` | Evaluator, simulations, public-log player metrics |
+| `extension/history-core.js` | Lossless log parsing, merge, replay state, seat positions, decision points, prompts |
+| `extension/history-db.js`, `recorder.js` | Durable storage, capture/backfill, close cutoff and retry queue |
+| `extension/background.js` | Worker, validated messages, journal deep links, lifecycle events |
+| `extension/decision-core.js`, `solver-*`, `solver/` | Range model and the local DCFR solver |
+| `convex/` | Schema, internal archive operations and authenticated HTTP actions |
+| `scripts/` | Deployment, provisioning, cloud verification, checks, `cdp.mjs`, `ui-check.mjs`, `extension-check.mjs` |
+| `tests/` | Unit tests and the Chrome preview harness |
+
+The workspace’s `Generation Scripts` folder holds the icon, package and UI-capture scripts.
+
+## Earlier evidence
+
+`Live Demo/` (1.1) and `Decision Demo/` (1.2) are real captures of the installed extension in a controlled PokerNow room, showing the **previous** interface. Their verification JSON files are authenticated Convex readbacks. The workspace copy also keeps the old fixture previews in `Previous UI (1.2)/`.
+
+## Solver source and license
+
+The solver is based on [b-inary/postflop-solver](https://github.com/b-inary/postflop-solver), pinned at `9d1509fe5077d019825f833eed04b16d342dfda1`, by Wataru Inariba, and is AGPL-3.0-or-later. The license, full vendored source, Atlas wrapper and build instructions ship with the extension, including in the ZIP.

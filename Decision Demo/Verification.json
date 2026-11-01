@@ -1,0 +1,442 @@
+{
+  "verifiedAt": "2026-10-24T23:25:39.988Z",
+  "deployment": "frugal-mongoose-110",
+  "source": "Installed Atlas 1.2.0 in user Chrome, two controlled test players, no manual import",
+  "gameId": "pglgFh_7C7blFFXBughJp-wrZ",
+  "hand": 11,
+  "status": "complete",
+  "solves": [
+    {
+      "board": [
+        "Jh",
+        "3d",
+        "7h",
+        "2c"
+      ],
+      "hole": [
+        "Ac",
+        "7c"
+      ],
+      "pot": 400,
+      "toCall": 0,
+      "at": 1792883631824,
+      "engine": "postflop-solver@9d1509f",
+      "converged": true,
+      "gapPercent": 0.43595520019531253,
+      "iterations": 80,
+      "memory": 13529508,
+      "elapsedMs": 2415.800000190735,
+      "choices": [
+        {
+          "amount": 0,
+          "ev": 30643.34,
+          "frequency": 0.16403449,
+          "kind": "check"
+        },
+        {
+          "amount": 20000,
+          "ev": 30582.676,
+          "frequency": 0.8359655,
+          "kind": "bet"
+        },
+        {
+          "amount": 156000,
+          "ev": 18447.986,
+          "frequency": 0,
+          "kind": "allin"
+        }
+      ],
+      "model": {
+        "betSizes": "50%, a",
+        "effectiveStack": 1560,
+        "hero": "IP",
+        "raiseSizes": "2.5x",
+        "rake": 0,
+        "rakeCap": 0,
+        "ranges": [
+          {
+            "combos": 670,
+            "fraction": 0.5,
+            "id": "lYoq2R_pgH",
+            "name": "Atlas Demo",
+            "position": "OOP",
+            "sample": 10,
+            "source": "History estimate",
+            "text": "AcAd:1.000,AcAh:1.000,AcAs:1.000,AdAh:1.000,AdAs:1.000,AhAs:1.000,KcKd:1.000,KcKh:1.000,KcKs:1.000,KdKh:1.000,KdKs:1.000,KhKs:1.000,QcQd:1.000,QcQh:1.000,QcQs:1.000,QdQh:1.000,QdQs:1.000,QhQs:1.000,JcJd:1.000,JcJh:1.000,JcJs:1.000,JdJh:1.000,JdJs:1.000,JhJs:1.000,TcTd:1.000,TcTh:1.000,TcTs:1.000,TdTh:1.000,TdTs:1.000,ThTs:1.000,9c9d:1.000,9c9h:1.000,9c9s:1.000,9d9h:1.000,9d9s:1.000,9h9s:1.000,8c8d:1.000,8c8h:1.000,8c8s:1.000,8d8h:1.000,8d8s:1.000,8h8s:1.000,7c7d:1.000,7c7h:1.000,7c7s:1.000,7d7h:1.000,7d7s:1.000,7h7s:1.000,AcKc:1.000,AdKd:1.000,AhKh:1.000,AsKs:1.000,AcQc:1.000,AdQd:1.000,AhQh:1.000,AsQs:1.000,6c6d:1.000,6c6h:1.000,6c6s:1.000,6d6h:1.000,6d6s:1.000,6h6s:1.000,AdKc:1.000,AhKc:1.000,AsKc:1.000,AcKd:1.000,AhKd:1.000,AsKd:1.000,AcKh:1.000,AdKh:1.000,AsKh:1.000,AcKs:1.000,AdKs:1.000,AhKs:1.000,AcJc:1.000,AdJd:1.000,AhJh:1.000,AsJs:1.000,KcQc:1.000,KdQd:1.000,KhQh:1.000,KsQs:1.000,AcTc:1.000,AdTd:1.000,AhTh:1.000,AsTs:1.000,5c5d:1.000,5c5h:1.000,5c5s:1.000,5d5h:1.000,5d5s:1.000,5h5s:1.000,Ac9c:1.000,Ad9d:1.000,Ah9h:1.000,As9s:1.000,AdQc:1.000,AhQc:1.000,AsQc:1.000,AcQd:1.000,AhQd:1.000,AsQd:1.000,AcQh:1.000,AdQh:1.000,AsQh:1.000,AcQs:1.000,AdQs:1.000,AhQs:1.000,Ac8c:1.000,Ad8d:1.000,Ah8h:1.000,As8s:1.000,QcJc:1.000,KcJc:1.000,QdJd:1.000,KdJd:1.000,QhJh:1.000,KhJh:1.000,QsJs:1.000,KsJs:1.000,Ac7c:1.000,Ad7d:1.000,Ah7h:1.000,As7s:1.000,Ac6c:1.000,Ad6d:1.000,Ah6h:1.000,As6s:1.000,AdJc:1.000,AhJc:1.000,AsJc:1.000,AcJd:1.000,AhJd:1.000,AsJd:1.000,AcJh:1.000,AdJh:1.000,AsJh:1.000,AcJs:1.000,AdJs:1.000,AhJs:1.000,KdQc:1.000,KhQc:1.000,KsQc:1.000,KcQd:1.000,KhQd:1.000,KsQd:1.000,KcQh:1.000,KdQh:1.000,KsQh:1.000,KcQs:1.000,KdQs:1.000,KhQs:1.000,4c4d:1.000,4c4h:1.000,4c4s:1.000,4d4h:1.000,4d4s:1.000,4h4s:1.000,Ac5c:1.000,Ad5d:1.000,Ah5h:1.000,As5s:1.000,JcTc:1.000,QcTc:1.000,KcTc:1.000,AdTc:1.000,AhTc:1.000,AsTc:1.000,JdTd:1.000,QdTd:1.000,KdTd:1.000,AcTd:1.000,AhTd:1.000,AsTd:1.000,JhTh:1.000,QhTh:1.000,KhTh:1.000,AcTh:1.000,AdTh:1.000,AsTh:1.000,JsTs:1.000,QsTs:1.000,KsTs:1.000,AcTs:1.000,AdTs:1.000,AhTs:1.000,Ac4c:1.000,Ad4d:1.000,Ah4h:1.000,As4s:1.000,Kc9c:1.000,Ad9c:1.000,Ah9c:1.000,As9c:1.000,Kd9d:1.000,Ac9d:1.000,Ah9d:1.000,As9d:1.000,Kh9h:1.000,Ac9h:1.000,Ad9h:1.000,As9h:1.000,Ks9s:1.000,Ac9s:1.000,Ad9s:1.000,Ah9s:1.000,Ac3c:1.000,Ad3d:1.000,Ah3h:1.000,As3s:1.000,Kc8c:1.000,Ad8c:1.000,Ah8c:1.000,As8c:1.000,Kd8d:1.000,Ac8d:1.000,Ah8d:1.000,As8d:1.000,Kh8h:1.000,Ac8h:1.000,Ad8h:1.000,As8h:1.000,Ks8s:1.000,Ac8s:1.000,Ad8s:1.000,Ah8s:1.000,QdJc:1.000,QhJc:1.000,QsJc:1.000,KdJc:1.000,KhJc:1.000,KsJc:1.000,QcJd:1.000,QhJd:1.000,QsJd:1.000,KcJd:1.000,KhJd:1.000,KsJd:1.000,QcJh:1.000,QdJh:1.000,QsJh:1.000,KcJh:1.000,KdJh:1.000,KsJh:1.000,QcJs:1.000,QdJs:1.000,QhJs:1.000,KcJs:1.000,KdJs:1.000,KhJs:1.000,Ac2c:1.000,Ad2d:1.000,Ah2h:1.000,As2s:1.000,Kc7c:1.000,Ad7c:1.000,Ah7c:1.000,As7c:1.000,Kd7d:1.000,Ac7d:1.000,Ah7d:1.000,As7d:1.000,Kh7h:1.000,Ac7h:1.000,Ad7h:1.000,As7h:1.000,Ks7s:1.000,Ac7s:1.000,Ad7s:1.000,Ah7s:1.000,Tc9c:1.000,Jc9c:1.000,Qc9c:1.000,Td9d:1.000,Jd9d:1.000,Qd9d:1.000,Th9h:1.000,Jh9h:1.000,Qh9h:1.000,Ts9s:1.000,Js9s:1.000,Qs9s:1.000,3c3d:1.000,3c3h:1.000,3c3s:1.000,3d3h:1.000,3d3s:1.000,3h3s:1.000,Kc6c:1.000,Ad6c:1.000,Ah6c:1.000,As6c:1.000,Kd6d:1.000,Ac6d:1.000,Ah6d:1.000,As6d:1.000,Kh6h:1.000,Ac6h:1.000,Ad6h:1.000,As6h:1.000,Ks6s:1.000,Ac6s:1.000,Ad6s:1.000,Ah6s:1.000,Qc8c:1.000,Qd8d:1.000,Qh8h:1.000,Qs8s:1.000,Kc5c:1.000,Ad5c:1.000,Ah5c:1.000,As5c:1.000,Kd5d:1.000,Ac5d:1.000,Ah5d:1.000,As5d:1.000,Kh5h:1.000,Ac5h:1.000,Ad5h:1.000,As5h:1.000,Ks5s:1.000,Ac5s:1.000,Ad5s:1.000,Ah5s:1.000,Qc7c:1.000,Qd7d:1.000,Qh7h:1.000,Qs7s:1.000,JdTc:1.000,JhTc:1.000,JsTc:1.000,QdTc:1.000,QhTc:1.000,QsTc:1.000,KdTc:1.000,KhTc:1.000,KsTc:1.000,JcTd:1.000,JhTd:1.000,JsTd:1.000,QcTd:1.000,QhTd:1.000,QsTd:1.000,KcTd:1.000,KhTd:1.000,KsTd:1.000,JcTh:1.000,JdTh:1.000,JsTh:1.000,QcTh:1.000,QdTh:1.000,QsTh:1.000,KcTh:1.000,KdTh:1.000,KsTh:1.000,JcTs:1.000,JdTs:1.000,JhTs:1.000,QcTs:1.000,QdTs:1.000,QhTs:1.000,KcTs:1.000,KdTs:1.000,KhTs:1.000,Kc4c:1.000,Ad4c:1.000,Ah4c:1.000,As4c:1.000,Kd4d:1.000,Ac4d:1.000,Ah4d:1.000,As4d:1.000,Kh4h:1.000,Ac4h:1.000,Ad4h:1.000,As4h:1.000,Ks4s:1.000,Ac4s:1.000,Ad4s:1.000,Ah4s:1.000,Qc6c:1.000,Qd6d:1.000,Qh6h:1.000,Qs6s:1.000,9c8c:1.000,Tc8c:1.000,Jc8c:1.000,9d8d:1.000,Td8d:1.000,Jd8d:1.000,9h8h:1.000,Th8h:1.000,Jh8h:1.000,9s8s:1.000,Ts8s:1.000,Js8s:1.000,Kd9c:1.000,Kh9c:1.000,Ks9c:1.000,Kc9d:1.000,Kh9d:1.000,Ks9d:1.000,Kc9h:1.000,Kd9h:1.000,Ks9h:1.000,Kc9s:1.000,Kd9s:1.000,Kh9s:1.000,Kc3c:1.000,Ad3c:1.000,Ah3c:1.000,As3c:1.000,Kd3d:1.000,Ac3d:1.000,Ah3d:1.000,As3d:1.000,Kh3h:1.000,Ac3h:1.000,Ad3h:1.000,As3h:1.000,Ks3s:1.000,Ac3s:1.000,Ad3s:1.000,Ah3s:1.000,Qc5c:1.000,Qd5d:1.000,Qh5h:1.000,Qs5s:1.000,Jc7c:1.000,Jd7d:1.000,Jh7h:1.000,Js7s:1.000,Kd8c:1.000,Kh8c:1.000,Ks8c:1.000,Kc8d:1.000,Kh8d:1.000,Ks8d:1.000,Kc8h:1.000,Kd8h:1.000,Ks8h:1.000,Kc8s:1.000,Kd8s:1.000,Kh8s:1.000,2c2d:1.000,2c2h:1.000,2c2s:1.000,Kc2c:1.000,Ad2c:1.000,Ah2c:1.000,As2c:1.000,2d2h:1.000,2d2s:1.000,Kd2d:1.000,Ac2d:1.000,Ah2d:1.000,As2d:1.000,2h2s:1.000,Kh2h:1.000,Ac2h:1.000,Ad2h:1.000,As2h:1.000,Ks2s:1.000,Ac2s:1.000,Ad2s:1.000,Ah2s:1.000,Qc4c:1.000,Qd4d:1.000,Qh4h:1.000,Qs4s:1.000,Jc6c:1.000,Jd6d:1.000,Jh6h:1.000,Js6s:1.000,Kd7c:1.000,Kh7c:1.000,Ks7c:1.000,Kc7d:1.000,Kh7d:1.000,Ks7d:1.000,Kc7h:1.000,Kd7h:1.000,Ks7h:1.000,Kc7s:1.000,Kd7s:1.000,Kh7s:1.000,Td9c:1.000,Th9c:1.000,Ts9c:1.000,Jd9c:1.000,Jh9c:1.000,Js9c:1.000,Qd9c:1.000,Qh9c:1.000,Qs9c:1.000,Tc9d:1.000,Th9d:1.000,Ts9d:1.000,Jc9d:1.000,Jh9d:1.000,Js9d:1.000,Qc9d:1.000,Qh9d:1.000,Qs9d:1.000,Tc9h:1.000,Td9h:1.000,Ts9h:1.000,Jc9h:1.000,Jd9h:1.000,Js9h:1.000,Qc9h:1.000,Qd9h:1.000,Qs9h:1.000,Tc9s:1.000,Td9s:1.000,Th9s:1.000,Jc9s:1.000,Jd9s:1.000,Jh9s:1.000,Qc9s:1.000,Qd9s:1.000,Qh9s:1.000,Qc3c:1.000,Qd3d:1.000,Qh3h:1.000,Qs3s:1.000,Jc5c:1.000,Jd5d:1.000,Jh5h:1.000,Js5s:1.000,Kd6c:1.000,Kh6c:1.000,Ks6c:1.000,Kc6d:1.000,Kh6d:1.000,Ks6d:1.000,Kc6h:1.000,Kd6h:1.000,Ks6h:1.000,Kc6s:1.000,Kd6s:1.000,Kh6s:1.000,8c7c:1.000,9c7c:1.000,Tc7c:1.000,8d7d:1.000,9d7d:1.000,Td7d:1.000,8h7h:1.000,9h7h:1.000,Th7h:1.000,8s7s:1.000,9s7s:1.000,Ts7s:1.000,Qd8c:1.000,Qh8c:1.000,Qs8c:1.000,Qc8d:1.000,Qh8d:1.000,Qs8d:1.000,Qc8h:1.000,Qd8h:1.000,Qs8h:1.000,Qc8s:1.000,Qd8s:1.000,Qh8s:1.000,Qc2c:1.000,Qd2d:1.000,Qh2h:1.000,Qs2s:1.000,Jc4c:1.000,Jd4d:1.000,Jh4h:1.000,Js4s:1.000,Kd5c:1.000,Kh5c:1.000,Ks5c:1.000,Kc5d:1.000,Kh5d:1.000,Ks5d:1.000,Kc5h:1.000,Kd5h:1.000,Ks5h:1.000,Kc5s:1.000,Kd5s:1.000,Kh5s:1.000,Tc6c:1.000,Td6d:1.000,Th6h:1.000,Ts6s:1.000,Qd7c:1.000,Qh7c:1.000,Qs7c:1.000,Qc7d:1.000,Qh7d:1.000,Qs7d:1.000,Qc7h:1.000,Qd7h:1.000,Qs7h:1.000,Qc7s:1.000,Qd7s:1.000,Qh7s:1.000,Jc3c:1.000,Jd3d:1.000,Jh3h:1.000,Js3s:1.000,Kd4c:1.000,Kh4c:1.000,Ks4c:1.000,Kc4d:1.000,Kh4d:1.000,Ks4d:1.000,Kc4h:1.000,Kd4h:1.000,Ks4h:1.000,Kc4s:1.000,Kd4s:1.000,Kh4s:1.000,Tc5c:1.000,Td5d:1.000,Th5h:1.000,Ts5s:1.000,Qd6c:1.000,Qh6c:1.000,Qs6c:1.000,Qc6d:1.000,Qh6d:1.000,Qs6d:1.000,Qc6h:1.000,Qd6h:1.000,Qs6h:1.000,Qc6s:1.000,Qd6s:1.000,Qh6s:1.000,9d8c:1.000,9h8c:1.000,9s8c:1.000,Td8c:1.000,Th8c:1.000,Ts8c:1.000,Jd8c:1.000,Jh8c:1.000,Js8c:1.000,9c8d:1.000,9h8d:1.000,9s8d:1.000,Tc8d:1.000,Th8d:1.000,Ts8d:1.000,Jc8d:1.000,Jh8d:1.000,Js8d:1.000,9c8h:1.000,9d8h:1.000,9s8h:1.000,Tc8h:1.000,Td8h:1.000,Ts8h:1.000,Jc8h:1.000,Jd8h:1.000,Js8h:1.000,9c8s:1.000,9d8s:1.000,9h8s:1.000,Tc8s:1.000,Td8s:1.000,Th8s:1.000,Jc8s:1.000,Jd8s:1.000,Jh8s:1.000"
+          },
+          {
+            "combos": 364,
+            "fraction": 0.23600000000000002,
+            "id": "yBVkcZtgdn",
+            "name": "Atlas Learner",
+            "position": "IP",
+            "sample": 10,
+            "source": "History estimate",
+            "text": "AcAd:1.000,AcAh:1.000,AcAs:1.000,AdAh:1.000,AdAs:1.000,AhAs:1.000,KcKd:1.000,KcKh:1.000,KcKs:1.000,KdKh:1.000,KdKs:1.000,KhKs:1.000,QcQd:1.000,QcQh:1.000,QcQs:1.000,QdQh:1.000,QdQs:1.000,QhQs:1.000,JcJd:1.000,JcJh:1.000,JcJs:1.000,JdJh:1.000,JdJs:1.000,JhJs:1.000,TcTd:1.000,TcTh:1.000,TcTs:1.000,TdTh:1.000,TdTs:1.000,ThTs:1.000,9c9d:1.000,9c9h:1.000,9c9s:1.000,9d9h:1.000,9d9s:1.000,9h9s:1.000,8c8d:1.000,8c8h:1.000,8c8s:1.000,8d8h:1.000,8d8s:1.000,8h8s:1.000,7c7d:1.000,7c7h:1.000,7c7s:1.000,7d7h:1.000,7d7s:1.000,7h7s:1.000,AcKc:1.000,AdKd:1.000,AhKh:1.000,AsKs:1.000,AcQc:1.000,AdQd:1.000,AhQh:1.000,AsQs:1.000,6c6d:1.000,6c6h:1.000,6c6s:1.000,6d6h:1.000,6d6s:1.000,6h6s:1.000,AdKc:1.000,AhKc:1.000,AsKc:1.000,AcKd:1.000,AhKd:1.000,AsKd:1.000,AcKh:1.000,AdKh:1.000,AsKh:1.000,AcKs:1.000,AdKs:1.000,AhKs:1.000,AcJc:1.000,AdJd:1.000,AhJh:1.000,AsJs:1.000,KcQc:1.000,KdQd:1.000,KhQh:1.000,KsQs:1.000,AcTc:1.000,AdTd:1.000,AhTh:1.000,AsTs:1.000,5c5d:1.000,5c5h:1.000,5c5s:1.000,5d5h:1.000,5d5s:1.000,5h5s:1.000,Ac9c:1.000,Ad9d:1.000,Ah9h:1.000,As9s:1.000,AdQc:1.000,AhQc:1.000,AsQc:1.000,AcQd:1.000,AhQd:1.000,AsQd:1.000,AcQh:1.000,AdQh:1.000,AsQh:1.000,AcQs:1.000,AdQs:1.000,AhQs:1.000,Ac8c:1.000,Ad8d:1.000,Ah8h:1.000,As8s:1.000,QcJc:1.000,KcJc:1.000,QdJd:1.000,KdJd:1.000,QhJh:1.000,KhJh:1.000,QsJs:1.000,KsJs:1.000,Ac7c:1.000,Ad7d:1.000,Ah7h:1.000,As7s:1.000,Ac6c:1.000,Ad6d:1.000,Ah6h:1.000,As6s:1.000,AdJc:1.000,AhJc:1.000,AsJc:1.000,AcJd:1.000,AhJd:1.000,AsJd:1.000,AcJh:1.000,AdJh:1.000,AsJh:1.000,AcJs:1.000,AdJs:1.000,AhJs:1.000,KdQc:1.000,KhQc:1.000,KsQc:1.000,KcQd:1.000,KhQd:1.000,KsQd:1.000,KcQh:1.000,KdQh:1.000,KsQh:1.000,KcQs:1.000,KdQs:1.000,KhQs:1.000,4c4d:1.000,4c4h:1.000,4c4s:1.000,4d4h:1.000,4d4s:1.000,4h4s:1.000,Ac5c:1.000,Ad5d:1.000,Ah5h:1.000,As5s:1.000,JcTc:1.000,QcTc:1.000,KcTc:1.000,AdTc:1.000,AhTc:1.000,AsTc:1.000,JdTd:1.000,QdTd:1.000,KdTd:1.000,AcTd:1.000,AhTd:1.000,AsTd:1.000,JhTh:1.000,QhTh:1.000,KhTh:1.000,AcTh:1.000,AdTh:1.000,AsTh:1.000,JsTs:1.000,QsTs:1.000,KsTs:1.000,AcTs:1.000,AdTs:1.000,AhTs:1.000,Ac4c:1.000,Ad4d:1.000,Ah4h:1.000,As4s:1.000,Kc9c:1.000,Ad9c:1.000,Ah9c:1.000,As9c:1.000,Kd9d:1.000,Ac9d:1.000,Ah9d:1.000,As9d:1.000,Kh9h:1.000,Ac9h:1.000,Ad9h:1.000,As9h:1.000,Ks9s:1.000,Ac9s:1.000,Ad9s:1.000,Ah9s:1.000,Ac3c:1.000,Ad3d:1.000,Ah3h:1.000,As3s:1.000,Kc8c:1.000,Ad8c:1.000,Ah8c:1.000,As8c:1.000,Kd8d:1.000,Ac8d:1.000,Ah8d:1.000,As8d:1.000,Kh8h:1.000,Ac8h:1.000,Ad8h:1.000,As8h:1.000,Ks8s:1.000,Ac8s:1.000,Ad8s:1.000,Ah8s:1.000,QdJc:1.000,QhJc:1.000,QsJc:1.000,KdJc:1.000,KhJc:1.000,KsJc:1.000,QcJd:1.000,QhJd:1.000,QsJd:1.000,KcJd:1.000,KhJd:1.000,KsJd:1.000,QcJh:1.000,QdJh:1.000,QsJh:1.000,KcJh:1.000,KdJh:1.000,KsJh:1.000,QcJs:1.000,QdJs:1.000,QhJs:1.000,KcJs:1.000,KdJs:1.000,KhJs:1.000,Ac2c:1.000,Ad2d:1.000,Ah2h:1.000,As2s:1.000,Kc7c:1.000,Ad7c:1.000,Ah7c:1.000,As7c:1.000,Kd7d:1.000,Ac7d:1.000,Ah7d:1.000,As7d:1.000,Kh7h:1.000,Ac7h:1.000,Ad7h:1.000,As7h:1.000,Ks7s:1.000,Ac7s:1.000,Ad7s:1.000,Ah7s:1.000,Tc9c:1.000,Jc9c:1.000,Qc9c:1.000,Td9d:1.000,Jd9d:1.000,Qd9d:1.000,Th9h:1.000,Jh9h:1.000,Qh9h:1.000,Ts9s:1.000,Js9s:1.000,Qs9s:1.000,3c3d:1.000,3c3h:1.000,3c3s:1.000,3d3h:1.000,3d3s:1.000,3h3s:1.000,Kc6c:1.000,Ad6c:1.000,Ah6c:1.000,As6c:1.000,Kd6d:1.000,Ac6d:1.000,Ah6d:1.000,As6d:1.000,Kh6h:1.000,Ac6h:1.000,Ad6h:1.000,As6h:1.000,Ks6s:1.000,Ac6s:1.000,Ad6s:1.000,Ah6s:1.000,Qc8c:1.000,Qd8d:1.000,Qh8h:1.000,Qs8s:1.000,Kc5c:1.000,Ad5c:1.000,Ah5c:1.000,As5c:1.000,Kd5d:1.000,Ac5d:1.000,Ah5d:1.000,As5d:1.000,Kh5h:1.000,Ac5h:1.000,Ad5h:1.000,As5h:1.000,Ks5s:1.000,Ac5s:1.000,Ad5s:1.000,Ah5s:1.000,Qc7c:1.000,Qd7d:1.000,Qh7h:1.000,Qs7s:1.000,JdTc:1.000,JhTc:1.000,JsTc:1.000,QdTc:1.000,QhTc:1.000,QsTc:1.000,KdTc:1.000,KhTc:1.000,KsTc:1.000,JcTd:1.000,JhTd:1.000,JsTd:1.000,QcTd:1.000,QhTd:1.000,QsTd:1.000,KcTd:1.000,KhTd:1.000,KsTd:1.000,JcTh:1.000,JdTh:1.000,JsTh:1.000,QcTh:1.000,QdTh:1.000,QsTh:1.000,KcTh:1.000,KdTh:1.000,KsTh:1.000,JcTs:1.000,JdTs:1.000,JhTs:1.000,QcTs:1.000,QdTs:1.000,QhTs:1.000,KcTs:1.000,KdTs:1.000,KhTs:1.000"
+          }
+        ],
+        "rootPot": 400,
+        "street": "turn"
+      }
+    },
+    {
+      "board": [
+        "Jh",
+        "3d",
+        "7h",
+        "2c"
+      ],
+      "hole": [
+        "Ac",
+        "7c"
+      ],
+      "pot": 400,
+      "toCall": 0,
+      "at": 1792883753495,
+      "engine": "postflop-solver@9d1509f",
+      "converged": true,
+      "gapPercent": 0.43595520019531253,
+      "iterations": 80,
+      "memory": 13529508,
+      "elapsedMs": 2575.5,
+      "choices": [
+        {
+          "amount": 0,
+          "ev": 30643.34,
+          "frequency": 0.16403449,
+          "kind": "check"
+        },
+        {
+          "amount": 20000,
+          "ev": 30582.676,
+          "frequency": 0.8359655,
+          "kind": "bet"
+        },
+        {
+          "amount": 156000,
+          "ev": 18447.986,
+          "frequency": 0,
+          "kind": "allin"
+        }
+      ],
+      "model": {
+        "betSizes": "50%, a",
+        "effectiveStack": 1560,
+        "hero": "IP",
+        "raiseSizes": "2.5x",
+        "rake": 0,
+        "rakeCap": 0,
+        "ranges": [
+          {
+            "combos": 670,
+            "fraction": 0.5,
+            "id": "lYoq2R_pgH",
+            "name": "Atlas Demo",
+            "position": "OOP",
+            "sample": 10,
+            "source": "History estimate"
+          },
+          {
+            "combos": 364,
+            "fraction": 0.23600000000000002,
+            "id": "yBVkcZtgdn",
+            "name": "Atlas Learner",
+            "position": "IP",
+            "sample": 10,
+            "source": "History estimate"
+          }
+        ],
+        "rootPot": 400,
+        "street": "turn"
+      }
+    },
+    {
+      "board": [
+        "Jh",
+        "3d",
+        "7h",
+        "2c",
+        "Kd"
+      ],
+      "hole": [
+        "Ac",
+        "7c"
+      ],
+      "pot": 500,
+      "toCall": 100,
+      "at": 1792883868555,
+      "engine": "postflop-solver@9d1509f",
+      "converged": true,
+      "gapPercent": 0.423621826171875,
+      "iterations": 60,
+      "memory": 170194,
+      "elapsedMs": 15.299999952316284,
+      "choices": [
+        {
+          "amount": 0,
+          "ev": 0,
+          "frequency": 0,
+          "kind": "fold"
+        },
+        {
+          "amount": 0,
+          "ev": 7367.3223,
+          "frequency": 1,
+          "kind": "call"
+        },
+        {
+          "amount": 25000,
+          "ev": 4329.0166,
+          "frequency": 0,
+          "kind": "raise"
+        }
+      ],
+      "model": {
+        "betSizes": "50%, a",
+        "effectiveStack": 1560,
+        "hero": "IP",
+        "raiseSizes": "2.5x",
+        "rake": 0,
+        "rakeCap": 0,
+        "ranges": [
+          {
+            "combos": 670,
+            "fraction": 0.5,
+            "id": "lYoq2R_pgH",
+            "name": "Atlas Demo",
+            "position": "OOP",
+            "sample": 10,
+            "source": "History estimate"
+          },
+          {
+            "combos": 364,
+            "fraction": 0.23600000000000002,
+            "id": "yBVkcZtgdn",
+            "name": "Atlas Learner",
+            "position": "IP",
+            "sample": 10,
+            "source": "History estimate"
+          }
+        ],
+        "rootPot": 400,
+        "street": "river"
+      }
+    },
+    {
+      "board": [
+        "Jh",
+        "3d",
+        "7h",
+        "2c",
+        "Kd"
+      ],
+      "hole": [
+        "Ac",
+        "7c"
+      ],
+      "pot": 500,
+      "toCall": 100,
+      "at": 1792883885866,
+      "engine": "postflop-solver@9d1509f",
+      "converged": true,
+      "gapPercent": 0.423621826171875,
+      "iterations": 60,
+      "memory": 170194,
+      "elapsedMs": 15.299999952316284,
+      "choices": [
+        {
+          "amount": 0,
+          "ev": 0,
+          "frequency": 0,
+          "kind": "fold"
+        },
+        {
+          "amount": 0,
+          "ev": 7367.3223,
+          "frequency": 1,
+          "kind": "call"
+        },
+        {
+          "amount": 25000,
+          "ev": 4329.0166,
+          "frequency": 0,
+          "kind": "raise"
+        }
+      ],
+      "model": {
+        "betSizes": "50%, a",
+        "effectiveStack": 1560,
+        "hero": "IP",
+        "raiseSizes": "2.5x",
+        "rake": 0,
+        "rakeCap": 0,
+        "ranges": [
+          {
+            "combos": 670,
+            "fraction": 0.5,
+            "id": "lYoq2R_pgH",
+            "name": "Atlas Demo",
+            "position": "OOP",
+            "sample": 10,
+            "source": "History estimate"
+          },
+          {
+            "combos": 364,
+            "fraction": 0.23600000000000002,
+            "id": "yBVkcZtgdn",
+            "name": "Atlas Learner",
+            "position": "IP",
+            "sample": 10,
+            "source": "History estimate"
+          }
+        ],
+        "rootPot": 400,
+        "street": "river"
+      }
+    },
+    {
+      "board": [
+        "Jh",
+        "3d",
+        "7h",
+        "2c",
+        "Kd"
+      ],
+      "hole": [
+        "Ac",
+        "7c"
+      ],
+      "pot": 500,
+      "toCall": 100,
+      "at": 1792883992102,
+      "engine": "postflop-solver@9d1509f",
+      "converged": true,
+      "gapPercent": 0.423621826171875,
+      "iterations": 60,
+      "memory": 170194,
+      "elapsedMs": 16.899999856948853,
+      "choices": [
+        {
+          "amount": 0,
+          "ev": 0,
+          "frequency": 0,
+          "kind": "fold"
+        },
+        {
+          "amount": 0,
+          "ev": 7367.3223,
+          "frequency": 1,
+          "kind": "call"
+        },
+        {
+          "amount": 25000,
+          "ev": 4329.0166,
+          "frequency": 0,
+          "kind": "raise"
+        }
+      ],
+      "model": {
+        "betSizes": "50%, a",
+        "effectiveStack": 1560,
+        "hero": "IP",
+        "raiseSizes": "2.5x",
+        "rake": 0,
+        "rakeCap": 0,
+        "ranges": [
+          {
+            "combos": 670,
+            "fraction": 0.5,
+            "id": "lYoq2R_pgH",
+            "name": "Atlas Demo",
+            "position": "OOP",
+            "sample": 10,
+            "source": "History estimate"
+          },
+          {
+            "combos": 364,
+            "fraction": 0.23600000000000002,
+            "id": "yBVkcZtgdn",
+            "name": "Atlas Learner",
+            "position": "IP",
+            "sample": 10,
+            "source": "History estimate"
+          }
+        ],
+        "rootPot": 400,
+        "street": "river"
+      }
+    },
+    {
+      "board": [
+        "Jh",
+        "3d",
+        "7h",
+        "2c",
+        "Kd"
+      ],
+      "hole": [
+        "Ac",
+        "7c"
+      ],
+      "pot": 500,
+      "toCall": 100,
+      "at": 1792884123519,
+      "engine": "postflop-solver@9d1509f",
+      "converged": true,
+      "gapPercent": 0.423621826171875,
+      "iterations": 60,
+      "memory": 170194,
+      "elapsedMs": 17.40000009536743,
+      "choices": [
+        {
+          "amount": 0,
+          "ev": 0,
+          "frequency": 0,
+          "kind": "fold"
+        },
+        {
+          "amount": 0,
+          "ev": 7367.3223,
+          "frequency": 1,
+          "kind": "call"
+        },
+        {
+          "amount": 25000,
+          "ev": 4329.0166,
+          "frequency": 0,
+          "kind": "raise"
+        }
+      ],
+      "model": {
+        "betSizes": "50%, a",
+        "effectiveStack": 1560,
+        "hero": "IP",
+        "raiseSizes": "2.5x",
+        "rake": 0,
+        "rakeCap": 0,
+        "ranges": [
+          {
+            "combos": 670,
+            "fraction": 0.5,
+            "id": "lYoq2R_pgH",
+            "name": "Atlas Demo",
+            "position": "OOP",
+            "sample": 10,
+            "source": "History estimate"
+          },
+          {
+            "combos": 364,
+            "fraction": 0.23600000000000002,
+            "id": "yBVkcZtgdn",
+            "name": "Atlas Learner",
+            "position": "IP",
+            "sample": 10,
+            "source": "History estimate"
+          }
+        ],
+        "rootPot": 400,
+        "street": "river"
+      }
+    }
+  ]
+}

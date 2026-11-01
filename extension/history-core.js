@@ -1,0 +1,110 @@
+/* Lossless hand records and replay, shared by the recorder and review page. */
+(function(root){
+  'use strict';
+  const engine=typeof module!=='undefined'?require('./engine.js'):root.PokerAtlas;
+  const time=stamp=>Math.floor(Number(stamp)/100);
+  const sortEntries=entries=>[...new Map(entries.filter(e=>e&&typeof e.msg==='string'&&/^\d+$/.test(String(e.createdAt))).map(e=>[String(e.createdAt),{msg:e.msg,createdAt:String(e.createdAt)}])).values()].sort((a,b)=>Number(a.createdAt)-Number(b.createdAt));
+  const cards=text=>[...String(text).matchAll(/(10|[2-9TJQKA])([cdhs♣♦♥♠])/g)].map(m=>(m[1]==='10'?'T':m[1])+({'♣':'c','♦':'d','♥':'h','♠':'s'}[m[2]]||m[2]));
+  const who=text=>{const m=text.match(/"(.*?) @ ([^"\s]+)"/);return m?{id:m[2],name:m[1]}:null;};
+  const key=(origin,gameId,number,heroId)=>`${origin}|${gameId}|${number}|${heroId||'spectator'}`;
+  const gameKey=(origin,gameId)=>`${origin}|${gameId}`;
+  function parse({origin,gameId,entries,heroId=null,heroName='',observedAt=Date.now()}){
+    const groups=[];let hand=null;
+    for(const entry of sortEntries(entries)){
+      const start=entry.msg.match(/^-- starting hand #(\d+) \(id: ([^)]+)\)\s*(.*?)\s*\(dealer:/);
+      if(start){hand={schemaVersion:1,key:key(origin,gameId,Number(start[1]),heroId),origin,gameId,number:Number(start[1]),handId:start[2],variant:start[3].trim(),heroId,heroName,heroCards:[],board:[],status:'in-progress',startedAt:time(entry.createdAt),endedAt:null,observedAt,updatedAt:observedAt,rawEntries:[],snapshots:[],review:{note:'',starred:false,reviewed:false,updatedAt:0}};groups.push(hand);}
+      if(hand)hand.rawEntries.push(entry);
+    }
+    return groups.map(derive);
+  }
+  function derive(record){
+    const players=Object.create(null),actions=[];let street='preflop',board=[],pot=0,largestPot=0,complete=false;
+    for(const e of sortEntries(record.rawEntries||[])){
+      const msg=e.msg,person=who(msg);let m,kind='info',amount=null;
+      if(/^Player stacks:/.test(msg))for(const match of msg.matchAll(/#(\d+) "(.*?) @ ([^"]+)" \(([\d.,]+)\)/g))players[match[3]]={id:match[3],name:match[2],seat:Number(match[1]),startStack:Number(match[4].replace(/,/g,'')),invested:0,collected:0,streetBet:0,folded:false,cards:[]};
+      if((m=msg.match(/^(Flop|Turn|River):/i))){street=m[1].toLowerCase();board=cards(msg);kind='street';for(const p of Object.values(players))p.streetBet=0;}
+      const p=person&&players[person.id];
+      if((m=msg.match(/^".*? @ [^"]+" (folds|checks|calls|bets|raises to|posts a small blind of|posts a big blind of|posts an ante of|posts a dead blind of)\b(?: ([\d.]+))?/))){
+        kind=m[1];amount=Number(m[2]||0);
+        if(p){if(['calls','bets','raises to'].includes(kind)){const added=Math.max(0,amount-p.streetBet);p.invested+=added;pot+=added;p.streetBet=amount;}else if(kind.includes('blind of')||kind.includes('ante of')){p.invested+=amount;pot+=amount;if(!kind.includes('dead blind')&&!kind.includes('ante'))p.streetBet+=amount;}if(kind==='folds')p.folded=true;}
+      }
+      if((m=msg.match(/^Uncalled bet of ([\d.]+) returned/))){kind='returned';amount=Number(m[1]);if(p){p.invested-=amount;p.streetBet=Math.max(0,p.streetBet-amount);}pot-=amount;}
+      if((m=msg.match(/ collected ([\d.]+) from/))){kind='collected';amount=Number(m[1]);if(p)p.collected+=amount;pot-=amount;}
+      if(/ shows /i.test(msg)){kind='shows';if(p)p.cards=[...new Set([...p.cards,...cards(msg.replace(/^".*?"/,''))])];}
+      if(/^-- starting hand/.test(msg))kind='start';
+      if(/^-- ending hand/.test(msg)){kind='end';complete=true;}
+      largestPot=Math.max(largestPot,pot);
+      actions.push({id:String(e.createdAt),at:time(e.createdAt),street,kind,amount,playerId:person?.id||null,name:person?.name||'',msg,board:[...board],pot:Math.max(0,pot),heroAction:!!record.heroId&&person?.id===record.heroId&&['checks','folds','calls','bets','raises to'].includes(kind)});
+    }
+    const roster=Object.values(players).map(p=>({...p,net:p.collected-p.invested,endStack:p.startStack-p.invested+p.collected}));
+    const latest=record.snapshots?.at(-1);if(latest?.board?.length>board.length)board=[...latest.board];
+    const hero=roster.find(p=>p.id===record.heroId),knownHero=hero?.cards?.length?hero.cards:record.heroCards||[];
+    return {...record,players:roster,actions,board,status:complete?'complete':record.status==='interrupted'?'interrupted':'in-progress',endedAt:complete?actions.at(-1)?.at:null,heroName:record.heroName||hero?.name||'',heroCards:knownHero,net:hero?hero.net:null,pot:largestPot,rawEntries:sortEntries(record.rawEntries||[])};
+  }
+  function merge(prior,incoming){
+    if(!prior)return derive(incoming);
+    const snapshots=[...new Map([...(prior.snapshots||[]),...(incoming.snapshots||[])].map(s=>[s.id,s])).values()].sort((a,b)=>a.at-b.at);
+    const merged={...prior,...incoming,heroCards:(prior.heroCards?.length||0)>=(incoming.heroCards?.length||0)?prior.heroCards||[]:incoming.heroCards,rawEntries:sortEntries([...(prior.rawEntries||[]),...(incoming.rawEntries||[])]),snapshots,startedAt:Math.min(prior.startedAt||Infinity,incoming.startedAt||Infinity),review:(prior.review?.updatedAt||0)>(incoming.review?.updatedAt||0)?prior.review:incoming.review||prior.review,status:prior.status==='complete'?'complete':prior.status==='interrupted'&&incoming.updatedAt<=prior.updatedAt?'interrupted':incoming.status,updatedAt:Math.max(prior.updatedAt||0,incoming.updatedAt||0)};
+    return derive(merged);
+  }
+  function fromObservation(frame){
+    return derive({schemaVersion:1,key:key(frame.origin,frame.gameId,frame.handNumber,frame.heroId),origin:frame.origin,gameId:frame.gameId,number:frame.handNumber,handId:frame.handId||'',variant:frame.variant,heroId:frame.heroId,heroName:frame.heroName,heroCards:frame.hole||[],board:frame.board||[],status:'in-progress',startedAt:frame.at,endedAt:null,observedAt:frame.at,updatedAt:frame.at,rawEntries:[],snapshots:[frame],review:{note:'',starred:false,reviewed:false,updatedAt:0}});
+  }
+  function reviewPrompts(record){
+    const prompts=[],heroActions=record.actions.filter(a=>a.heroAction&&!['start','end','info','shows','collected'].includes(a.kind));
+    if(record.status!=='complete')prompts.push('This hand is incomplete. Review the recorded decisions without assuming a final result.');
+    if(!record.heroCards?.length)prompts.push('Your hole cards were not captured. Public actions and revealed cards are still available.');
+    if(heroActions.some(a=>a.street==='preflop'&&a.kind==='calls')&&!heroActions.some(a=>a.street==='preflop'&&a.kind==='raises to'))prompts.push('You entered preflop with a call. What was your plan for the players and position behind you?');
+    const decision=record.snapshots?.find(s=>s.yourTurn&&s.toCall>0&&s.equity&&s.equity.equity<s.toCall/(s.pot+s.toCall));
+    if(decision)prompts.push('At one captured decision, random-hand equity was below the immediate call price. Review the action, opponent ranges, and future betting before judging the decision.');
+    if(record.net<0)prompts.push('Separate the result from the decision: what range did you assign, and what did you expect your action to accomplish?');
+    if(!prompts.length)prompts.push('Choose one decision to review. Record your range estimate, position, sizing, and what you would change next time.');
+    return prompts;
+  }
+  /* Table state after replay step `step`: stacks, street bets, folds and public reveals only.
+   * Later actions are never read, so a paused replay cannot leak what happens next. */
+  function replayState(record,step){
+    const actions=record?.actions||[],upto=Math.max(-1,Math.min(actions.length-1,Number.isInteger(step)?step:-1));
+    const seats=new Map((record?.players||[]).map(p=>[p.id,{id:p.id,name:p.name,seat:p.seat,startStack:p.startStack,stack:p.startStack,invested:0,streetBet:0,collected:0,folded:false,shown:[],lastKind:'',lastAmount:null}]));
+    for(let i=0;i<=upto;i++){
+      const a=actions[i],p=a.playerId?seats.get(a.playerId):null;
+      if(a.kind==='street')for(const q of seats.values()){q.streetBet=0;q.lastKind='';q.lastAmount=null;}
+      if(!p)continue;
+      if(['calls','bets','raises to'].includes(a.kind)){p.invested+=Math.max(0,a.amount-p.streetBet);p.streetBet=a.amount;}
+      else if(a.kind.includes('blind of')){p.invested+=a.amount;if(!a.kind.includes('dead blind'))p.streetBet+=a.amount;}
+      else if(a.kind.includes('ante of'))p.invested+=a.amount;
+      else if(a.kind==='returned'){p.invested-=a.amount;p.streetBet=Math.max(0,p.streetBet-a.amount);}
+      else if(a.kind==='collected')p.collected+=a.amount;
+      else if(a.kind==='shows')p.shown=[...new Set([...p.shown,...cards(a.msg.replace(/^".*?"/,''))])];
+      if(a.kind==='folds')p.folded=true;
+      if(['folds','checks','calls','bets','raises to'].includes(a.kind)||a.kind.includes('blind of')||a.kind.includes('ante of')){p.lastKind=a.kind;p.lastAmount=a.amount;}
+    }
+    for(const p of seats.values())p.stack=p.startStack-p.invested+p.collected;
+    const current=upto>=0?actions[upto]:null;
+    return {step:upto,street:current?.street||'preflop',board:current?[...current.board]:[],pot:current?.pot||0,actor:current?.playerId||null,players:[...seats.values()].sort((a,b)=>a.seat-b.seat)};
+  }
+  /* Position labels from the dealer named in the hand's opening log line. */
+  function seatPositions(record){
+    const dealer=sortEntries(record?.rawEntries||[]).find(e=>/^-- starting hand/.test(e.msg))?.msg.match(/dealer: ".*? @ ([^"]+)"/)?.[1];
+    const order=[...(record?.players||[])].sort((a,b)=>a.seat-b.seat),button=order.findIndex(p=>p.id===dealer),labels={};
+    if(button<0)return labels;
+    const rotated=[...order.slice(button),...order.slice(0,button)],n=rotated.length;
+    rotated.forEach((p,i)=>{labels[p.id]=n===2?(i?'BB':'BTN/SB'):i===0?'BTN':i===1?'SB':i===2?'BB':i===n-1?'CO':i===n-2&&n>5?'HJ':i===3?'UTG':`UTG+${i-3}`;});
+    return labels;
+  }
+  /* Captured decisions grouped into one entry per distinct spot (street, pot, price).
+   * `index` is the most recent snapshot of that spot; `analysisIndex` the latest one solved. */
+  function decisionPoints(record){
+    const actions=record?.actions||[],points=new Map();
+    (record?.snapshots||[]).forEach((s,index)=>{
+      if(!s?.yourTurn||s.hole?.length!==2)return;
+      const id=[s.board?.length||0,s.pot,s.toCall].join('|');
+      let step=-1;for(let i=0;i<actions.length;i++)if(actions[i].at<=s.at)step=i;
+      const point=points.get(id)||{id,at:s.at,step,index,analysisIndex:-1};
+      point.index=index;if(s.analysis)point.analysisIndex=index;points.set(id,point);
+    });
+    return [...points.values()].sort((a,b)=>a.at-b.at);
+  }
+  const api={parse,derive,merge,fromObservation,key,gameKey,cards,sortEntries,reviewPrompts,replayState,seatPositions,decisionPoints};
+  if(typeof module!=='undefined')module.exports=api;else root.AtlasHistory=api;
+})(typeof globalThis!=='undefined'?globalThis:this);

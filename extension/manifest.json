@@ -1,0 +1,69 @@
+{
+  "manifest_version": 3,
+  "name": "PokerNow Atlas",
+  "version": "1.5.2",
+  "minimum_chrome_version": "120",
+  "description": "PokerNow decision HUD with a local heads-up postflop solver, honest player statistics and an autosaved hand journal with private Convex backup.",
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "alarms",
+    "offscreen"
+  ],
+  "host_permissions": [
+    "https://www.pokernow.com/*",
+    "https://pokernow.com/*",
+    "https://www.pokernow.club/*",
+    "https://pokernow.club/*",
+    "https://frugal-mongoose-110.convex.site/*"
+  ],
+  "action": {
+    "default_title": "PokerNow Atlas: HUD on game tabs, hand journal elsewhere"
+  },
+  "options_page": "review.html",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.pokernow.com/*",
+        "https://pokernow.com/*",
+        "https://www.pokernow.club/*",
+        "https://pokernow.club/*"
+      ],
+      "js": [
+        "hand-number.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.pokernow.com/*",
+        "https://pokernow.com/*",
+        "https://www.pokernow.club/*",
+        "https://pokernow.club/*"
+      ],
+      "js": [
+        "engine.js",
+        "history-core.js",
+        "decision-core.js",
+        "adapter.js",
+        "ui-core.js",
+        "hud-style.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "compilerOptions": { "allowJs": true, "strict": true, "target": "ESNext", "lib": ["ES2023", "dom"], "skipLibCheck": true, "module": "ESNext", "moduleResolution": "Bundler", "isolatedModules": true, "noEmit": true },
+  "include": ["./**/*"], "exclude": ["./_generated"]
+}

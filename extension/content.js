@@ -1,0 +1,700 @@
+/* PokerNow Atlas: in-game HUD. Reads your visible cards and the public table, records
+ * every observed hand, and shows the local solver's strategy. It never acts for you.
+ * Surfaces: a docked card (wide windows), a one-line ticker (narrow/portrait) and a pill
+ * (minimised). Placement measures PokerNow's own board, seat and betting controls and
+ * docks where they stay visible; the page itself is never zoomed or transformed. */
+(() => {
+  'use strict';
+  // PokerNow opens a new game without a page load (/start-game → /games/…), and Chrome only injects
+  // content scripts on a full load. So this runs on every PokerNow page and starts the HUD whenever
+  // the address is a game; leaving a game removes the HUD and a later game starts a fresh one.
+  const gameOf=()=>location.pathname.match(/^\/games\/([\w-]+)/)?.[1];
+  const watcher=setInterval(()=>{if(!chrome.runtime?.id)clearInterval(watcher);else watch();},1000);
+  function watch(){if(gameOf()&&!document.getElementById('pokernow-atlas'))boot();}
+  watch();
+  function boot(){
+  const A=PokerAtlas,U=AtlasUI,game=gameOf();
+  const {esc,num,pct,icon}=U;
+  const storageKey=`atlas:table:${game}`,prefsKey='atlas:preferences';
+  const STREET=['Preflop',null,null,'Flop','Turn','River'];
+  const TRAYS={model:'Model details',players:'Players',hands:'Hands',settings:'Settings'};
+
+  const host=document.createElement('div');host.id='pokernow-atlas';
+  host.style.cssText='all:initial!important;display:block!important;position:fixed!important;inset:0!important;z-index:95!important;pointer-events:none!important';
+  document.documentElement.append(host);
+  /* Keep this shadow root OPEN: PokerNow's Mousetrap shortcuts use composedPath()[0] to
+   * ignore keys typed into inputs, which only works for open shadow trees. */
+  const shadow=host.attachShadow({mode:'open'}),styleEl=document.createElement('style'),atlas=document.createElement('div');
+  styleEl.textContent=globalThis.AtlasHudCSS||'';atlas.className='atlas';shadow.append(styleEl,atlas);
+
+  let entries=[],data=A.stats([]),state=null,result=null,resultKey='',pendingKey='',failedKey='',lastFetch=0,lastAttempt=0,fetchError='',busy=false,destroyed=false;
+  let archiveStatus=null,recentHands=[],frameSignature='',lastObservation=0,historyLoaded=0;
+  let decision=null,decisionKey='',solvingKey='',attemptedKey='',solveTimer,offline=false;
+  let pendingSince=0,tray=null,sheet=false,selected=null,confirmReset=false,fileMessage='',notice='',noticeTimer=0,announce='',lastHeadline='',wasTurn=false,drag=null,recorderError='',pendingNotice=false;
+  const announcedScope=new Set();
+  let prefs={open:true,badges:false,iterations:10000,opponents:'auto',minimalVersion:2,betSizes:'50%, a',raiseSizes:'2.5x',oopRange:'',ipRange:'',rake:0,rakeCap:0,theme:'paper',hudStyle:'pokernow',suits:'two',scale:1,placement:'auto',pin:null,uiVersion:5};
+  const savePrefs=async()=>{try{await chrome.storage.local.set({[prefsKey]:prefs});}catch{}};
+  const darkQuery=matchMedia('(prefers-color-scheme: dark)');
+  const theme=()=>prefs.theme==='system'?(darkQuery.matches?'night':'paper'):prefs.theme==='night'?'night':'paper';
+  const viewport=()=>({vw:document.documentElement.clientWidth||innerWidth,vh:innerHeight});
+  // Narrow, portrait and short viewports (landscape phones, 200% zoom) use the one-line ticker, and so does a
+  // wide window whose text is so large that the card would take more than about a third of it.
+  const emPx=()=>parseFloat(getComputedStyle(atlas).fontSize)||14;
+  const isNarrow=()=>{const {vw,vh}=viewport();return vw<600||vw/vh<.8||vh<520||emPx()*20>vw*.34;};
+
+  /* ---------- Live model ---------- */
+  function spotKey(){return state?JSON.stringify([state.handNumber,state.hero?.cards,state.board,state.pot,state.toCall,state.yourTurn,state.hero?.active,state.players.map(p=>[p.id,p.stack,p.bet,p.active]),prefs.oopRange,prefs.ipRange,prefs.betSizes,prefs.raiseSizes,prefs.rake,prefs.rakeCap]):'';}
+  function live(){
+    const s=state;if(!s)return {phase:'boot',cards:[]};
+    const hero=s.hero,key=spotKey(),d=decisionKey===key?decision:null,inHand=s.players.filter(p=>p.active).length;
+    const base={hand:s.handNumber,street:STREET[s.board.length]||'',position:hero?.position||'',cards:hero?.cards||[],inHand,postflop:s.board.length>=3,solvable:s.board.length>=4,paused:s.paused};
+    if(offline)return {...base,phase:'offline'};
+    if(!s.players.length)return {...base,phase:'boot'};
+    if(!hero)return {...base,phase:'spectate'};
+    if(hero.folded)return {...base,phase:'folded'};
+    if(!hero.active||hero.cards.length!==2)return {...base,phase:'between'};
+    if(!s.yourTurn)return {...base,phase:'waiting'};
+    if(solvingKey&&solvingKey===key)return {...base,phase:'solving'};
+    if(d?.supported){const view=U.strategy(d,s.toCall,s.pot);if(view)return {...base,phase:'ready',view,d};}
+    if(d){const info=U.reason(d.reason);return {...base,phase:'blocked',info,retry:d.retryable!==false&&(info.retry||info.tone==='wait')};}
+    return {...base,phase:'preparing'};
+  }
+  function headline(m){
+    switch(m.phase){
+      case 'ready':return {text:m.view.top.label,freq:U.freq(m.view.top.frequency),rough:!m.view.converged};
+      case 'solving':return {text:'Solving…'};
+      case 'blocked':return {text:m.info.title};
+      case 'waiting':return {text:'Waiting for your turn'};
+      case 'preparing':return {text:'Preparing strategy…'};
+      case 'folded':return {text:'You folded'};
+      case 'between':return {text:'Waiting for the deal'};
+      case 'spectate':return {text:'Watching this table'};
+      case 'offline':return {text:'Reload this tab'};
+      default:return {text:'Reading the table…'};
+    }
+  }
+  // Spoken form of a headline: a bare percentage would read as confidence, so it says what it is.
+  const spoken=h=>h.text+(h.freq?`, chosen ${h.freq} of the time`:'')+(h.rough?', rough guide':'');
+  const ctxBits=m=>[m.hand?'#'+m.hand:'',m.street||(m.phase==='between'?'Between hands':''),String(m.position||'').replace(/\s*\/\s*/g,'/')].filter(Boolean);
+  const ctxText=m=>ctxBits(m).join(' ');
+  function priceText(){const s=state;return s&&s.toCall>0?pct(s.toCall/(s.pot+s.toCall),1):U.NA;}
+  function syncInfo(){
+    const a=archiveStatus;
+    if(recorderError)return {tone:'bad',title:'Not recording',detail:recorderError};
+    if(fetchError)return {tone:'warn',title:'PokerNow log unavailable',detail:fetchError};
+    if(!a)return {tone:'',title:'Connecting to the recorder…',detail:'Hands save on this device first, then back up to your archive.'};
+    if(a.error&&a.connected)return {tone:'warn',title:'Cloud backup needs attention',detail:`${String(a.error).replace(/\.$/,'')}. Hands stay saved on this device.`};
+    const saved=`${num(a.hands)} ${a.hands===1?'hand':'hands'} on this device`,back=a.backfilling?`, copying ${a.backfilling} earlier ${a.backfilling===1?'hand':'hands'}`:'';
+    if(!a.connected)return {tone:a.recording?'rec':'',title:a.recording?'Recording to this device':'Saved on this device',detail:`${saved}${back}. Cloud archive not connected.`};
+    // Routine queueing (a hand saved a moment ago) is not a problem; only a queue that stays for a minute is.
+    if(a.pending){const stale=pendingSince&&Date.now()-pendingSince>60000;return {tone:stale?'warn':a.recording?'rec':'',title:stale?`${num(a.pending)} ${a.pending===1?'hand':'hands'} waiting to back up`:`Backing up ${num(a.pending)} ${a.pending===1?'hand':'hands'}`,detail:stale?`${saved}${back}. Atlas keeps retrying.`:`${saved}${back}.`};}
+    return {tone:a.recording?'rec':'ok',title:a.recording?'Recording this table':'Saved and backed up',detail:`${saved}${back}. Cloud queue is clear.`};
+  }
+  const statusWord=h=>h.status==='complete'?'Complete':h.status==='interrupted'?'Interrupted':'In progress';
+
+  /* ---------- Markup ---------- */
+  function barHTML(m,narrow){
+    const bits=ctxBits(m),inner=bits.length?bits.map((b,i)=>i===0&&m.hand?`<b>${esc(b)}</b>`:`<span>${esc(b)}</span>`).join(''):'<span>PokerNow Atlas</span>';
+    // On wide windows the context line doubles as the drag handle, so the header needs no grip glyph.
+    const ctx=narrow?`<span class="ctx">${inner}</span>`:`<div class="ctx" data-drag tabindex="0" role="group" aria-roledescription="move handle" aria-label="${esc(ctxText(m)||'PokerNow Atlas')}. Move the panel with the arrow keys, or drag" title="Drag to move">${inner}</div>`;
+    return `<header class="bar">${ctx}${m.cards.length?`<span class="hole">${U.cardsInline(m.cards)}</span>`:''}${narrow?`<button class="ib" data-act="sheet-close" aria-label="Collapse to one line">${icon('collapse')}</button>`:''}<button class="ib" data-act="minimize" aria-label="Minimize Atlas" title="Minimize (Esc)">${icon('minus')}</button></header>`;
+  }
+  function liveHTML(m){
+    const quiet=(title,detail='')=>`<p class="verdict quiet">${esc(title)}</p>${detail?`<p class="detail">${detail}</p>`:''}`;
+    const scopeNote=m.inHand>2?'Multiway pot. Table math only.':!m.solvable?'Atlas recommends from the turn. Table math only.':'Atlas solves this spot when the action reaches you.';
+    let body;
+    switch(m.phase){
+      case 'ready':{
+        const v=m.view,top=v.top,f=U.freq(top.frequency);
+        body=`<p class="verdict"><span>${esc(top.label)}</span>${f?`<small>${f}</small>`:''}</p>`+
+          (top.potShare&&!v.mixed?`<p class="sub">${pct(top.potShare,0)} pot</p>`:'')+
+          (v.mixed?`<div class="mix" role="img" aria-label="Strategy: ${esc(v.shown.map(c=>c.label+' '+(U.freq(c.frequency)||'100%')).join(', '))}">${v.shown.map(c=>`<i class="tone-${c.tone}" style="flex:${c.frequency.toFixed(4)} 1 0"></i>`).join('')}</div><ul class="legend">${v.shown.map(c=>`<li><span class="sw tone-${c.tone}"></span><span class="nm">${esc(c.label)}${c.potShare?`<em>${pct(c.potShare,0)} pot</em>`:''}</span><span class="fq">${U.freq(c.frequency)||'100%'}</span></li>`).join('')}</ul>`:'')+
+          (v.converged?'':'<p class="detail warn">Did not converge. Treat this as a rough guide.</p>');
+        break;}
+      case 'solving':body=quiet('Solving…','Solving on this device, up to about 20 seconds.')+'<div class="progress" role="progressbar" aria-label="Solving"></div>';break;
+      case 'blocked':{const i=m.info;body=quiet(i.title,esc(i.detail))+(m.retry?`<div class="actions"><button class="btn" data-act="solve">Try again</button></div>`:'');break;}
+      case 'preparing':body=quiet('Preparing strategy…','Reading the public log for this street.');break;
+      case 'waiting':body=quiet('Waiting for your turn',scopeNote);break;
+      case 'folded':body=quiet('You folded','Atlas keeps recording until the hand ends.');break;
+      case 'between':body=quiet('Waiting for the deal',archiveStatus?`${num(archiveStatus.hands)} ${archiveStatus.hands===1?'hand':'hands'} on this device.`:'');break;
+      case 'offline':body=quiet('Reload this tab','Atlas was reloaded or updated, so this copy has stopped. Reload the page to reconnect.');break;
+      case 'spectate':body=quiet('Watching this table','Public hands are still recorded. Take a seat to get a strategy for your own cards.');break;
+      default:body=quiet('Reading the table…','Atlas starts once PokerNow shows the players.');
+    }
+    const flags=[m.paused?'Game paused.':'',notice].filter(Boolean);
+    return `<div class="live">${flags.map(f=>`<p class="notice">${esc(f)}</p>`).join('')}${body}</div>`;
+  }
+  function mathHTML(){
+    const s=state,pot=num(s?.pot||0),call=num(s?.toCall||0);
+    const dd=t=>`<dd class="${U.longNumber(t)?'long':''}">${t}</dd>`;
+    // With nothing to call there is no price to show, so that cell is simply left out.
+    if(!(s?.toCall>0))return `<dl class="math"><div><dt>Pot</dt>${dd(pot)}</div><div><dt>To call</dt><dd>Nothing</dd></div></dl>`;
+    return `<dl class="math"><div><dt>Pot</dt>${dd(pot)}</div><div><dt>To call</dt>${dd(call)}</div><div title="Share of the final pot a call must win to break even. Ignores rake and later betting."><dt>Break-even</dt>${dd(priceText())}</div></dl>`;
+  }
+  function dockHTML(){
+    const st=syncInfo(),tabs=[['model','Model'],['players','Players'],['hands','Hands'],['settings','Settings']],flag=['warn','bad'].includes(st.tone);
+    // A dot on the Hands tab only when something needs attention; normal recording is shown inside the tray.
+    return `<nav class="dock" aria-label="Atlas sections">${tabs.map(([id,label])=>`<button class="tab" data-tray="${id}" aria-expanded="${tray===id}"${tray===id?' aria-controls="atlas-tray"':''}>${label}${id==='hands'&&flag?`<span class="dot ${st.tone}" aria-hidden="true"></span><span class="sr">, ${esc(st.title)}</span>`:''}</button>`).join('')}</nav>`;
+  }
+  function modelTray(m){
+    if(m.phase==='ready'){
+      const v=m.view,r=m.d.model,rootPot=r.rootPot||state?.pot||0,gap=Number.isFinite(v.gapPercent)?`${v.gapPercent.toFixed(2)}% of the pot`:'Not reported';
+      return `<h3>Strategy</h3><ul class="strat"><li class="head"><span></span><span>Line</span><span class="fq">Frequency</span><span class="ev" title="Expected chips compared with the highest-EV line. Differences inside the convergence gap show as about 0.">ΔEV</span></li>${v.choices.map(c=>`<li><span class="sw tone-${c.tone}"></span><span class="nm">${esc(c.label)}</span><span class="fq">${U.share(c.frequency)}</span><span class="ev">${U.evText(c,v,rootPot)}</span></li>`).join('')}</ul>
+        <p class="note">${v.converged?'Converged after':'Stopped after'} ${num(v.iterations)} iterations, with a gap of ${gap}.</p>
+        <details class="more" data-detail="assumptions"><summary>${icon('next')}Assumptions</summary>
+        <h4>Estimated ranges</h4>${r.ranges.map(x=>`<div class="kv"><span>${esc(x.name)}, ${esc(x.position)}</span><b>${x.source==='Manual'?'Manual':pct(x.fraction,0)+' of hands'}</b><small>${esc(U.rangeSource(x))}${x.combos?`. ${num(x.combos)} combos.`:''}</small></div>`).join('')}
+        <h4>Betting tree</h4><div class="kv"><span>Bet sizes</span><b>${esc(U.sizes(r.betSizes))}</b></div><div class="kv"><span>Raise sizes</span><b>${esc(U.sizes(r.raiseSizes))}</b></div><div class="kv"><span>Rake</span><b>${num(r.rake*100)}%, cap ${num(r.rakeCap)}</b></div><div class="kv"><span>Pot at street start</span><b>${num(r.rootPot)}</b></div><div class="kv"><span>Effective stack</span><b>${num(r.effectiveStack)}</b></div>
+        <h4>Convergence</h4><div class="kv"><span>Exploitability gap</span><b>${gap}</b><small>Target 0.5% of the pot. It measures convergence inside the model, not whether the ranges are right.</small></div><div class="kv"><span>Solve time</span><b>${((v.elapsedMs||0)/1000).toFixed(1)} s</b></div><div class="kv"><span>Tree memory</span><b>${((v.memory||0)/1048576).toFixed(1)} MB</b></div>
+        <p class="note">An approximate equilibrium for these estimated ranges and bet tree, not a guaranteed best play. Atlas never bets for you.</p></details>`;
+    }
+    // The card above already names this spot's limit, so the tray only says what Atlas can solve.
+    return `<h3>What Atlas solves</h3><p class="note">Heads-up no-limit Hold’em on the turn and river, rebuilt from the public log. Flops solve only when the tree fits in 256 MB, which wide ranges with deep stacks rarely do. A solve stops after about 20 seconds, so it may be rough.</p>
+      <p class="note">Ranges come from earlier hands at this table, or a default for heads-up or a full table. Atlas recommends on the turn and river; preflop, flop and multiway spots show table math only. Atlas never bets for you.</p>`;
+  }
+  function playerDetail(st){
+    const n=U.sampleNote(st?.hands||0),shown=new Set(['vpip','pfr','threeBet']);
+    return `<div class="pdetail"><p class="sample ${n.tone==='thin'?'thin':''}">${esc(n.text)}</p><dl class="mgrid">${Object.keys(A.definitions).filter(k=>!shown.has(k)).map(k=>{const v=U.metricView(A,st,k);return `<div title="${esc(v.definition)}"><dt>${esc(v.label)}</dt><dd>${v.value}<small>${esc(v.sample)}</small></dd></div>`;}).join('')}<div><dt>Net chips</dt><dd class="${(st?.net||0)<0?'net-neg':(st?.net||0)>0?'net-pos':''}">${U.signed(st?.net||0)}</dd></div></dl></div>`;
+  }
+  function playersTray(){
+    const roster=state.players.map(p=>({live:p,st:data.players.find(q=>q.id===p.id),id:p.id,name:p.name}));
+    const gone=data.players.filter(p=>!state.players.some(q=>q.id===p.id)).map(p=>({st:p,id:p.id,name:p.name}));
+    if(!roster.length&&!gone.length)return `<p class="note">Players appear when they take a seat. Stats come from completed hands in PokerNow’s public log.</p>`;
+    const row=x=>{const open=selected===x.id,v=k=>U.metricView(A,x.st,k).value,seat=x.live?(x.live.hero?'You':x.live.position||'Seat '+x.live.seat):'Left',n=x.st?.hands||0;
+      // A player's own hand count only shows when it differs from the table's.
+      return `<div class="pitem${open?' open':''}"><button class="prow" data-player="${esc(x.id)}" aria-expanded="${open}"><span class="seat">${esc(seat)}</span><span class="nm">${esc(x.name)}</span><span class="hands">${n!==data.hands?`${num(n)} ${n===1?'hand':'hands'}`:''}</span><span class="stats"><span>VPIP <b>${v('vpip')}</b></span><span>PFR <b>${v('pfr')}</b></span><span>3-bet <b>${v('threeBet')}</b></span>${x.live?`<span>${num(x.live.stack)} chips</span>`:''}</span></button>${open?playerDetail(x.st):''}</div>`;};
+    return `<h3><span>At this table</span><span>${num(data.hands)} ${data.hands===1?'hand':'hands'} logged</span></h3><div class="plist">${roster.map(row).join('')}</div>${gone.length?`<h3>Left the table</h3><div class="plist">${gone.map(row).join('')}</div>`:''}
+      <div class="row-actions"><button class="btn" data-act="export">Export player stats (CSV)</button></div>
+      <p class="note">Completed hands only. Select a player for every measure.</p>`;
+  }
+  function handsTray(){
+    const st=syncInfo(),showNet=prefs.reviewShield===false;
+    // Results stay hidden here too while the journal's Hide results is on.
+    return `<div class="status"><span class="dot ${st.tone}"></span><b>${esc(st.title)}</b><span class="detail">${esc(st.detail)}</span></div>
+      <div class="row-actions"><button class="btn primary" data-act="review">Open journal</button><button class="btn" data-act="refresh" ${busy?'disabled':''}>${busy?'Syncing…':'Sync now'}</button></div>
+      <h3>Recent hands</h3>
+      ${recentHands.length?`<div class="hlist">${recentHands.map(h=>`<button class="hrow" data-hand="${esc(h.key)}"><span class="num">#${h.number}</span><span class="cs">${h.heroCards?.length?U.cardsInline(h.heroCards):'<span class="none">No cards</span>'}</span><span class="netv ${h.net<0?'net-neg':h.net>0?'net-pos':''}">${showNet&&h.status==='complete'&&Number.isFinite(h.net)?U.signed(h.net):''}</span><span class="meta"><span>${U.timeOnly(h.startedAt)}</span>${h.status!=='complete'?`<span>${statusWord(h)}</span>`:''}${h.review?.reviewed?'<span>Reviewed</span>':''}${h.review?.starred?'<span>Starred</span>':''}<span class="sr">, open in the journal</span></span></button>`).join('')}</div>`:`<p class="note">Your next hand starts the record. Cards, public actions, the board and captured decisions stay available after this tab closes.</p>`}`;
+  }
+  function settingsTray(){
+    const current=name=>name==='look'?(prefs.hudStyle==='atlas'?prefs.theme:'pokernow'):prefs[name];
+    const seg=(name,label,options)=>`<div class="seg" role="group" aria-label="${label}">${options.map(([v,l])=>`<button data-pref="${name}" data-value="${v}" aria-pressed="${String(current(name))===String(v)}">${l}</button>`).join('')}</div>`;
+    const opt=(name,value,label)=>`<option value="${value}" ${String(prefs[name])===String(value)?'selected':''}>${label}</option>`;
+    return `<h3>Solver model</h3>
+      <div class="field"><label for="a-oop">Out-of-position range</label><textarea id="a-oop" data-setting="oopRange" rows="1" spellcheck="false" placeholder="Estimated from earlier hands">${esc(prefs.oopRange)}</textarea></div>
+      <div class="field"><label for="a-ip">In-position range</label><textarea id="a-ip" data-setting="ipRange" rows="1" spellcheck="false" placeholder="Estimated from earlier hands">${esc(prefs.ipRange)}</textarea><small>Standard notation such as AA,KK,AKs,T9s.</small></div>
+      <div class="pair"><div class="field"><label for="a-bet">Bet sizes</label><input id="a-bet" type="text" data-setting="betSizes" value="${esc(prefs.betSizes)}" spellcheck="false" autocomplete="off"></div><div class="field"><label for="a-raise">Raise sizes</label><input id="a-raise" type="text" data-setting="raiseSizes" value="${esc(prefs.raiseSizes)}" spellcheck="false" autocomplete="off"></div></div>
+      <div class="pair"><div class="field"><label for="a-rake">Rake %</label><input id="a-rake" type="number" min="0" max="20" step="0.5" data-setting="rake" value="${esc(prefs.rake)}"></div><div class="field"><label for="a-cap">Rake cap</label><input id="a-cap" type="number" min="0" step="1" data-setting="rakeCap" value="${esc(prefs.rakeCap)}"></div></div>
+      <p class="note">Bets like 33%, 75% or a for all-in. Raises like 2.5x. More sizes mean slower solves.</p>
+      <h3>Display</h3>
+      <div class="field"><span class="lbl">Look</span>${seg('look','Look',[['pokernow','PokerNow'],['paper','Paper'],['night','Night'],['system','System']])}<small>PokerNow matches the table. Paper, Night and System are the journal’s themes.</small></div>
+      <div class="field"><span class="lbl">Suits</span>${seg('suits','Suits',[['two','Two-colour'],['four','Four-colour']])}</div>
+      <div class="field"><span class="lbl">Text size</span>${seg('scale','Text size',[[.92,'S'],[1,'M'],[1.12,'L'],[1.25,'XL']])}</div>
+      <div class="field"><span class="lbl">Placement</span>${seg('placement','Placement',[['auto','Auto'],['pinned','Pinned']])}<small>${prefs.placement==='pinned'?'Drag the header, or use its arrow keys, to move. Auto finds clear space again.':'Auto keeps clear of the board, your seat and the buttons. Drag the header to pin.'}</small></div>
+      <label class="toggle"><span>Seat tags<small>VPIP and PFR under each opponent on wide windows.</small></span><input type="checkbox" data-setting="badges" ${prefs.badges?'checked':''}></label>
+      <details class="more" data-detail="equity"><summary>${icon('next')}Recorded equity</summary><p class="note">Captured decisions store equity against random hands for later review. It is never used as advice.</p><div class="pair"><div class="field"><label for="a-iter">Simulations</label><select id="a-iter" data-setting="iterations">${[5000,10000,20000].map(n=>opt('iterations',n,num(n))).join('')}</select></div><div class="field"><label for="a-opp">Opponents</label><select id="a-opp" data-setting="opponents">${opt('opponents','auto','Auto')}${Array.from({length:9},(_,i)=>opt('opponents',i+1,String(i+1))).join('')}</select></div></div></details>
+      <h3>Table data</h3><p class="note">${data.firstHand?`Live stats cover hands ${data.firstHand} to ${data.lastHand}. `:''}${num(entries.length)} public log entries are cached for this table. Saved hands are never cleared here.</p>
+      <div class="links"><button class="textbtn" data-act="json">Export public log (JSON)</button><button class="textbtn" data-act="import">Import a PokerNow log (CSV or JSON)</button><input type="file" id="a-file" accept=".csv,.json" hidden><button class="textbtn danger" data-act="clear">${confirmReset?'Press again to reset live stats':'Reset live stats cache'}</button></div>
+      <p class="msg" role="status">${esc(fileMessage)}</p>
+      <details class="more" data-detail="glossary"><summary>${icon('next')}Stat definitions</summary><dl class="glossary">${Object.values(A.definitions).map(([n,d])=>`<dt>${esc(n)}</dt><dd>${esc(d)}</dd>`).join('')}</dl></details>`;
+  }
+  function trayHTML(m){return tray==='model'?modelTray(m):tray==='players'?playersTray():tray==='hands'?handsTray():settingsTray();}
+  function panelHTML(m,narrow){
+    // On narrow screens the open sheet can sit over PokerNow's board, so echo the board here.
+    const board=narrow&&state?.board?.length?`<p class="boardline"><span class="lbl">Board</span><span>${U.cardsInline(state.board)}</span></p>`:'';
+    // Header and dock stay pinned; everything between scrolls if the space is short, so no control is ever clipped.
+    return `<section class="panel" data-key="panel"${tray?' data-tray':''} role="region" aria-label="PokerNow Atlas">${barHTML(m,narrow)}<div class="body">${board}${liveHTML(m)}${offline?'':mathHTML()}${tray?`<div class="tray" id="atlas-tray" role="region" aria-label="${TRAYS[tray]}" data-key="tray-${tray}">${trayHTML(m)}</div>`:''}</div>${dockHTML()}</section>`;
+  }
+  function tickerHTML(m){
+    const h=headline(m),s=state;
+    const sub=(notice?`<span>${esc(notice)}</span>`:'')+(h.rough?'<span class="rough">Rough guide</span>':'')+(s?.hero?.active?`<span>Pot <b>${num(s.pot)}</b></span>${s.toCall>0?`<span>To call <b>${num(s.toCall)}</b></span><span>Break-even <b>${priceText()}</b></span>`:'<span>Nothing to call</span>'}`:`<span>${esc(ctxText(m)||'PokerNow Atlas')}</span>`);
+    return `<div class="ticker" data-key="ticker" role="region" aria-label="PokerNow Atlas"><button class="tk-open" data-act="sheet" aria-expanded="false" aria-label="Expand Atlas: ${esc(spoken(h))}"><span class="tk-text"><span class="tk-verdict">${esc(h.text)}${h.freq?`<small>${h.freq}</small>`:''}</span><span class="tk-sub">${sub}</span></span>${m.cards.length?`<span class="hole">${U.cardsInline(m.cards)}</span>`:''}</button><button class="ib" data-act="minimize" aria-label="Minimize Atlas">${icon('minus')}</button></div>`;
+  }
+  /* Atlas's button at the foot of PokerNow's control column. While Atlas is minimised it shows the current play
+   * beside it, the way PokerNow shows its own button tips. */
+  function launchHTML(m){
+    const h=headline(m),open=!!prefs.open,show=!open&&(m.phase==='ready'||m.phase==='offline');
+    const small=m.phase==='ready'?[h.freq,h.rough?'rough':''].filter(Boolean).join(', '):'';
+    return `<div class="launch" data-key="launch"><button class="lb" data-act="toggle" aria-expanded="${open}" aria-label="Atlas${show?': '+esc(spoken(h)):''}">${icon('globe')}</button>${show?`<span class="lread" aria-hidden="true">${esc(h.text)}${small?`<small>${esc(small)}</small>`:''}</span>`:'<span class="ltip" aria-hidden="true">Atlas</span>'}</div>`;
+  }
+  function pillHTML(m){
+    const h=headline(m),ready=m.phase==='ready';
+    const small=ready?[h.freq,h.rough?'rough':''].filter(Boolean).join(', '):'';
+    return `<button class="pill" data-key="pill" data-act="expand" aria-label="Open Atlas${ready?': '+esc(spoken(h)):''}"><span>${ready?esc(h.text):'Atlas'}</span>${small?`<small>${small}</small>`:''}</button>`;
+  }
+  function tagsHTML(){
+    if(!prefs.badges||!prefs.open||isNarrow()||!state)return '';
+    // Tags label opponents only, and show the sample when it is too small to trust.
+    const tags=state.players.filter(p=>!p.hero).map(p=>{const st=data.players.find(q=>q.id===p.id),r=p.el?.querySelector('.table-player-infos-ctn')?.getBoundingClientRect();if(!r||!r.width)return '';
+      const vpip=U.metricView(A,st,'vpip').value,pfr=U.metricView(A,st,'pfr').value,n=st?.hands||0,count=`${n} ${n===1?'hand':'hands'}`;
+      return `<button class="tag" data-player="${esc(p.id)}" style="left:${Math.round(r.left+r.width/2)}px;top:${Math.round(Math.min(innerHeight-30,r.bottom+3))}px" title="${count}" aria-label="${esc(p.name)}: VPIP ${vpip}, PFR ${pfr}, ${count}">VPIP <b>${vpip}</b> PFR <b>${pfr}</b>${n<20?`<span>${count}</span>`:''}</button>`;}).join('');
+    return `<div class="tags" data-key="tags">${tags}</div>`;
+  }
+
+  /* ---------- Render + placement ---------- */
+  function render(){
+    if(!state||destroyed)return;
+    if(archiveStatus?.pending>0){if(!pendingSince)pendingSince=Date.now();}else pendingSince=0;
+    atlas.dataset.theme=prefs.hudStyle==='atlas'?theme():'pokernow';atlas.dataset.suits=prefs.suits==='four'?'four':'two';
+    atlas.style.setProperty('--scale',String(Number(prefs.scale)||1));
+    const narrow=isNarrow(),m=live();
+    if(!narrow)sheet=false;
+    autoClear(m);
+    const h=headline(m),said=spoken(h);
+    // Announce strategies, limits and errors. Log catch-up and "Solving" are transient, and a scope
+    // message such as "No preflop strategy" is spoken once per session rather than every hand.
+    if(said!==lastHeadline||pendingNotice){
+      lastHeadline=said;
+      const scope=m.phase==='blocked'&&m.info.tone==='scope',speak=m.phase==='ready'||m.phase==='blocked'&&m.info.tone!=='wait'&&(!scope||!announcedScope.has(m.info.title));
+      if(scope)announcedScope.add(m.info.title);
+      // Clearing the region between strategies makes a repeat of the same strategy a real change, so it is spoken again.
+      if(speak)announce=`Atlas: ${pendingNotice&&notice?said.replace(/[.…]+$/,'')+'. '+notice:said}`;
+      else announce=pendingNotice&&notice?`Atlas: ${notice}`:'';
+      pendingNotice=false;
+    }
+    atlas.dataset.layout=narrow?'narrow':'wide';
+    const launcher=hasColumn()?launchHTML(m):'';
+    const surface=!prefs.open?(launcher?'':pillHTML(m)):narrow&&!sheet?tickerHTML(m):panelHTML(m,narrow);
+    // The launcher comes first, so Tab moves from it into the open card.
+    U.morph(atlas,launcher+surface+tagsHTML()+`<p class="sr" data-key="sr" role="status" aria-live="polite">${esc(announce)}</p>`);
+    place();
+  }
+  /* When your turn starts, fold the tray away if it covers the board, your seat or the buttons. */
+  function autoClear(m){
+    const turn=m.phase!=='waiting'&&!!state?.yourTurn;
+    if(turn&&!wasTurn&&(tray||sheet)){
+      const panel=atlas.querySelector('.panel'),active=shadow.activeElement;
+      if(panel&&!(active&&/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName))){
+        const r=panel.getBoundingClientRect(),box={x:r.left,y:r.top,w:r.width,h:r.height};
+        // Real cover only: zones carry a 6px margin, a docked card meets PokerNow's column edge to edge, and it covers Atlas's own button by design.
+        if(zones().some(z=>z.weight>=9&&z.selector!=='atlas-launch'&&overlap(box,{x:z.x+8,y:z.y+8,w:z.w-16,h:z.h-16})>0)){
+          const hadFocus=!!active&&panel.contains(active);
+          tray=null;sheet=false;flash('Closed so the table stays clear for your turn.');pendingNotice=true;
+          if(hadFocus)focusSoon(isNarrow()?'.tk-open':'.tab');
+        }
+      }
+    }
+    wasTurn=turn;
+  }
+  function flash(text){notice=text;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{notice='';render();},6000);}
+  /* PokerNow's own control column: sound, and for the owner pause and stop. Atlas's button joins its foot and
+   * copies the look of PokerNow's buttons from their computed styles, so it follows any PokerNow theme. */
+  // After a failed measurement the floating pill stands in for a few seconds, so render and place never loop.
+  let columnMiss=0;
+  const hasColumn=()=>{if(Date.now()-columnMiss<3000)return false;const b=document.querySelector('.top-right-buttons button');return !!b&&b.getClientRects().length>0;};
+  function pnColumn(){
+    const col=document.querySelector('.top-right-buttons'),btn=col?.querySelector('button');if(!btn)return null;
+    const items=[...col.children].filter(e=>{const r=e.getBoundingClientRect();return r.width>4&&r.height>4;});if(!items.length)return null;
+    const b=btn.getBoundingClientRect(),first=items[0].getBoundingClientRect(),last=items.at(-1).getBoundingClientRect();
+    const cs=getComputedStyle(col),row=cs.display.includes('flex')&&!cs.flexDirection.startsWith('column');
+    // Portrait PokerNow scales the column down; k carries that scale into borders, corners and spacing.
+    const k=b.width/(btn.offsetWidth||b.width)||1,bs=getComputedStyle(btn),is=getComputedStyle(items[0]);
+    const gap=(parseFloat(row?is.marginRight:is.marginBottom)||1.5)*k,w=Math.max(24,b.width),h=Math.max(24,b.height);
+    return {row,w,h,x:row?first.left-gap-w:b.left,y:row?b.top:last.bottom+gap,
+      look:{bc:bs.borderTopColor,bw:parseFloat(bs.borderTopWidth)*k,bbw:parseFloat(bs.borderBottomWidth)*k,r:parseFloat(bs.borderTopLeftRadius)*k,fg:bs.color,bg:bs.backgroundColor}};
+  }
+  function placeLauncher(c){
+    placed.col=c;if(!c)return;
+    const set=(k,v)=>atlas.style.setProperty(k,v);
+    set('--lx',Math.round(c.x)+'px');set('--ly',Math.round(c.y)+'px');set('--lw',Math.round(c.w)+'px');set('--lh',Math.round(c.h)+'px');
+    set('--pn-bc',c.look.bc);set('--pn-bg',c.look.bg);set('--pn-fg',c.look.fg);
+    set('--pn-bw',c.look.bw.toFixed(2)+'px');set('--pn-bbw',c.look.bbw.toFixed(2)+'px');set('--pn-r',c.look.r.toFixed(2)+'px');
+    atlas.dataset.col=c.row?'row':'column';
+  }
+  // PokerNow's control columns (top left and top right) and Atlas's own button are never covered.
+  const ZONES=[['.game-decisions-ctn',12],['.raise-controller-form',12],['.you-player',12],['.table-cards',9],['.top-right-buttons',9],['.table-pot-size',5],['.game-infos',5],['.table-player:not(.you-player):not(.table-player-seat)',5],['.table-player-seat',1],['.top-buttons',9],['.aux-chat-bottom-buttons-ctn',2],['.chat-container',1]];
+  let actionMemo=null;
+  function zones(){
+    const {vw,vh}=viewport(),list=[];
+    for(const [selector,weight] of ZONES)for(const el of document.querySelectorAll(selector)){
+      const r=el.getBoundingClientRect();if(r.width<4||r.height<4||r.bottom<=0||r.right<=0||r.left>=vw||r.top>=vh)continue;
+      list.push({x:r.left-6,y:r.top-6,w:r.width+12,h:r.height+12,weight,selector});
+    }
+    const c=placed.col;if(c&&atlas.querySelector('.launch'))list.push({x:c.x-6,y:c.y-6,w:c.w+12,h:c.h+12,weight:9,selector:'atlas-launch'});
+    // Betting controls only render on your turn; remember where they were so Atlas
+    // never parks itself on that spot in the meantime.
+    const buttons=list.filter(z=>z.selector==='.game-decisions-ctn');
+    if(buttons.length)actionMemo={vw,vh,rects:buttons.map(({x,y,w,h})=>({x,y,w,h}))};
+    else if(actionMemo?.vw===vw&&actionMemo.vh===vh)list.push(...actionMemo.rects.map(r=>({...r,weight:12,selector:'memo'})));
+    else list.push(vw/vh<.8?{x:0,y:vh*.84,w:vw,h:vh*.16,weight:10,selector:'guess'}:{x:vw*.55,y:vh*.8,w:vw*.45,h:vh*.2,weight:10,selector:'guess'});
+    return list;
+  }
+  const overlap=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
+  function pick(cands,list,prefer){
+    let best=null;
+    cands.forEach((c,i)=>{const score=list.reduce((n,z)=>n+overlap(c,z)*z.weight,0)+i*60+(c.short||0)*c.w;c.score=score;if(!best||score<best.score)best=c;});
+    const kept=prefer&&cands.find(c=>c.key===prefer);
+    return kept&&kept.score<=best.score*1.25+1500?kept:best;
+  }
+  const placed={sig:'',quick:'',at:0,wide:null,narrow:null,tickerH:46,compact:null,col:null,docked:false};
+  function place(force=false){
+    const el=atlas.querySelector('.panel,.ticker,.pill'),launch=atlas.querySelector('.launch');if((!el&&!launch)||drag)return;
+    const {vw,vh}=viewport(),box=el?.getBoundingClientRect(),W=box?.width||0,H=box?.height||0;
+    const kind=!el?'launch':el.classList.contains('pill')?'pill':el.classList.contains('ticker')?'ticker':'panel';
+    const quick=[vw,vh,kind,tray||'',sheet,Math.round(W/8),Math.round(H/32),prefs.placement,JSON.stringify(prefs.pin)].join('|'),now=performance.now();
+    // Reading PokerNow's layout forces a reflow, so re-measure at most about once a second
+    // unless the viewport, surface or panel size changed.
+    if(!force&&quick===placed.quick&&now-placed.at<900&&atlas.hasAttribute('data-placed'))return;
+    if(launch){const c=pnColumn();if(!c){columnMiss=Date.now();placed.col=null;requestAnimationFrame(render);return;}placeLauncher(c);}else placed.col=null;
+    // Seats count here too: a player sitting down under a docked card moves it.
+    const list=zones(),sig=quick+'|'+list.filter(z=>z.weight>=5).map(z=>[z.x,z.y,z.w,z.h].map(n=>Math.round(n/24)).join(',')).join(';');
+    placed.quick=quick;placed.at=now;
+    if(!force&&sig===placed.sig&&atlas.hasAttribute('data-placed'))return;
+    placed.sig=sig;
+    if(!el){placed.docked=false;atlas.removeAttribute('data-docked');atlas.setAttribute('data-placed','');return;}
+    const pos=kind==='pill'?placePill(W,H,list,vw,vh):isNarrow()?placeNarrow(kind,W,H,list,vw,vh):kind==='panel'&&dock(list,vw,vh)||placeWide(W,H,list,vw,vh);
+    placed.docked=!!pos.docked;atlas.toggleAttribute('data-docked',placed.docked);if(pos.docked)atlas.style.setProperty('--dw',pos.w+'px');
+    // Pins are stored against the compact card, so pinning or nudging with a tray open never saves the tall column.
+    if(kind==='panel'&&!tray&&!isNarrow())placed.compact={x:pos.x,y:pos.top??Math.max(8,vh-pos.bottom-H),w:W,h:H};
+    // A docked card keeps its exact x, so its right edge meets the button's even when its width is fractional.
+    atlas.style.setProperty('--x',(pos.docked?pos.x:Math.round(pos.x))+'px');
+    atlas.style.setProperty('--top',pos.top===undefined?'auto':Math.round(pos.top)+'px');
+    atlas.style.setProperty('--bottom',pos.bottom===undefined?'auto':Math.round(pos.bottom)+'px');
+    atlas.style.setProperty('--mh',Math.max(160,Math.round(pos.mh))+'px');
+    atlas.setAttribute('data-placed','');
+  }
+  /* The open card grows out of Atlas's button: the card's top-right corner sits on the button's, so the button
+   * reads as expanding into the card. It docks only where the card clears every seat, the pot, the board, your
+   * seat and the betting buttons; otherwise it opens in the nearest clear spot and the button stays in view. */
+  function dock(list,vw,vh){
+    const c=placed.col,m=8;
+    if(!c||prefs.placement==='pinned'&&prefs.pin)return null;
+    // Measured from the button as drawn, in whole pixels, so the two corners meet exactly.
+    const R=Math.round(c.x)+Math.round(c.w),y=Math.round(c.y),em=emPx();
+    // The card starts under PokerNow's column, so only the column's margin would touch it, and it covers Atlas's own button by design.
+    const near=(z,x,w)=>z.weight>=w&&z.selector!=='atlas-launch'&&z.selector!=='.top-right-buttons'&&z.x<R&&z.x+z.w>x&&z.y+z.h>y;
+    // The card may narrow, down to 18em, so its left edge clears the board or a seat beside it.
+    let x=R-Math.min((tray?24:20)*em,vw-16);
+    const edge=list.filter(z=>near(z,x,5)&&z.y<y+200).reduce((n,z)=>Math.max(n,z.x+z.w),x);
+    if(edge>x&&edge<=R-18*em)x=edge;
+    if(x<m)return null;
+    const room=w=>list.filter(z=>near(z,x,w)).reduce((n,z)=>Math.min(n,z.y),vh-m)-y;
+    // About 200px holds the header, the play and the section buttons; anything taller scrolls inside the card.
+    // The room depends only on the table, never on this street's card, so the card does not dock and undock between streets.
+    const soft=room(5);
+    if(!tray)return soft>=200?{x,top:y,mh:soft,w:R-x,docked:true}:null;
+    // A tray lengthens the docked card downwards. It stops above the seats when that leaves room to read,
+    // and never reaches the board, your seat or the betting buttons.
+    if(!placed.docked)return null;
+    const mh=soft>=260?soft:Math.max(soft,room(9));
+    return mh>=200?{x,top:y,mh,w:R-x,docked:true}:null;
+  }
+  function placeWide(W,H,list,vw,vh){
+    const m=8,clampX=x=>Math.min(Math.max(m,x),Math.max(m,vw-W-m)),clear=r=>list.every(z=>z.weight<9||overlap(r,z)===0);
+    if(prefs.placement==='pinned'&&prefs.pin){
+      const cw=placed.compact?.w||W,ch=placed.compact?.h||H,x=clampX(prefs.pin.fx*Math.max(0,vw-cw)),y=Math.min(Math.max(m,prefs.pin.fy*(vh-ch)),Math.max(m,vh-H-m));
+      if(!tray)return {x,top:y,mh:vh-y-m};
+      // A pinned card's tray still never spans the board, your seat or the buttons.
+      const span=freeSpan(x,W,list,vh,m);
+      return span.h>=260?{x,top:span.y,mh:span.h}:trayColumn(W,list,vw,vh,x+W/2<vw/2?'left':'right');
+    }
+    if(!tray||!placed.wide){
+      // The anchor is chosen for a fixed reference height (the taller of this card and about 19em), so it
+      // stays put as the content changes from street to street, and opening a tray does not move it.
+      const ref=Math.min(Math.max(placed.compact&&tray?placed.compact.h:H,19*emPx(),200),vh-2*m);
+      // Side anchors slide up or down into the nearest gap between the board, seats and buttons: a gap that
+      // fits the reference height if there is one, otherwise one that fits the card as it is now.
+      // A side without room for the reference height is marked short by the missing height, so the choice between
+      // sides does not flip when one street's card is a few lines taller than the last.
+      const side=(key,x)=>{x=clampX(x);const want=(vh-ref)/2,short=Math.max(0,ref-room(x,W,list,vh,m)),y=slide(x,W,ref,want,list,vh,m);if(y!==null)return {key,x,y,w:W,h:ref};const y2=slide(x,W,H,want,list,vh,m);return {key,x,y:y2??want,w:W,h:y2===null?ref:H,short};};
+      const cands=[side('r',vw-W-m),['tr',vw-W-m,m],side('l',m),['tl',m,m],['br',vw-W-m,vh-ref-m],['bl',m,vh-ref-m],['t',(vw-W)/2,m],['b',(vw-W)/2,vh-ref-m]].map(c=>Array.isArray(c)?{key:c[0],x:clampX(c[1]),y:Math.max(m,c[2]),w:W,h:ref}:{...c,y:Math.max(m,c.y)});
+      const prior=placed.wide,best=pick(cands,list,prior?.key);
+      // Keep the previous spot only while it is still clear for the card at its current height.
+      const tight=r=>list.every(z=>z.weight<9||overlap(r,{x:z.x+6,y:z.y+6,w:z.w-12,h:z.h-12})===0);
+      const keep=prior&&prior.key===best.key&&prior.vw===vw&&prior.vh===vh&&tight({x:best.x,y:prior.y,w:W,h:H});
+      placed.wide={key:best.key,y:keep?prior.y:best.y,ref:keep?prior.ref:ref,vw,vh};
+    }
+    const a=placed.wide,x=['l','tl','bl'].includes(a.key)?m:['t','b'].includes(a.key)?clampX((vw-W)/2):vw-W-m;
+    if(tray)return trayColumn(W,list,vw,vh,['l','tl','bl'].includes(a.key)?'left':'right');
+    if(a.key.startsWith('b'))return {x,bottom:Math.max(m,vh-(a.y+a.ref)),mh:vh-2*m};
+    const y=Math.min(a.y,Math.max(m,vh-H-m));
+    return {x,top:y,mh:vh-y-m};
+  }
+  /* Nearest y to `want` where a box of height h in column x..x+W clears every table element that matters
+   * (seats, pot, board, your seat and the buttons), or null when no gap is tall enough. */
+  function slide(x,W,h,want,list,vh,m){
+    const blocks=list.filter(z=>z.weight>=5&&z.x<x+W&&z.x+z.w>x).map(z=>[Math.max(m,z.y),Math.min(vh-m,z.y+z.h)]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);
+    const gaps=[];let cursor=m;
+    for(const [a,b] of blocks){if(a-cursor>=h)gaps.push([cursor,a]);cursor=Math.max(cursor,b);}
+    if(vh-m-cursor>=h)gaps.push([cursor,vh-m]);
+    let best=null,dist=Infinity;
+    for(const [a,b] of gaps){const y=Math.min(Math.max(want,a),b-h),d=Math.abs(y-want);if(d<dist){dist=d;best=y;}}
+    return best;
+  }
+  /* The tallest stretch of column x..x+W that clears every table element that matters. */
+  function room(x,W,list,vh,m){
+    const blocks=list.filter(z=>z.weight>=5&&z.x<x+W&&z.x+z.w>x).map(z=>[Math.max(m,z.y),Math.min(vh-m,z.y+z.h)]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);
+    let cursor=m,best=0;
+    for(const [a,b] of blocks){best=Math.max(best,a-cursor);cursor=Math.max(cursor,b);}
+    return Math.max(best,vh-m-cursor);
+  }
+  /* The open tray becomes a column. It takes the tallest stretch of a side that stays clear
+   * of the board, your seat and the betting controls, so they remain visible and clickable. */
+  function freeSpan(x,W,list,vh,m){
+    const blocks=list.filter(z=>z.weight>=9&&z.x<x+W&&z.x+z.w>x).map(z=>[Math.max(m,z.y),Math.min(vh-m,z.y+z.h)]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);
+    let cursor=m,best={y:m,h:0};
+    for(const [a,b] of blocks){if(a-cursor>best.h)best={y:cursor,h:a-cursor};cursor=Math.max(cursor,b);}
+    if(vh-m-cursor>best.h)best={y:cursor,h:vh-m-cursor};
+    return best;
+  }
+  function trayColumn(W,list,vw,vh,preferred){
+    const m=8,want=Math.min(560,vh-2*m);
+    const options=[{side:'right',x:vw-W-m},{side:'left',x:m}].map(o=>{
+      const span=freeSpan(o.x,W,list,vh,m),rect={x:o.x,y:span.y,w:W,h:span.h};
+      const cost=list.filter(z=>z.weight<9).reduce((n,z)=>n+overlap(rect,z)*z.weight,0)+Math.max(0,want-span.h)*W*3+(o.side===preferred?0:15000);
+      return {...o,span,cost};
+    }).sort((a,b)=>a.cost-b.cost);
+    const best=options[0];
+    if(best.span.h<260)return {x:preferred==='left'?m:vw-W-m,top:m,mh:vh-2*m};
+    return {x:best.x,top:best.span.y,mh:best.span.h};
+  }
+  function placeNarrow(kind,W,H,list,vw,vh){
+    const g=6,x=Math.max(g,(vw-W)/2),tops=list.filter(z=>/top-buttons|top-right-buttons/.test(z.selector));
+    // Zones already carry a 6px margin, so this sits just clear of PokerNow's controls without touching them.
+    const under=tops.length?Math.max(...tops.map(z=>z.y+z.h)):null;
+    if(kind==='ticker'){
+      placed.tickerH=H;
+      // With PokerNow's controls along the top, the bar goes under them rather than above: an expanded sheet then never covers them.
+      const cands=[under!==null&&under<vh*.3?{key:'under',x,y:under}:{key:'top',x,y:g},{key:'bottom',x,y:vh-H-g}].map(c=>({...c,w:W,h:H}));
+      const best=pick(cands,list,placed.narrow?.key);placed.narrow={key:best.key,y:best.y};
+    }
+    const a=placed.narrow||{key:'top',y:g};
+    if(kind==='ticker')return a.key==='bottom'?{x,bottom:g,mh:vh-2*g}:{x,top:a.y,mh:vh-a.y-g};
+    // Expanded sheet grows from the ticker's edge and stops short of your seat and the buttons when it can.
+    const strong=list.filter(z=>z.weight>=12);
+    if(a.key==='bottom'){
+      const ceiling=Math.max(g,...strong.filter(z=>z.y+z.h<vh-placed.tickerH-g).map(z=>z.y+z.h+g)),space=vh-g-ceiling;
+      return {x,bottom:g,mh:Math.min(vh-2*g,space>=220?space:Math.max(vh*.45,space))};
+    }
+    // The sheet stops short of your seat and the buttons whenever that still leaves a usable height; it scrolls inside.
+    const floor=Math.min(vh-g,...strong.filter(z=>z.y>a.y+placed.tickerH).map(z=>z.y-g)),space=floor-a.y;
+    return {x,top:a.y,mh:Math.min(vh-a.y-g,space>=220?space:Math.max(vh*.45,Math.min(300,vh-a.y-g),space))};
+  }
+  function placePill(W,H,list,vw,vh){
+    const m=8;
+    if(isNarrow()){const a=placed.narrow||{key:'top',y:6};return a.key==='bottom'?{x:vw-W-6,bottom:6,mh:H}:{x:vw-W-6,top:a.y,mh:H};}
+    if(prefs.placement==='pinned'&&prefs.pin)return {x:Math.min(Math.max(m,prefs.pin.fx*(vw-W)),vw-W-m),top:Math.min(Math.max(m,prefs.pin.fy*(vh-H)),vh-H-m),mh:H};
+    const cands=[['r',vw-W-m,(vh-H)/2],['tr',vw-W-m,m],['l',m,(vh-H)/2],['tl',m,m],['br',vw-W-m,vh-H-m],['bl',m,vh-H-m]].map(([key,x,y])=>({key,x,y,w:W,h:H}));
+    const best=pick(cands,list,placed.wide?.key);return {x:best.x,top:best.y,mh:H};
+  }
+  function focusSoon(selector){requestAnimationFrame(()=>atlas.querySelector(selector)?.focus({preventScroll:true}));}
+  /* A docked card grows out of the button's square, from its top-right corner, and shrinks back into it. Without
+   * docking, or when the system asks for less motion, it simply appears. */
+  const calm=matchMedia('(prefers-reduced-motion: reduce)');
+  function unfold(back=false){
+    const panel=atlas.querySelector('.panel'),c=placed.col;
+    if(!panel?.animate||!c||!atlas.hasAttribute('data-docked')||calm.matches)return Promise.resolve();
+    // Layout size, not the on-screen box: closing during the opening animation must still shrink to the button.
+    const small=`scale(${(c.w/panel.offsetWidth).toFixed(4)}, ${(c.h/panel.offsetHeight).toFixed(4)})`;
+    const timing={duration:back?140:200,easing:'cubic-bezier(.2,.7,.3,1)',fill:back?'forwards':'none'};
+    // The contents show only once the card has grown well past the button, so nothing is ever seen squashed.
+    for(const part of panel.children)part.animate({opacity:back?[1,0,0]:[0,0,1],offset:[0,back?.5:.45,1]},{...timing,easing:'linear'});
+    return panel.animate({transform:back?['none',small]:[small,'none']},timing).finished.catch(()=>{});
+  }
+  let folding=false;
+  async function setOpen(open,focus=true){
+    if(open===!!prefs.open||folding)return;
+    if(!open){folding=true;await unfold(true);folding=false;if(destroyed)return;}
+    prefs.open=open;if(!open)sheet=false;savePrefs();render();
+    if(open)unfold();
+    // A docked card covers the button, so focus moves to the card's own minimise control in the same corner.
+    if(focus)focusSoon(open&&atlas.hasAttribute('data-docked')?'.panel [data-act="minimize"]':'.lb,.pill');
+  }
+
+  /* ---------- Solver, odds, recording (unchanged data contracts) ---------- */
+  function getOpponents(){const active=state?.players.filter(p=>p.active&&!p.hero).length||0;return prefs.opponents==='auto'?active:Number(prefs.opponents);}
+  async function solveDecision(force=false){
+    if(!state?.yourTurn||!state.hero?.active||state.hero.cards.length!==2)return;
+    const key=spotKey();if(solvingKey||!force&&attemptedKey===key)return;
+    if(!state.supported||!/^No Limit Texas Hold'em$/i.test(state.variant)||state.board.length<4||state.players.filter(p=>p.active).length!==2){decision={supported:false,retryable:false,reason:!state.supported||!/^No Limit Texas Hold'em$/i.test(state.variant)?'No-limit Hold’em only':state.board.length<4?'Atlas recommends from the turn':'Multiway solver unavailable'};decisionKey=key;attemptedKey=key;render();return;}
+    solvingKey=key;attemptedKey=key;render();
+    const clean={...state,hero:state.hero?{...state.hero,el:undefined}:null,players:state.players.map(p=>({...p,el:undefined}))};
+    try{const response=await chrome.runtime.sendMessage({type:'atlas:solve',state:clean,options:{oopRange:prefs.oopRange,ipRange:prefs.ipRange,betSizes:prefs.betSizes,raiseSizes:prefs.raiseSizes,rake:prefs.rake,rakeCap:prefs.rakeCap}});if(!response?.ok)throw new Error(response?.error||'Solver unavailable');if(spotKey()===key){decision=response.result;decisionKey=key;}}
+    catch(error){if(spotKey()===key){decision={supported:false,reason:error.message};decisionKey=key;}}
+    finally{solvingKey='';render();recordObservation();if(spotKey()!==key)queueSolve();}
+  }
+  function queueSolve(){clearTimeout(solveTimer);solveTimer=setTimeout(()=>solveDecision().catch(()=>{}),500);}
+  function calculationKey(){if(!state)return '';return JSON.stringify([state.hero?.cards,state.board,state.players.filter(p=>!p.hero&&p.active&&p.cards.length>0).map(p=>p.cards),state.players.filter(p=>!p.active&&p.cards.length>0).map(p=>p.cards),getOpponents(),prefs.iterations,state.supported,state.hero?.active]);}
+  async function calculate(){
+    if(!state)return;
+    const key=calculationKey(),opponents=getOpponents();
+    if(key===resultKey||key===pendingKey||key===failedKey||!state.supported||state.hero?.cards.length!==2||!state.hero.active||!opponents)return;
+    const visible=state.players.filter(p=>!p.hero&&p.active&&p.cards.length>0).map(p=>p.cards),known=visible.slice(0,opponents);
+    const dead=[...state.players.filter(p=>!p.active&&p.cards.length>0).flatMap(p=>p.cards),...visible.slice(opponents).flat()];
+    const input={hole:state.hero.cards,board:state.board,opponents,known,dead,iterations:Number(prefs.iterations)};
+    // A flop caught mid-flip, or the last hand's board beside new hole cards, is not a real spot.
+    // Wait for the table to settle; the next frame has a new key and is checked again.
+    if(A.problem(input))return;
+    pendingKey=key;
+    try{
+      const response=await chrome.runtime.sendMessage({type:'atlas:simulate',input});
+      if(!response?.ok)throw new Error(response?.error||'No background response');
+      if(key===calculationKey()){result=response.result;resultKey=key;}
+    }catch(error){failedKey=key;if(/context invalidated|Receiving end does not exist/i.test(error.message))recorderError='Reload this tab to reconnect.';else console.warn('Atlas equity estimate unavailable:',error.message);}
+    finally{if(pendingKey===key)pendingKey='';recordObservation();}
+  }
+  const safeEntries=list=>list.filter(e=>e&&typeof e.msg==='string'&&e.msg.length<12000&&/^\d+$/.test(String(e.createdAt))&&!/your hand|hole cards|your cards/i.test(e.msg)).map(e=>({msg:e.msg,createdAt:String(e.createdAt)}));
+  function merge(list){entries=[...new Map([...entries,...safeEntries(list)].map(e=>[e.createdAt,e])).values()].sort((a,b)=>Number(a.createdAt)-Number(b.createdAt));data=A.stats(entries);}
+  async function persist(){try{await chrome.storage.local.set({[storageKey]:{version:1,entries,updatedAt:Date.now()}});}catch{fetchError='Local storage is full. Export your log to free space.';}}
+  async function refreshHistory(){
+    const response=await chrome.runtime.sendMessage({type:'atlas:history-list'});
+    if(response?.ok){recentHands=response.result.hands;archiveStatus=response.result.status;historyLoaded=Date.now();render();}
+  }
+  async function recordObservation(){
+    if(!state?.handNumber||destroyed)return;
+    const frame={origin:location.origin,gameId:game,handNumber:state.handNumber,heroId:state.hero?.id||null,heroName:state.hero?.name||'',hole:state.hero?.cards||[],board:state.board,pot:state.pot,toCall:state.toCall,yourTurn:state.yourTurn,position:state.hero?.position||'',bigBlind:state.bigBlind,variant:state.variant,tableName:document.querySelector('.owner-table-name')?.textContent||'PokerNow table',players:state.players.map(({id,name,seat,stack,bet,folded,active,cards,position})=>({id,name,seat,stack,bet,folded,active,cards,position:position||''})),analysis:decisionKey===spotKey()&&decision?.supported?decision:null,equity:resultKey===calculationKey()&&result?{equity:result.equity,win:result.win,tie:result.tie,loss:result.loss,iterations:result.iterations}:null};
+    const signature=JSON.stringify(frame);if(signature===frameSignature&&Date.now()-lastObservation<15000)return;frameSignature=signature;lastObservation=Date.now();
+    try{const response=await chrome.runtime.sendMessage({type:'atlas:observe',frame});if(!response?.ok)throw new Error(response?.error||'Recorder not available');archiveStatus=response.result;recorderError='';if(tray==='hands'&&Date.now()-historyLoaded>5000)refreshHistory().catch(()=>{});render();}
+    catch{recorderError='Reload this tab to reconnect.';frameSignature='';render();}
+  }
+  async function sync(){
+    if(busy||destroyed||!state?.handNumber)return;busy=true;lastAttempt=Date.now();render();
+    try{const response=await chrome.runtime.sendMessage({type:'atlas:sync-table'});if(!response?.ok)throw new Error(response?.error||'Log recorder unavailable');merge(response.result.entries||[]);archiveStatus=response.result.status;fetchError=archiveStatus.logError||'';lastFetch=Date.now();await persist();}
+    catch(error){if(/context invalidated|Receiving end does not exist/i.test(error.message))recorderError='Reload this tab to reconnect.';else fetchError=error.message;}finally{busy=false;render();}
+  }
+  function download(name,content,type){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  function parseCSV(text){const rows=[];let row=[],cell='',quoted=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}else if(c===','&&!quoted){row.push(cell);cell='';}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(Boolean))rows.push(row);row=[];cell='';}else cell+=c;}if(cell||row.length){row.push(cell);rows.push(row);}const header=rows.shift()?.map(s=>s.replace(/^﻿/,'').trim().toLowerCase())||[],mi=header.indexOf('entry'),oi=header.indexOf('order'),at=header.indexOf('at');if(mi<0)throw new Error('CSV needs an entry column');return rows.map((r,i)=>({msg:r[mi],createdAt:oi>=0&&/^\d+$/.test(r[oi])?r[oi]:String((Date.parse(r[at])||i)*100+(i%100))}));}
+  function exportStats(){
+    const keys=Object.keys(A.definitions),csv=s=>'"'+String(s).replace(/"/g,'""')+'"',cell=(p,k)=>{const m=A.metric(p,k);return m.value===null?'':k==='af'?m.value.toFixed(2):(m.value*100).toFixed(2)+'%';};
+    download(`Atlas-${game}-stats.csv`,[['Player','Hands',...keys.flatMap(k=>[A.definitions[k][0],A.definitions[k][0]+' successes',A.definitions[k][0]+' chances']),'Net chips'],...data.players.map(p=>[(/^[=+\-@\t\r]/.test(p.name)?"'"+p.name:p.name),p.hands,...keys.flatMap(k=>{const m=A.metric(p,k);return [cell(p,k),m.n,m.d];}),p.net])].map(r=>r.map(csv).join(',')).join('\r\n'),'text/csv');
+  }
+
+  /* ---------- Interaction ---------- */
+  shadow.addEventListener('click',async event=>{
+    const t=event.target.closest('button');if(!t||!shadow.contains(t))return;
+    if(!chrome.runtime?.id){retire();return;}
+    if(t.dataset.tray){const id=t.dataset.tray;tray=tray===id?null:id;if(tray==='hands')refreshHistory().catch(()=>{});if(isNarrow())sheet=true;render();return;}
+    if(t.dataset.player){selected=selected===t.dataset.player?null:t.dataset.player;tray='players';prefs.open=true;if(isNarrow())sheet=true;render();return;}
+    if(t.dataset.hand){chrome.runtime.sendMessage({type:'atlas:open-review',hand:t.dataset.hand}).catch(()=>{});return;}
+    if(t.dataset.pref==='look'){const v=t.dataset.value;if(v==='pokernow')prefs.hudStyle='pokernow';else{prefs.hudStyle='atlas';prefs.theme=v;}placed.sig='';placed.quick='';await savePrefs();render();return;}
+    if(t.dataset.pref){const name=t.dataset.pref;let value=t.dataset.value;if(name==='scale')value=Number(value)||1;prefs[name]=value;if(name==='placement'&&value==='auto')prefs.pin=null;if(name==='placement'&&value==='pinned'&&!prefs.pin){const c=placed.compact,{vw,vh}=viewport();if(c)prefs.pin={fx:c.x/Math.max(1,vw-c.w),fy:c.y/Math.max(1,vh-c.h)};}placed.sig='';placed.quick='';placed.wide=null;await savePrefs();render();return;}
+    switch(t.dataset.act){
+      case 'minimize':setOpen(false);break;
+      case 'toggle':setOpen(!prefs.open);break;
+      case 'expand':prefs.open=true;savePrefs();render();focusSoon(isNarrow()?'.tk-open':'.tab');break;
+      case 'sheet':sheet=true;render();focusSoon('[data-act="sheet-close"]');break;
+      case 'sheet-close':sheet=false;tray=null;render();focusSoon('.tk-open');break;
+      case 'solve':attemptedKey='';solveDecision(true);break;
+      case 'review':chrome.runtime.sendMessage({type:'atlas:open-review'}).catch(()=>{});break;
+      case 'refresh':failedKey='';calculate();sync();break;
+      case 'export':exportStats();break;
+      case 'json':download(`Atlas-${game}-public-log.json`,JSON.stringify(entries,null,2),'application/json');break;
+      case 'import':atlas.querySelector('#a-file')?.click();break;
+      case 'clear':
+        if(!confirmReset){confirmReset=true;render();setTimeout(()=>{if(confirmReset){confirmReset=false;render();}},5000);break;}
+        confirmReset=false;entries=[];data=A.stats([]);await chrome.storage.local.remove(storageKey);fileMessage='Live stats cache cleared. Saved hands are untouched.';render();break;
+    }
+  });
+  // Keys typed into Atlas fields stay inside Atlas, so they can never reach PokerNow's
+  // single-key betting shortcuts.
+  const editable=t=>t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable);
+  for(const type of ['keydown','keyup','keypress'])shadow.addEventListener(type,event=>{if(editable(event.composedPath()[0])&&event.key!=='Escape')event.stopPropagation();});
+  shadow.addEventListener('keydown',event=>{
+    const grip=event.target.closest?.('[data-drag]');
+    if(grip&&/^Arrow/.test(event.key)){event.preventDefault();event.stopPropagation();nudge(event.key,event.shiftKey?96:24);return;}
+    // A range is one line: Enter commits it rather than adding a newline the solver cannot read.
+    if(event.key==='Enter'&&event.target.matches?.('textarea[data-setting]')){event.preventDefault();event.target.blur();return;}
+    if(event.key!=='Escape')return;
+    event.stopPropagation();
+    if(tray){const prev=tray;tray=null;render();focusSoon(`.tab[data-tray="${prev}"]`);}
+    else if(sheet){sheet=false;render();focusSoon('.tk-open');}
+    else if(prefs.open)setOpen(false);
+  });
+  /* Moving the card pins it. Positions are stored against the compact card's size, so moves made while a tray is
+   * open apply to the card, and the tray column itself stays clear of the table. */
+  function pinAt(x,y){
+    const {vw,vh}=viewport(),c=placed.compact||{w:atlas.querySelector('.panel')?.offsetWidth||280,h:200};
+    const cx=Math.min(Math.max(8,x),Math.max(8,vw-c.w-8));let cy=Math.min(Math.max(8,y),Math.max(8,vh-c.h-8));
+    // A move made while a tray hides the card must not park the card, unseen, on the board, your seat or the buttons.
+    if(tray){const list=zones(),r={x:cx,y:cy,w:c.w,h:c.h};if(list.some(z=>z.weight>=9&&overlap(r,z)>0))cy=slide(cx,c.w,c.h,cy,list,vh,8)??cy;}
+    placed.compact={...c,x:cx,y:cy};
+    prefs.placement='pinned';prefs.pin={fx:cx/Math.max(1,vw-c.w),fy:cy/Math.max(1,vh-c.h)};savePrefs();placed.sig='';placed.quick='';
+  }
+  function nudge(key,step){
+    const panel=atlas.querySelector('.panel');if(!panel)return;
+    // With a tray open the column's height position is chosen for the table, so only sideways moves apply.
+    if(tray&&(key==='ArrowUp'||key==='ArrowDown'))return;
+    const r=panel.getBoundingClientRect(),c=placed.compact||{x:r.left,y:r.top};
+    pinAt(c.x+(key==='ArrowLeft'?-step:key==='ArrowRight'?step:0),c.y+(key==='ArrowUp'?-step:key==='ArrowDown'?step:0));render();
+  }
+  shadow.addEventListener('pointerdown',event=>{
+    const grip=event.target.closest?.('[data-drag]'),panel=atlas.querySelector('.panel');if(!grip||!panel||event.button!==0)return;
+    const r=panel.getBoundingClientRect();drag={id:event.pointerId,sx:event.clientX,sy:event.clientY,dx:event.clientX-r.left,dy:event.clientY-r.top,w:r.width,h:r.height,moved:false};
+    grip.setPointerCapture(event.pointerId);event.preventDefault();
+  });
+  shadow.addEventListener('pointermove',event=>{
+    if(!drag||event.pointerId!==drag.id)return;
+    // A click with a pixel or two of jitter is still a click; only a real drag pins the card.
+    if(!drag.moved){if(Math.hypot(event.clientX-drag.sx,event.clientY-drag.sy)<=5)return;drag.moved=true;atlas.setAttribute('data-dragging','');}
+    const {vw,vh}=viewport();drag.x=Math.min(Math.max(8,event.clientX-drag.dx),vw-drag.w-8);drag.y=Math.min(Math.max(8,event.clientY-drag.dy),Math.max(8,vh-drag.h-8));
+    atlas.style.setProperty('--x',drag.x+'px');if(!tray){atlas.style.setProperty('--top',drag.y+'px');atlas.style.setProperty('--bottom','auto');}
+  });
+  const endDrag=event=>{
+    if(!drag||event.pointerId!==drag.id)return;atlas.removeAttribute('data-dragging');
+    const d=drag;drag=null;
+    // With a tray open only the horizontal move is meaningful; the card keeps its own height position.
+    if(d.moved)pinAt(d.x,tray&&placed.compact?placed.compact.y:d.y);
+    render();
+  };
+  shadow.addEventListener('pointerup',endDrag);shadow.addEventListener('pointercancel',endDrag);shadow.addEventListener('lostpointercapture',endDrag);
+  shadow.addEventListener('change',async event=>{
+    const el=event.target,setting=el.dataset.setting;
+    if(setting){
+      if(el.type==='number'){const lo=Number(el.min)||0,hi=el.max===''?Infinity:Number(el.max),v=Math.min(hi,Math.max(lo,Number(el.value)||0));el.value=String(v);prefs[setting]=v;}
+      else if(setting==='oopRange'||setting==='ipRange'){const v=String(el.value).replace(/[\s,]*[\r\n]+[\s,]*/g,',').replace(/\s+/g,'').replace(/^,+|,+$/g,'');el.value=v;prefs[setting]=v;}
+      else prefs[setting]=el.type==='checkbox'?el.checked:setting==='iterations'?Number(el.value):String(el.value).trim();
+      await savePrefs();attemptedKey='';queueSolve();render();calculate();return;
+    }
+    if(el.id==='a-file'){
+      try{const file=el.files[0];if(!file)return;if(file.size>15000000)throw new Error('Choose a log smaller than 15 MB');const text=await file.text();const parsed=file.name.endsWith('.json')?JSON.parse(text):parseCSV(text);const list=Array.isArray(parsed)?parsed:parsed.entries;if(!Array.isArray(list)||!safeEntries(list).length)throw new Error('No supported public log entries found');merge(list);await persist();await chrome.runtime.sendMessage({type:'atlas:record-log',entries:safeEntries(list)});fileMessage=`Imported ${num(list.length)} log entries.`;}
+      catch(error){fileMessage=error.message;}
+      el.value='';render();
+    }
+  });
+  chrome.runtime.onMessage.addListener(message=>{
+    if(destroyed)return;
+    // Retry an unsupported spot when the log moves on, but never while a solve is running or after a strategy for this exact spot.
+    if(message.type==='atlas:log-update'){merge(message.entries);persist();refreshHistory().catch(()=>{});if(!solvingKey&&!(decisionKey===spotKey()&&decision?.supported))attemptedKey='';queueSolve();render();}
+    if(message.type==='atlas:toggle')setOpen(!prefs.open,false);
+  });
+  // Stay in sync with preference changes from the journal or another table tab, so a later save
+  // here never overwrites them. Whether this tab's HUD is open stays per tab.
+  chrome.storage.onChanged?.addListener((changes,area)=>{
+    if(area!=='local'||!changes[prefsKey]?.newValue)return;
+    const next=changes[prefsKey].newValue,visual=['theme','hudStyle','suits','scale','placement','pin','badges','reviewShield'].some(k=>JSON.stringify(next[k])!==JSON.stringify(prefs[k]));
+    prefs={...prefs,...next,open:prefs.open};
+    if(visual){placed.sig='';placed.quick='';render();}
+  });
+  darkQuery.addEventListener?.('change',()=>{if(prefs.theme==='system')render();});
+
+  /* ---------- Lifecycle ---------- */
+  let debounce;
+  const observer=new MutationObserver(records=>{if(records.every(r=>r.target===host||host.contains(r.target)))return;clearTimeout(debounce);debounce=setTimeout(tick,140);});
+  function stop(){destroyed=true;clearInterval(timer);clearTimeout(debounce);clearTimeout(solveTimer);clearTimeout(noticeTimer);observer.disconnect();}
+  // Reloading or updating the extension cuts this copy off from Chrome. Say so once and go quiet,
+  // instead of throwing "Extension context invalidated" on every timer.
+  function retire(){if(destroyed)return;offline=true;recorderError='Reload this tab to reconnect.';render();stop();}
+  function tick(){
+    if(destroyed)return;
+    if(!chrome.runtime?.id){retire();return;}
+    if(gameOf()!==game){stop();host.remove();return;}
+    state=AtlasAdapter.snapshot();render();recordObservation();calculate();queueSolve();
+  }
+  window.addEventListener('resize',()=>{placed.sig='';placed.quick='';tick();});
+  window.addEventListener('scroll',()=>{if(prefs.badges&&state)render();},{passive:true});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();sync();}});
+  async function start(){
+    try{
+      const saved=await chrome.storage.local.get([storageKey,prefsKey]),stored=saved[prefsKey]||{};
+      prefs={...prefs,...stored};
+      if(stored.minimalVersion!==2){prefs.badges=false;prefs.minimalVersion=2;}
+      // 1.5 joined PokerNow's control column and matched PokerNow's look; 1.5.1 docks the open card on Atlas's button.
+      // Pins set against an earlier layout are cleared once so the card docks. A look chosen since 1.5 is kept.
+      if(stored.uiVersion!==5){if(stored.uiVersion!==4)prefs.hudStyle='pokernow';prefs.open=true;prefs.placement='auto';prefs.pin=null;prefs.uiVersion=5;savePrefs();}
+      if(saved[storageKey]?.entries)merge(saved[storageKey].entries);
+    }catch{}
+    tick();observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','disabled']});sync();
+  }
+  const timer=setInterval(()=>{tick();if(!document.hidden&&Date.now()-lastAttempt>(fetchError?30000:6000))sync();},2000);
+  window.addEventListener('pagehide',event=>{if(event.persisted)return;stop();});
+  start();
+  }
+})();
