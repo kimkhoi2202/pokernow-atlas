@@ -8,6 +8,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 import json
 import re
+import subprocess
 
 project = Path(__file__).resolve().parents[1]
 version = json.loads((project / 'extension' / 'manifest.json').read_text())['version']
@@ -51,15 +52,19 @@ Until then, hands stay in this Chrome only and the journal says "Cloud connectio
 
 ## Mac helper (optional, recommended)
 
-The helper is a small app that lets Atlas use more of your Mac: flop recommendations, more bet sizes,
-and turn solves in about a second instead of twenty. Chrome starts it by itself when needed.
+The helper is a small app that lets Atlas use more of your Mac: flop strategies, four bet sizes on the turn,
+and much faster solves. Chrome starts it by itself when needed; nothing stays running. Atlas works without it.
 
-1. Load the extension first (above).
+Works on any Mac with macOS 11 (Big Sur) or later, Apple silicon or Intel, in Chrome, Edge, Brave, Chromium,
+Vivaldi or Arc. Windows and Linux are not supported yet; there Atlas uses its browser solver only.
+
+1. Load the extension first (above), from the folder where it will stay.
 2. Open Terminal, type `sh ` (with a space), drag `helper/install.sh` from this folder into the window, press Return.
-3. Reload the PokerNow tab. In the Model tray, **Solved on** says *Mac helper*.
+3. Reload the PokerNow tab. **Settings** then shows *Mac helper: Connected*, and the Model tray says **Solved on: Mac helper**.
 
-It uses at most 12 GB of memory and 12 cores at low priority. Limits are in
-`~/Library/Application Support/Atlas Helper/config.json`. `sh helper/uninstall.sh` removes it.
+It sizes itself to your Mac (at most 12 GB and 12 cores, never more than 40% of memory), at low priority.
+Limits are in `~/Library/Application Support/Atlas Helper/config.json`. If you move the Atlas folder, press
+Reload in chrome://extensions and run the install again. `sh helper/uninstall.sh` removes it.
 
 ## Licence
 
@@ -77,12 +82,12 @@ with ZipFile(target, 'w', ZIP_DEFLATED) as archive:
         rel = path.relative_to(project)
         if path.is_file() and not any(part.startswith('.') for part in rel.parts):
             add(archive, path, rel)
-    # The Mac helper: source, installer and a prebuilt Apple-silicon binary (Rust is not required).
+    # The Mac helper: source, installer and the prebuilt universal binary (Apple silicon and Intel, macOS 11+),
+    # built by helper/build-universal.sh, so the friend needs no Rust.
     for path in sorted((project / 'helper').rglob('*')):
         rel = path.relative_to(project)
         if path.is_file() and 'target' not in rel.parts and not any(part.startswith('.') for part in rel.parts):
             add(archive, path, rel)
-    add(archive, project / 'helper' / 'target' / 'release' / 'atlas-helper', 'helper/atlas-helper')
     for path in sorted((project / 'solver').rglob('*')):
         rel = path.relative_to(project)
         if path.is_file() and 'target' not in rel.parts and not any(part.startswith('.') for part in rel.parts):
@@ -98,4 +103,6 @@ with ZipFile(target, 'w', ZIP_DEFLATED) as archive:
             text = archive.read(name).decode('utf8', 'ignore')
             assert not re.search(r'atlas_[A-Za-z0-9_-]{40,}', text), name
     assert str(top / 'extension/manifest.json') in names and str(top / 'extension/solver/atlas_solver_bg.wasm') in names
+    archs = subprocess.run(['lipo', '-archs', str(project / 'helper' / 'atlas-helper')], capture_output=True, text=True).stdout.split()
+    assert sorted(archs) == ['arm64', 'x86_64'], f'helper/atlas-helper must be universal; run helper/build-universal.sh ({archs})'
 print(target)

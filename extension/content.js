@@ -49,7 +49,7 @@
   function live(){
     const s=state;if(!s)return {phase:'boot',cards:[]};
     const hero=s.hero,key=spotKey(),d=decisionKey===key?decision:null,inHand=s.players.filter(p=>p.active).length;
-    const base={hand:s.handNumber,street:STREET[s.board.length]||'',position:hero?.position||'',cards:hero?.cards||[],inHand,postflop:s.board.length>=3,solvable:s.board.length>=4||s.board.length===3&&!!helper,paused:s.paused};
+    const base={hand:s.handNumber,street:STREET[s.board.length]||'',position:hero?.position||'',cards:hero?.cards||[],inHand,postflop:s.board.length>=3,solvable:s.board.length>=4||s.board.length===3&&helper?.threads>=8,paused:s.paused};
     if(offline)return {...base,phase:'offline'};
     if(!s.players.length)return {...base,phase:'boot'};
     if(!hero)return {...base,phase:'spectate'};
@@ -203,6 +203,7 @@
       <div class="pair"><div class="field"><label for="a-bet">Bet sizes</label><input id="a-bet" type="text" data-setting="betSizes" value="${esc(prefs.betSizes)}" spellcheck="false" autocomplete="off"></div><div class="field"><label for="a-raise">Raise sizes</label><input id="a-raise" type="text" data-setting="raiseSizes" value="${esc(prefs.raiseSizes)}" spellcheck="false" autocomplete="off"></div></div>
       <div class="pair"><div class="field"><label for="a-rake">Rake %</label><input id="a-rake" type="number" min="0" max="20" step="0.5" data-setting="rake" value="${esc(prefs.rake)}"></div><div class="field"><label for="a-cap">Rake cap</label><input id="a-cap" type="number" min="0" step="1" data-setting="rakeCap" value="${esc(prefs.rakeCap)}"></div></div>
       <p class="note">Bets like 33%, 75% or a for all-in. Raises like 2.5x. More sizes mean slower solves.</p>
+      <div class="kv"><span>Mac helper</span><b>${helper?'Connected':helperProblem?'Needs attention':'Not installed'}</b><small>${helper?`${num(helper.threads)} threads, up to ${num(helper.memoryGb)} GB.${helper.threads>=8?' Flop strategies and four bet sizes on the turn.':' Four bet sizes on the river; the flop uses the Simple guide.'}`:esc(helperProblem||'Optional. It adds flop strategies and faster solves; see helper/install.sh.')}</small></div>
       <h3>Display</h3>
       <div class="field"><span class="lbl">Look</span>${seg('look','Look',[['pokernow','PokerNow'],['paper','Paper'],['night','Night'],['system','System']])}<small>PokerNow matches the table. Paper, Night and System are the journal’s themes.</small></div>
       <div class="field"><span class="lbl">Suits</span>${seg('suits','Suits',[['two','Two-colour'],['four','Four-colour']])}</div>
@@ -711,7 +712,8 @@
   window.addEventListener('resize',()=>{placed.sig='';placed.quick='';tick();});
   window.addEventListener('scroll',()=>{if(prefs.badges&&state)render();},{passive:true});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();sync();}});
-  async function checkHelper(){try{const r=await chrome.runtime.sendMessage({type:'atlas:helper'});helper=r?.ok?r.result:null;}catch{helper=null;}}
+  let helperProblem='';
+  async function checkHelper(){try{const r=await chrome.runtime.sendMessage({type:'atlas:helper'});helper=r?.ok?r.result?.info||null:null;helperProblem=r?.ok?r.result?.problem||'':'';}catch{helper=null;}}
   async function start(){
     checkHelper();setInterval(checkHelper,60000);
     try{

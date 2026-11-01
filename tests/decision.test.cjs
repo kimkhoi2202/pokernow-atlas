@@ -112,3 +112,22 @@ test('the solver offers a one-big-blind minimum bet where a third of the pot wou
   const bets=JSON.parse(solver.finish()).filter(c=>c.kind==='bet').map(c=>c.amount).sort((a,b)=>a-b);
   assert.deepEqual(bets,[2000,3000,5000]);solver.free();
 });
+test('bet menus fit the Mac: four sizes on the river everywhere, on the turn and flop only with a strong helper',async()=>{
+  const vm=require('node:vm');let prepared;
+  const base={...h,snapshots:[{id:'s',yourTurn:true,at:123,hole:['Qh','5h'],players:[{id:h.heroId,active:true}],board:['8h','9d','8s']}]};
+  const make=ping=>{const context={Date,AtlasHistory:H,PokerAtlas:A,AtlasPreflop:{advise:()=>null},
+    AtlasDecision:{prepare:(state,entries,stats,options)=>{prepared=options;return {supported:false,reason:'Waiting for the public action log'};},simple:(s,e,st,{note})=>({supported:true,method:'simple',note})},
+    chrome:{runtime:{sendNativeMessage:ping,connectNative:()=>{throw new Error('unused');},lastError:null}}};
+    vm.runInNewContext(readFileSync(require('node:path').join(__dirname,'../extension/solver-service.js'),'utf8'),context);return context;};
+  const recorder={ready:Promise.resolve(),db:{all:async()=>[{data:base}],mutate:async()=>{}},queueFlush(){}};
+  const run=async(ctx,board)=>{prepared=null;const out=await ctx.solveAtlasDecision(recorder,{record:{...base,snapshots:[{...base.snapshots[0],board}]},snapshotIndex:0});return {out,sizes:prepared&&prepared.betSizes};};
+  const flop=['8h','9d','8s'],turn=[...flop,'2c'],river=[...turn,'Kd'];
+  const strong=make(async()=>({ok:true,result:{threads:12,memoryGb:12}})),small=make(async()=>({ok:true,result:{threads:6,memoryGb:3}}));
+  const none=make(async()=>{throw new Error('Specified native messaging host not found.');}),blocked=make(async()=>{throw new Error('Access to the specified native messaging host is forbidden.');});
+  assert.equal((await run(strong,flop)).sizes,'50%');assert.equal((await run(strong,turn)).sizes,'33%, 75%, 125%, a');assert.equal((await run(strong,river)).sizes,'33%, 75%, 125%, a');
+  assert.match((await run(small,flop)).out.note,/8 or more cores/);assert.equal((await run(small,turn)).sizes,'50%, a');assert.equal((await run(small,river)).sizes,'33%, 75%, 125%, a');
+  assert.match((await run(none,flop)).out.note,/need the Mac helper/);assert.equal((await run(none,turn)).sizes,'50%, a');assert.equal((await run(none,river)).sizes,'33%, 75%, 125%, a');
+  const problem=ctx=>vm.runInContext('helperProblem',ctx);
+  await run(none,turn);assert.equal(problem(none),'');
+  await run(blocked,turn);assert.match(problem(blocked),/not linked to this copy of Atlas/);
+});

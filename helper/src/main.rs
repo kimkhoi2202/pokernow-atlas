@@ -44,8 +44,18 @@ fn log(line: &str) {
 #[serde(default, rename_all = "camelCase")]
 struct Limits { memory_gb: f64, threads: usize, max_seconds: f64 }
 impl Default for Limits {
-    // 12 GB of a 64 GB Mac and 12 of 18 cores leave room for Chrome and everything else.
-    fn default() -> Self { Limits { memory_gb: 12.0, threads: 12, max_seconds: 120.0 } }
+    // Sized to the Mac: at most 12 GB and 12 cores, and never more than 40% of memory or all but two cores,
+    // so Chrome and everything else stay responsive (12 GB and 12 threads on a 64 GB, 18-core M5 Pro;
+    // about 3 GB and 6 threads on an 8 GB, 8-core MacBook Air).
+    fn default() -> Self {
+        let ram = std::process::Command::new("/usr/sbin/sysctl").args(["-n", "hw.memsize"]).output().ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok()).and_then(|s| s.trim().parse::<f64>().ok())
+            .unwrap_or(16.0 * 1073741824.0) / 1073741824.0;
+        sized(ram, std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4))
+    }
+}
+fn sized(ram_gb: f64, cores: usize) -> Limits {
+    Limits { memory_gb: (ram_gb * 0.4).min(12.0).floor().max(1.0), threads: cores.saturating_sub(2).clamp(1, 12), max_seconds: 120.0 }
 }
 
 fn limits() -> Limits {
@@ -121,6 +131,11 @@ fn solve(request: &Value, l: &Limits) -> Result<Value, String> {
 
 fn main() {
     let l = limits();
+    // `atlas-helper --check` lets the installer confirm this Mac can run the helper and shows its limits.
+    if std::env::args().nth(1).as_deref() == Some("--check") {
+        println!("{}", json!({"version": VERSION, "engine": ENGINE, "arch": std::env::consts::ARCH, "threads": l.threads, "memoryGb": l.memory_gb, "maxSeconds": l.max_seconds}));
+        return;
+    }
     rayon::ThreadPoolBuilder::new().num_threads(l.threads).build_global().ok();
     // Read on a separate thread: when Chrome disconnects (a newer spot, or the tab closed), stdin
     // closes and the helper exits at once instead of finishing a solve nobody is waiting for.
@@ -160,5 +175,21 @@ fn main() {
             _ => Err("Unknown request".to_string()),
         };
         send(&match reply { Ok(result) => json!({"ok": true, "result": result}), Err(error) => json!({"ok": false, "error": error}) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sized;
+    #[test]
+    fn limits_fit_the_mac() {
+        let air = sized(8.0, 8);
+        assert_eq!((air.memory_gb, air.threads), (3.0, 6));
+        let pro = sized(16.0, 10);
+        assert_eq!((pro.memory_gb, pro.threads), (6.0, 8));
+        let m5 = sized(64.0, 18);
+        assert_eq!((m5.memory_gb, m5.threads), (12.0, 12));
+        let tiny = sized(4.0, 2);
+        assert_eq!((tiny.memory_gb, tiny.threads), (1.0, 1));
     }
 }

@@ -5,17 +5,25 @@ let creatingSolverHost;
    the flop (about 25 s on a deep flop), four on the turn and river (11 to 21 s). */
 const HELPER='com.pokernowatlas.helper';
 // Atlas's official menu: four bet sizes (a third, three quarters and one and a quarter of the pot, all-in).
-// The flop keeps one size because four do not finish live even on the helper, and the browser keeps
-// the older two-size tree, the largest it can finish. The opponent's real bets always enter exactly.
+// The flop keeps one size because four do not finish live even on the helper; without a strong helper the turn
+// keeps the older two-size tree, the largest the browser can finish. The opponent's real bets always enter exactly.
 const OFFICIAL_SIZES=['33%, 75%, 125%, a','2.5x, a'],LEGACY_SIZES=['50%, a','2.5x'],FLOP_SIZES=['50%','a'];
-let helperPort=null,helperInfo=null,helperCheckedAt=0;
+let helperPort=null,helperInfo=null,helperProblem='',helperCheckedAt=0;
 async function helperStatus(){
   if(!chrome.runtime?.sendNativeMessage)return null;
   if(Date.now()-helperCheckedAt<30000)return helperInfo;
   helperCheckedAt=Date.now();
-  try{const reply=await chrome.runtime.sendNativeMessage(HELPER,{type:'ping'});helperInfo=reply?.ok?reply.result:null;}catch{helperInfo=null;}
+  try{const reply=await chrome.runtime.sendNativeMessage(HELPER,{type:'ping'});helperInfo=reply?.ok?reply.result:null;helperProblem=helperInfo?'':'The Mac helper did not answer.';}
+  catch(error){
+    helperInfo=null;
+    // Chrome says "not found" when no helper is installed, and "forbidden" when it is installed for another copy of Atlas.
+    helperProblem=/not found/i.test(error.message)?'':/forbidden/i.test(error.message)?'The Mac helper is installed but not linked to this copy of Atlas. Run helper/install.sh again (needed after moving the Atlas folder).':error.message;
+  }
   return helperInfo;
 }
+// Flop strategies and the four-size turn need a helper with about 8 threads to finish live; smaller Macs use the
+// two-size turn and the Simple guide on the flop. The river is small enough for four sizes everywhere.
+const strongHelper=h=>!!h&&h.threads>=8;
 function helperSolve(input,timeMs){
   // A newer spot replaces the running solve: disconnecting closes the helper's input and it exits.
   helperPort?.disconnect();
@@ -74,11 +82,11 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
   }
   if(alive>2)return save(simple('Three or more players: the solver handles heads-up pots only.'));
   const helper=await helperStatus();
-  if(streets===3&&!helper)return save(simple('Flop strategies need the Mac helper.'));
+  if(streets===3&&!strongHelper(helper))return save(simple(helper?'Flop strategies need the Mac helper with about 8 or more cores.':'Flop strategies need the Mac helper.'));
   // The official menu is adapted to what can finish; sizes typed in Settings are used as they are.
   const sizes=[options.betSizes||OFFICIAL_SIZES[0],options.raiseSizes||OFFICIAL_SIZES[1]].join('|');
   if(sizes===OFFICIAL_SIZES.join('|')||sizes===LEGACY_SIZES.join('|')){
-    const [betSizes,raiseSizes]=streets===3?FLOP_SIZES:helper?OFFICIAL_SIZES:LEGACY_SIZES;options={...options,betSizes,raiseSizes};
+    const [betSizes,raiseSizes]=streets===3?FLOP_SIZES:streets===5||strongHelper(helper)?OFFICIAL_SIZES:LEGACY_SIZES;options={...options,betSizes,raiseSizes};
   }
   const prepared=AtlasDecision.prepare(state,entries,stats,options);
   // A spot the solver cannot model (not merely one still waiting for the log) gets the Simple guide.
