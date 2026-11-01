@@ -61,24 +61,35 @@ test('real WASM CFR solver keeps the nuts, normalizes frequencies and includes e
   assert(choices.some(c=>c.kind==='raise'&&c.amount===9250));assert(choices.every(c=>Number.isFinite(c.ev)));
   solver.free();
 });
-test('service uses only prior completed hands and cuts review logs at the captured time',async()=>{
-  const vm=require('node:vm');let observed;
-  const current={...h,snapshots:[{id:'s',yourTurn:true,at:123,hole:['Qh','5h'],players:[{id:h.heroId}],board:['8h','9d','8s','2c']}]};
+test('service uses only prior completed hands, cuts review logs at the captured time, and picks chart, solver or Simple',async()=>{
+  const vm=require('node:vm');let observed,simpleNote,chartCalled=false;
+  const current={...h,snapshots:[{id:'s',yourTurn:true,at:123,hole:['Qh','5h'],players:[{id:h.heroId,active:true}],board:['8h','9d','8s','2c']}]};
   const earlier={...h,number:4},future={...h,number:6};
-  const context={Date,AtlasHistory:H,PokerAtlas:A,AtlasDecision:{prepare:(state,entries,stats)=>{observed={state,entries,stats};return {supported:false};}},chrome:{}};
+  const context={Date,AtlasHistory:H,PokerAtlas:A,chrome:{},
+    AtlasDecision:{prepare:(state,entries,stats)=>{observed={state,entries,stats};return {supported:false,reason:'Waiting for the public action log'};},
+      simple:(state,entries,stats,{note})=>{simpleNote=note;return {supported:true,method:'simple'};}},
+    AtlasPreflop:{advise:()=>{chartCalled=true;return {supported:true,method:'chart'};}}};
   vm.runInNewContext(readFileSync(require('node:path').join(__dirname,'../extension/solver-service.js'),'utf8'),context);
-  const recorder={ready:Promise.resolve(),db:{all:async()=>[earlier,current,future].map(data=>({data}))}};
-  await context.solveAtlasDecision(recorder,{record:current,snapshotIndex:0});
+  const recorder={ready:Promise.resolve(),db:{all:async()=>[earlier,current,future].map(data=>({data})),mutate:async()=>{}},queueFlush(){}};
+  const at=patch=>context.solveAtlasDecision(recorder,{record:{...current,snapshots:[{...current.snapshots[0],...patch}]},snapshotIndex:0});
+  await at({});
   assert.equal(observed.stats.hands,1);assert.equal(observed.entries.length,0);
-  // Preflop and flop never reach the model or the solver, live or in Review.
-  for(const board of [[],['8h','9d','8s']]){observed=null;const out=await context.solveAtlasDecision(recorder,{record:{...current,snapshots:[{...current.snapshots[0],board}]},snapshotIndex:0});assert.equal(observed,null);assert.match(out.reason,/from the turn/);}
+  // Preflop goes to the chart; a flop without the Mac helper and a multiway pot get the Simple guide.
+  observed=null;assert.equal((await at({board:[]})).method,'chart');assert(chartCalled);assert.equal(observed,null);
+  assert.equal((await at({board:['8h','9d','8s']})).method,'simple');assert.match(simpleNote,/Mac helper/);assert.equal(observed,null);
+  assert.equal((await at({players:[{id:h.heroId,active:true},{id:'a',active:true},{id:'b',active:true}]})).method,'simple');assert.match(simpleNote,/Three or more/);
+  // A spot the solver cannot model falls back to Simple and says why; one still waiting for the log keeps waiting.
+  assert.match((await at({})).reason,/Waiting/);
+  context.AtlasDecision.prepare=()=>({supported:false,reason:'Exposed opponent cards need a different model'});
+  assert.equal((await at({})).method,'simple');assert.match(simpleNote,/Exposed/);
 });
 test('the Mac helper unlocks the flop with its own size menu; without it the browser keeps turn and river',async()=>{
   const vm=require('node:vm');let prepared,sent;
   const current={...h,snapshots:[{id:'s',yourTurn:true,at:123,hole:['Qh','5h'],players:[{id:h.heroId}],board:['8h','9d','8s']}]};
   const port=()=>{const on={};return {onMessage:{addListener:f=>on.msg=f},onDisconnect:{addListener:f=>on.dis=f},disconnect(){},
     postMessage(m){sent=m;on.msg({progress:{iterations:10}});on.msg({ok:true,result:{choices:[],engine:'postflop-solver@9d1509f · Mac helper, 12 threads',converged:true}});}};};
-  const make=helperUp=>{const context={Date,AtlasHistory:H,PokerAtlas:A,AtlasDecision:{prepare:(state,entries,stats,options)=>{prepared=options;return {supported:true,input:{pot:40},model:{street:['flop','turn','river'][state.board.length-3]}};}},
+  const make=helperUp=>{const context={Date,AtlasHistory:H,PokerAtlas:A,AtlasDecision:{prepare:(state,entries,stats,options)=>{prepared=options;return {supported:true,input:{pot:40},model:{street:['flop','turn','river'][state.board.length-3]}};},simple:()=>({supported:true,method:'simple'})},
+    AtlasPreflop:{advise:()=>({supported:true,method:'chart'})},
     chrome:{runtime:{sendNativeMessage:async()=>{if(!helperUp)throw new Error('Specified native messaging host not found.');return {ok:true,result:{threads:12}};},connectNative:port,lastError:null}}};
     vm.runInNewContext(readFileSync(require('node:path').join(__dirname,'../extension/solver-service.js'),'utf8'),context);return context;};
   const recorder={ready:Promise.resolve(),db:{all:async()=>[{data:current}],mutate:async()=>{}},queueFlush(){}};
@@ -86,8 +97,18 @@ test('the Mac helper unlocks the flop with its own size menu; without it the bro
   assert.equal(out.supported,true);assert.match(out.engine,/Mac helper/);assert.equal(prepared.betSizes,'50%');assert.equal(sent.timeMs,120000);
   // Sizes chosen in Settings are kept.
   await up.solveAtlasDecision(recorder,{record:current,snapshotIndex:0,options:{betSizes:'75%',raiseSizes:'3x'}});assert.equal(prepared.betSizes,'75%');
-  // Preflop still has no solver.
-  assert.match((await up.solveAtlasDecision(recorder,{record:{...current,snapshots:[{...current.snapshots[0],board:[]}]},snapshotIndex:0})).reason,/from the flop/);
+  // Preflop is the chart's job.
+  assert.equal((await up.solveAtlasDecision(recorder,{record:{...current,snapshots:[{...current.snapshots[0],board:[]}]},snapshotIndex:0})).method,'chart');
   prepared=null;const down=make(false),flop=await down.solveAtlasDecision(recorder,{record:current,snapshotIndex:0});
-  assert.equal(prepared,null);assert.match(flop.reason,/from the turn/);
+  assert.equal(prepared,null);assert.equal(flop.method,'simple');
+});
+test('the solver offers a one-big-blind minimum bet where a third of the pot would be smaller',async()=>{
+  const mod=await import('../extension/solver/atlas_solver.js');
+  await mod.default({module_or_path:readFileSync(require('node:path').join(__dirname,'../extension/solver/atlas_solver_bg.wasm'))});
+  // A 40-chip pot at 10/20: a third would be 13 chips, so the menu becomes min-bet (20), 75%, 125%, all-in.
+  const input={board:['8h','9d','8s','2c','Kd'],ranges:['KK,22,8c7c,AcQc','Th9c,AcAd,QsJs'],pot:4000,stack:96000,hero:0,hole:['Kc','Kh'],line:[],
+    betSizes:D.legalBets('33%, 75%, 125%, a',40,20),raiseSizes:'2.5x, a',rake:0,rakeCap:0};
+  const solver=new mod.Solver(JSON.stringify(input));solver.allocate();for(let i=0;i<100;i++)solver.step(i);
+  const bets=JSON.parse(solver.finish()).filter(c=>c.kind==='bet').map(c=>c.amount).sort((a,b)=>a-b);
+  assert.deepEqual(bets,[2000,3000,5000]);solver.free();
 });

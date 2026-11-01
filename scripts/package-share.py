@@ -17,8 +17,11 @@ top = Path('PokerNow Atlas')
 
 GUIDE = f"""# PokerNow Atlas {version}
 
-Atlas tracks your PokerNow hands and, in heads-up pots, recommends a play on the turn and river.
-Preflop and flop show the pot, the amount to call and the break-even price only.
+Atlas tracks your PokerNow hands and recommends a play whenever it is your turn, saying how it got there:
+- Chart: preflop starting charts (heads-up and full tables), with exact raise sizes.
+- Complex: a solved strategy for heads-up spots after the flop.
+- Simple: your equity against the other players' likely hands, compared with the price to call.
+Atlas never bets for you.
 
 ## Install
 

@@ -43,7 +43,16 @@
       return {cards:c.cards,weight:Math.max(.01,w)};
     });
     // basis says where the width came from, so the interface can describe it honestly.
-    return {text:items.map(c=>[...c.cards].sort((a,b)=>rank.indexOf(b[0])-rank.indexOf(a[0])).join('')+':'+c.weight.toFixed(3)).join(','),fraction,sample:n,combos:items.length,basis:!voluntary.length?'unopened':n?'history':'prior',headsUp};
+    return {text:items.map(c=>[...c.cards].sort((a,b)=>rank.indexOf(b[0])-rank.indexOf(a[0])).join('')+':'+c.weight.toFixed(3)).join(','),items,fraction,sample:n,combos:items.length,basis:!voluntary.length?'unopened':n?'history':'prior',headsUp};
+  }
+  // PokerNow's smallest bet is one big blind. A pot share below it (a third of a small pot) becomes that minimum bet.
+  function legalBets(sizes,pot,bb){
+    const out=[];
+    for(const t of String(sizes).split(',').map(s=>s.trim()).filter(Boolean)){
+      const share=t.match(/^(\d+(?:\.\d+)?)%$/),size=share&&bb>0&&Number(share[1])/100*pot<bb?chip(bb)+'c':t;
+      if(!out.includes(size))out.push(size);
+    }
+    return out.join(', ');
   }
   function prepare(state,entries,stats,options={}){
     if(!state?.yourTurn||!state.hero?.active)return fail('Waiting for your turn');
@@ -91,12 +100,51 @@
     if(turn!==hero)return fail('Waiting for the action log to match your turn');
     const ranges=order.map(p=>estimatedRange(p,stats?.players?.find(q=>q.id===p.id),before,parsed.players.length));
     const text=ranges.map((r,i)=>String(options[i===0?'oopRange':'ipRange']||'').trim()||r.text);
+    const bb=parsed.actions.find(a=>a.kind==='posts a big blind of')?.amount||0;
     const input={board:state.board,ranges:text,pot:chip(rootPot),stack:chip(stack),hero,hole:state.hero.cards,line,
-      betSizes:options.betSizes||'50%, a',raiseSizes:options.raiseSizes||'2.5x',rake:Number(options.rake||0)/100,rakeCap:chip(Number(options.rakeCap||0))};
+      betSizes:legalBets(options.betSizes||'50%, a',rootPot,bb),raiseSizes:options.raiseSizes||'2.5x',rake:Number(options.rake||0)/100,rakeCap:chip(Number(options.rakeCap||0))};
     return {supported:true,input,model:{street,hero:hero?'IP':'OOP',ranges:order.map((p,i)=>({id:p.id,name:p.name,position:i?'IP':'OOP',source:options[i?'ipRange':'oopRange']?'Manual':'History estimate',fraction:ranges[i].fraction,sample:ranges[i].sample,combos:ranges[i].combos,basis:ranges[i].basis,headsUp:ranges[i].headsUp})),betSizes:input.betSizes,raiseSizes:input.raiseSizes,rake:input.rake,rakeCap:input.rakeCap/100,rootPot,effectiveStack:stack}};
+  }
+  /* ---------- Simple guide: equity against estimated ranges, compared with the price ----------
+   * Used where the solver cannot run (three or more players, a heads-up flop without the Mac helper, a tree
+   * too large) and for preflop spots no chart covers. Always labelled; never presented as a solved strategy. */
+  function simple(state,entries,stats,{note=''}={}){
+    if(!state?.yourTurn||!state.hero?.active)return fail('Waiting for your turn');
+    if(state.hero?.cards?.length!==2)return fail('Waiting for your cards');
+    const parsed=H.parse({origin:'',gameId:'',entries,heroId:state.hero.id}).find(h=>h.number===state.handNumber);
+    if(!parsed)return fail('Waiting for the public action log');
+    if(parsed.status==='complete')return fail('This hand has ended');
+    const street=rounds[state.board.length]||'preflop',last=parsed.actions.filter(a=>a.kind==='street').at(-1);
+    if((last?.street||'preflop')!==street||(last&&last.board.join('')!==state.board.join('')))return fail('Waiting for the board in the public log');
+    for(const p of state.players.filter(p=>p.active&&!p.folded)){const q=parsed.players.find(x=>x.id===p.id);if(!q||Math.abs((p.bet||0)-q.streetBet)>.011)return fail('Waiting for the latest bet in the public log');}
+    const opponents=state.players.filter(p=>p.active&&!p.folded&&p.id!==state.hero.id);
+    if(!opponents.length)return fail('Waiting for a new decision');
+    // Every action so far shapes the ranges, including bets on this street.
+    const ranges=opponents.map(p=>({p,r:estimatedRange(p,stats?.players?.find(q=>q.id===p.id),parsed.actions,parsed.players.length)}));
+    const sim=A.rangeEquity({hole:state.hero.cards,board:state.board,ranges:ranges.map(x=>x.r.items),iterations:6000});
+    const e=sim.equity,n=opponents.length,toCall=state.toCall||0,pot=state.pot||0,need=toCall>0?toCall/(pot+toCall):0;
+    const bb=parsed.actions.find(a=>a.kind==='posts a big blind of')?.amount||0,total=state.hero.stack+(state.hero.bet||0);
+    const topBet=Math.max(0,...state.players.map(p=>p.bet||0));
+    // A bet or raise that would use half the stack or more goes all-in instead.
+    const sized=(kind,amount)=>amount>=total*.5?{kind:'allin',amount:total}:{kind,amount:Math.round(amount)};
+    const value=n===1?.6:n===2?.5:.45,pct=x=>Math.round(x*100)+'%',vs=`${n===1?'the':n+' players’'} estimated range${n===1?'':'s'}`;
+    let action,why;
+    if(toCall>0){
+      const raiseAt=Math.max(n===1?.65:.55,need+.25);
+      if(e>=raiseAt){action=sized('raise',3*topBet);why=`Equity ${pct(e)} against ${vs} is well above the ${pct(need)} a call needs, so raise for value.`;}
+      else if(e>=need){action={kind:'call',amount:0};why=`Equity ${pct(e)} against ${vs}; calling needs ${pct(need)}.`;}
+      else{action={kind:'fold',amount:0};why=`Equity ${pct(e)} against ${vs} is below the ${pct(need)} a call needs.`;}
+    }else if(e>=value){
+      const limpers=street==='preflop'?state.players.filter(p=>p.id!==state.hero.id&&(p.bet||0)>=bb).length:0;
+      action=street==='preflop'?sized('raise',(3+limpers)*bb):sized('bet',Math.max(bb,(e>=value+.15?.75:.33)*pot));
+      why=`Equity ${pct(e)} against ${vs} is ahead of the ${pct(value)} a value ${street==='preflop'?'raise':'bet'} wants${street==='preflop'?'':e>=value+.15?', so bet three quarters of the pot':', so bet a third of the pot'}.`;
+    }else{action={kind:'check',amount:0};why=`Equity ${pct(e)} against ${vs} is below the ${pct(value)} a value ${street==='preflop'?'raise':'bet'} wants, so check.`;}
+    return {supported:true,method:'simple',street,why,note,equity:e,needed:need,iterations:sim.iterations,standardError:sim.standardError,converged:true,
+      opponents:ranges.map(({p,r})=>({id:p.id,name:p.name,fraction:r.fraction,combos:r.combos,sample:r.sample,basis:r.basis,headsUp:r.headsUp})),
+      choices:[{...action,amount:chip(action.amount),frequency:1,ev:0}]};
   }
   function choices(result,toCall){
     return [...result.choices].map(c=>({...c,amount:c.amount/100,ev:c.ev/100,label:c.kind==='call'?'Call '+toCall:c.kind==='fold'?'Fold':c.kind==='check'?'Check':c.kind==='allin'?'All-in to '+c.amount/100:(c.kind==='raise'?'Raise to ':'Bet ')+c.amount/100})).sort((a,b)=>b.frequency-a.frequency);
   }
-  const api={prepare,estimatedRange,choices};if(typeof module!=='undefined')module.exports=api;else root.AtlasDecision=api;
+  const api={prepare,estimatedRange,choices,legalBets,simple};if(typeof module!=='undefined')module.exports=api;else root.AtlasDecision=api;
 })(globalThis);

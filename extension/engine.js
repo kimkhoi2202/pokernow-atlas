@@ -77,6 +77,38 @@
     const improving = board.length >= 3 && board.length < 5 ? deck.filter(c => category(evaluate([...hole,...board,c])) > current) : [];
     return {equity:equity/iterations,win:wins/iterations,tie:ties/iterations,loss:1-(wins+ties)/iterations,iterations,standardError:Math.sqrt((equity/iterations)*(1-equity/iterations)/iterations),distribution:distribution.map(n=>n/outcomes),exact,outcomes,current,improving:improving.map(c=>RANKS[c%13]+SUITS[Math.floor(c/13)]),improveByRiver:current === null ? null : distribution.reduce((n,v,i)=>n+(i>current?v:0),0)/outcomes};
   }
+  /* Equity against weighted ranges. Each opponent's hand is drawn in proportion to its weight, skipping hands
+   * that collide with the board, your cards or another opponent's hand; the runout is then dealt at random. */
+  function rangeEquity({hole, board = [], ranges, iterations = 6000, seed = 52711}) {
+    hole = hole.map(card); board = board.map(card);
+    const dead = new Set([...hole, ...board]), rng = random(seed);
+    const lists = ranges.map(r => r.map(x => ({cards: x.cards.map(card), weight: x.weight})).filter(x => x.weight > 0 && !x.cards.some(c => dead.has(c))));
+    if (!lists.length || lists.some(l => !l.length)) throw new Error('An opponent range has no hands left');
+    const totals = lists.map(l => { let s = 0; return l.map(x => s += x.weight); });
+    let equity = 0, done = 0;
+    for (let trial = 0; trial < iterations; trial++) {
+      const taken = new Set(dead), hands = [];
+      for (let p = 0; p < lists.length; p++) {
+        let pick = null;
+        for (let tries = 0; tries < 40 && !pick; tries++) {
+          const target = rng() * totals[p].at(-1); let lo = 0, hi = totals[p].length - 1;
+          while (lo < hi) { const mid = (lo + hi) >> 1; if (totals[p][mid] >= target) hi = mid; else lo = mid + 1; }
+          if (!lists[p][lo].cards.some(c => taken.has(c))) pick = lists[p][lo].cards;
+        }
+        if (!pick) break;
+        pick.forEach(c => taken.add(c)); hands.push(pick);
+      }
+      if (hands.length !== lists.length) continue;
+      const runout = [...board];
+      while (runout.length < 5) { const c = Math.floor(rng() * 52); if (!taken.has(c)) { taken.add(c); runout.push(c); } }
+      const hero = evaluate([...hole, ...runout]); let best = hero, tied = 1;
+      for (const h of hands) { const s = evaluate([...h, ...runout]); if (s > best) { best = s; tied = 1; } else if (s === best) tied++; }
+      if (best === hero) equity += 1 / tied;
+      done++;
+    }
+    if (!done) throw new Error('Could not deal from these ranges');
+    return {equity: equity / done, iterations: done, standardError: Math.sqrt((equity / done) * (1 - equity / done) / done)};
+  }
   const definitions = {
     vpip:['VPIP','Hands with a voluntary preflop call or raise. Forced blinds and antes do not count.'],
     pfr:['PFR','Hands with any preflop raise.'],
@@ -154,6 +186,6 @@
     const n = key==='af'||key==='afq'?player.bets:player[key]||0;
     return {value:d?n/d:null,n,d};
   }
-  const api={card,evaluate,category,problem,simulate,stats,metric,definitions,CATEGORIES,RANKS,SUITS};
+  const api={card,evaluate,category,problem,simulate,rangeEquity,stats,metric,definitions,CATEGORIES,RANKS,SUITS};
   if(typeof module!=='undefined') module.exports=api; else root.PokerAtlas=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

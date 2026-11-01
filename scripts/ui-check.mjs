@@ -114,7 +114,7 @@ async function hudPage(b,{w,h,dpr=1,font=0},query='?clean'){
   await p.waitFor(`!!document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('[data-placed] .panel,[data-placed] .ticker,[data-placed] .pill')||!!document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('.atlas[data-placed]')`);
   return p;
 }
-const PRESET_STREET={flop:'Flop',turn:'Turn',river:'River',bet:'River',preflop:'Preflop'};
+const PRESET_STREET={flop:'Flop',turn:'Turn',river:'River',bet:'River',preflop:'Preflop',multi:'Flop'};
 async function preset(p,name){
   const state=await p.eval(`window.__qa.preset(${JSON.stringify(name)})`);
   await p.eval(`window.__atlasPreview.forcePoll()`);
@@ -241,13 +241,15 @@ async function hudStates(b){
   console.log('\nHUD · solver states, honesty and safety (1440×900)');
   const p=await hudPage(b,{w:1440,h:900});
   try{
-    const flop=await preset(p,'flop');check('The flop gets no recommendation: Atlas starts at the turn',/Turn and river only|from the turn/i.test(flop)&&!/Too large/i.test(flop),flop);
-    await shot(p,'HUD state 1 flop not solved','HUD: the flop is not solved; Atlas recommends from the turn and shows table math.');
-    const pre=await preset(p,'preflop');
-    check('Preflop shows table math only (no solver output)',/Turn and river only|from the turn/i.test(pre),pre);
-    await shot(p,'HUD state 2 preflop scope','HUD: preflop is outside the solver; table math only.');
-    await p.eval(`window.__qa.set({three:true})`);await sleep(1200);
-    const multi=await p.eval(`${HUD}.querySelector('.verdict')?.textContent`);check('Three players in the hand never produce a recommendation',/Multiway|preflop|from the turn|Turn and river/i.test(multi),multi);
+    const live=()=>p.eval(`${HUD}.querySelector('.live')?.textContent||''`);
+    const flop=await preset(p,'flop'),flopText=await live();
+    check('Without the Mac helper the flop gets the labelled Simple guide, never a solver strategy',/Simple\./.test(flopText)&&!/Complex|Too large/.test(flopText),flopText.slice(0,200));
+    await shot(p,'HUD state 1 flop simple guide','HUD: a heads-up flop without the Mac helper gets the Simple guide (equity against estimated ranges, compared with the price).');
+    const pre=await preset(p,'preflop'),preText=await live();
+    check('Preflop shows the labelled chart play with an exact size',/Raise to 50/.test(pre)&&/Chart\./.test(preText),preText.slice(0,200));
+    await shot(p,'HUD state 2 preflop chart','HUD: preflop advice comes from the chart, labelled as a chart, with the exact raise size.');
+    const multi=await preset(p,'multi'),multiText=await live();
+    check('Three players get the labelled Simple guide, never a solver strategy',/Simple\./.test(multiText)&&!/Complex/.test(multiText),multiText.slice(0,200));
     await p.eval(`window.__qa.set({three:false})`);
     const river=await preset(p,'river');note('River verdict',river);
     await p.eval(`window.__qa.set({turn:false})`);await sleep(900);

@@ -240,7 +240,7 @@
     if(!point||!open.some(p=>p.id===point))point=([...open].reverse().find(p=>p.step<=step)||open[0]).id;
     const chosen=open.find(p=>p.id===point),nav=navOf(h);
     const rows=open.map(p=>{const s=h.snapshots[p.index],solved=p.analysisIndex>=0&&U.strategy(h.snapshots[p.analysisIndex].analysis,h.snapshots[p.analysisIndex].toCall,h.snapshots[p.analysisIndex].pot);
-      return `<button type="button" class="decision" data-point="${esc(p.id)}" aria-pressed="${p.id===point}"><span class="lbl">${streetName(s.board?.length||0)}, ${s.toCall?'facing '+num(s.toCall):'no bet to call'}</span><span class="state ${solved?'solved':''}">${solving===p.id?'Solving…':solved?'Solved':'Not analyzed'}</span><span class="sub">Pot ${num(s.pot)}, step ${Math.max(0,nav.indexOf(snap(h,p.step)))+1}, ${esc(U.timeOnly(s.at))}</span></button>`;}).join('');
+      return `<button type="button" class="decision" data-point="${esc(p.id)}" aria-pressed="${p.id===point}"><span class="lbl">${streetName(s.board?.length||0)}, ${s.toCall?'facing '+num(s.toCall):'no bet to call'}</span><span class="state ${solved?'solved':''}">${solving===p.id?'Solving…':solved?(solved.method==='solver'?'Solved':U.METHOD[solved.method]):'Not analyzed'}</span><span class="sub">Pot ${num(s.pot)}, step ${Math.max(0,nav.indexOf(snap(h,p.step)))+1}, ${esc(U.timeOnly(s.at))}</span></button>`;}).join('');
     return `<section>${head(prefs.reviewShield&&step<lastStep(h)?'':`${points.length} captured`)}<div class="decisions">${rows}</div>${analysisHTML(h,chosen)}</section>`;
   }
   function analysisHTML(h,p){
@@ -250,6 +250,14 @@
     const snapAt=p.analysisIndex>=0?h.snapshots[p.analysisIndex]:null,v=snapAt&&U.strategy(snapAt.analysis,snapAt.toCall,snapAt.pot);
     if(!v)return `<div class="analysis" tabindex="-1"><p class="fine">Solves this spot on this device using only what was known at that moment: no later cards, reveals or results.</p><div class="actions"><button class="btn primary" type="button" data-act="analyze">Analyze decision</button>${goto}</div></div>`;
     const m=snapAt.analysis.model||{},mixed=v.shown.length>1,f=U.freq(v.top.frequency),rootPot=m.rootPot||snapAt.pot;
+    // Charts (preflop) and the Simple guide (equity against estimated ranges) are labelled and explain themselves.
+    if(v.method!=='solver'){
+      const a=snapAt.analysis;
+      return `<div class="analysis" tabindex="-1"><p class="verdict"><span>${esc(v.top.label)}</span>${f?`<small>${f}</small>`:''}</p>${mixed?`<div class="mix" role="img" aria-label="Strategy: ${esc(v.shown.map(c=>c.label+' '+U.share(c.frequency)).join(', '))}">${v.shown.map(c=>`<i class="tone-${c.tone}" style="flex:${c.frequency.toFixed(4)} 1 0"></i>`).join('')}</div>`:''}
+        <p class="fine"><b>${U.METHOD[v.method]}.</b> ${esc(v.method==='chart'?v.chart+'. '+v.why:v.why)}</p>${v.note?`<p class="fine">${esc(v.note)}</p>`:''}
+        ${v.method==='simple'?`<details class="more" data-key="assumptions"><summary>${icon('next')}Estimated ranges</summary><div>${(a.opponents||[]).map(o=>`<div class="kv"><span>${esc(o.name)}</span><b>${pct(o.fraction,0)} of hands</b><small>${esc(U.rangeSource(o))}</small></div>`).join('')}<p class="fine">Equity and pot odds over ${num(a.iterations||0)} random runouts, not a solved strategy.</p></div></details>`:'<p class="fine">A starting chart, not a live solve for this table.</p>'}
+        <div class="actions">${goto}<button class="btn" type="button" data-act="analyze" title="Check again with the current Settings">Check again</button></div></div>`;
+    }
     const detail=`${Number.isFinite(v.gapPercent)?`Gap ${v.gapPercent.toFixed(2)}% of the pot. `:''}${v.solvedAt?`Solved ${U.dateTime(v.solvedAt)}.`:''}`;
     return `<div class="analysis" tabindex="-1"><p class="verdict"${f?` aria-label="${esc(v.top.label)}, chosen ${f} of the time"`:''}><span>${esc(v.top.label)}</span>${f?`<small>${f}</small>`:''}</p>${mixed?`<div class="mix" role="img" aria-label="Strategy: ${esc(v.shown.map(c=>c.label+' '+U.share(c.frequency)).join(', '))}">${v.shown.map(c=>`<i class="tone-${c.tone}" style="flex:${c.frequency.toFixed(4)} 1 0"></i>`).join('')}</div>`:''}
       <ul class="strat"><li><span></span><span class="th2">Line</span><span class="th2 fq">Frequency</span><span class="th2 ev" title="Expected chips compared with the highest-EV line. Differences inside the convergence gap show as about 0.">ΔEV</span></li>${v.choices.map(c=>`<li><span class="sw tone-${c.tone}"></span><span class="nm">${esc(c.label)}</span><span class="fq">${U.share(c.frequency)}</span><span class="ev">${U.evText(c,v,rootPot)}</span></li>`).join('')}</ul>

@@ -78,8 +78,9 @@ try{
   const docked=await p.eval(`(()=>{const r=${HUD},c=r.querySelector('.panel').getBoundingClientRect(),b=r.querySelector('.lb').getBoundingClientRect();return {docked:r.querySelector('.atlas').hasAttribute('data-docked'),dx:+(c.right-b.right).toFixed(2),dy:+(c.top-b.top).toFixed(2),hidden:getComputedStyle(r.querySelector('.launch')).visibility==='hidden'};})()`);
   check('The open card sits on the Atlas button, top-right corners together',docked.docked&&docked.hidden&&Math.abs(docked.dx)<=1&&Math.abs(docked.dy)<=1,docked);
   const flop=await presetAndWait(p,'flop','Flop',6);
-  check('The flop gets no recommendation: Atlas starts at the turn',/Turn and river only|from the turn/i.test(flop),flop);
-  await sleep(600);await shot(p,'Extension 4 HUD flop not solved','Real extension: the flop is not solved; Atlas recommends from the turn.');
+  const flopText=await p.eval(`${HUD}.querySelector('.live')?.textContent||''`);
+  check('Without the Mac helper the flop gets the labelled Simple guide',/Simple\./.test(flopText)&&!/Complex/.test(flopText),flopText.slice(0,200));
+  await sleep(600);await shot(p,'Extension 4 HUD flop simple guide','Real extension: without the Mac helper, the flop gets the Simple guide.');
   // History tray → open the journal on one specific hand (background deep link).
   await p.eval(`window.__qa.preset('river')`);await sleep(1500);
   await hudClick(p,'.tab[data-tray="hands"]');

@@ -24,7 +24,7 @@ for(const [seat,id,name,hole] of [[1,'yBVkcZtgdn','Atlas Test',['Qh','5h']],[2,'
 // A full ring: seven players who have folded take seats 4-10, so the seats around the table are filled while the pot stays heads-up.
 for(let seat=4;seat<=10;seat++){const el=document.createElement('div');el.className=`table-player table-player-${seat} fold`;el.style.display='none';el.innerHTML=`<div class="table-player-cards"></div><div class="table-player-infos-ctn"><div class="infos-ctn-container"><div class="table-player-name"><span><a href="/players/seat${seat}">Seat ${seat}</a></span></div><p class="table-player-stack"><span class="chips-value"><span class="normal-value">2000</span></span></p></div></div>`;seats.append(el);players[seat]=el;}
 const S={hand:6,board:['8h','9d','8s'],turn:true,folded:false,three:false,full:false,omaha:false,bet:0,long:false,paused:false};
-const PRESETS={flop:{hand:6,board:['8h','9d','8s'],bet:0},turn:{hand:7,board:['8h','9d','8s','Ah'],bet:0},river:{hand:8,board:['8h','9d','8s','Ah','2h'],bet:0},bet:{hand:9,board:['8h','9d','8s','Ah','2h'],bet:30},preflop:{board:[],bet:0}};
+const PRESETS={flop:{hand:6,board:['8h','9d','8s'],bet:0},turn:{hand:7,board:['8h','9d','8s','Ah'],bet:0},river:{hand:8,board:['8h','9d','8s','Ah','2h'],bet:0},bet:{hand:9,board:['8h','9d','8s','Ah','2h'],bet:30},preflop:{hand:10,board:[],bet:20,heroBet:10,pot:30},multi:{hand:11,board:['8h','9d','8s'],bet:0,three:true,pot:60}};
 function apply(){
   document.documentElement.setAttribute('data-atlas-hand-number',String(S.hand));
   document.querySelector('.table-cards').innerHTML=S.board.map(c=>cardMarkup(c)).join('');
@@ -32,17 +32,17 @@ function apply(){
   hero.classList.toggle('decision-current',S.turn&&!S.folded);hero.classList.toggle('fold',S.folded);
   third.style.display=S.three?'':'none';for(let seat=4;seat<=10;seat++)players[seat].style.display=S.full?'':'none';third.className=S.three?'table-player table-player-3':'table-player table-player-3 table-player-seat';
   document.querySelector('.table-game-type').textContent=S.omaha?'Pot Limit Omaha':"No Limit Texas Hold'em";
-  villain.querySelector('.table-player-bet-value')?.remove();if(S.bet)villain.insertAdjacentHTML('beforeend',`<div class="table-player-bet-value"><span class="chips-value"><span class="normal-value">${S.bet}</span></span></div>`);
-  document.querySelector('.add-on-container').classList.toggle('hidden',!S.bet);document.getElementById('pot-total').textContent=String(40+S.bet);
+  for(const [el,amount] of [[villain,S.bet],[hero,S.heroBet||0]]){el.querySelector('.table-player-bet-value')?.remove();if(amount)el.insertAdjacentHTML('beforeend',`<div class="table-player-bet-value"><span class="chips-value"><span class="normal-value">${amount}</span></span></div>`);}
+  document.querySelector('.add-on-container').classList.toggle('hidden',!S.bet);document.getElementById('pot-total').textContent=String(S.pot??40+S.bet);
   villain.querySelector('.table-player-stack .normal-value').textContent=S.long?'12,345,678':String(1980-S.bet);
-  hero.querySelector('.table-player-stack .normal-value').textContent=S.long?'9,876,543':'1980';
+  hero.querySelector('.table-player-stack .normal-value').textContent=S.long?'9,876,543':String(2000-(S.heroBet||20));
   villain.querySelector('a').textContent=S.long?'ThisIsAnExtremelyLongPokerNowNicknameWithoutAnySpacesAtAll':'River Test';
   hero.querySelector('a').textContent=S.long?'Maximilian-Alexander Featherstonehaugh III':'Atlas Test';
   document.querySelector('.table-warning-ctn').textContent=S.paused?'The room owner paused the game.':'';
-  const labels=S.turn&&!S.folded?(S.bet?[`Call ${S.bet}`,'Raise','Fold']:['Bet','Check','Fold']):[];
+  const labels=S.turn&&!S.folded?(S.bet?[`Call ${S.bet-(S.heroBet||0)}`,'Raise','Fold']:['Bet','Check','Fold']):[];
   document.querySelector('.action-buttons').innerHTML=labels.map(l=>`<button class="button-1 action-button ${/Fold/.test(l)?'red':'green'}">${l}</button>`).join('');
 }
-window.__qa={state:S,apply,set(next){Object.assign(S,next);apply();return {...S};},preset(name){Object.assign(S,PRESETS[name]||{},{turn:true,folded:false});apply();return {...S};}};
+window.__qa={state:S,apply,set(next){Object.assign(S,next);apply();return {...S};},preset(name){Object.assign(S,{heroBet:0,pot:undefined},PRESETS[name]||{},{turn:true,folded:false});apply();return {...S};}};
 document.getElementById('qa').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.id==='qa-toggle'){e.currentTarget.toggleAttribute('data-collapsed');return;}

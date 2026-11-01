@@ -3,8 +3,11 @@ let creatingSolverHost;
    The helper runs the same solver core natively on many cores. Without it, the browser solver handles
    the turn and river only. Sizes are what the helper finished live on recorded hands: one size from
    the flop (about 25 s on a deep flop), four on the turn and river (11 to 21 s). */
-const HELPER='com.pokernowatlas.helper',DEFAULT_SIZES=['50%, a','2.5x'];
-const HELPER_SIZES={flop:['50%','a'],turn:['33%, 75%, 125%, a','2.5x, a'],river:['33%, 75%, 125%, a','2.5x, a']};
+const HELPER='com.pokernowatlas.helper';
+// Atlas's official menu: four bet sizes (a third, three quarters and one and a quarter of the pot, all-in).
+// The flop keeps one size because four do not finish live even on the helper, and the browser keeps
+// the older two-size tree, the largest it can finish. The opponent's real bets always enter exactly.
+const OFFICIAL_SIZES=['33%, 75%, 125%, a','2.5x, a'],LEGACY_SIZES=['50%, a','2.5x'],FLOP_SIZES=['50%','a'];
 let helperPort=null,helperInfo=null,helperCheckedAt=0;
 async function helperStatus(){
   if(!chrome.runtime?.sendNativeMessage)return null;
@@ -47,24 +50,42 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
     if(!frame?.yourTurn)throw new Error('Select a captured decision');
     state={...frame,handNumber:record.number,supported:true,hero:{...frame.players.find(p=>p.id===record.heroId),id:record.heroId,cards:frame.hole,active:true}};
   }
-  // Preflop has no solver. The flop needs the Mac helper; the browser recommends from the turn.
-  const streets=state?.board?.length||0,helper=await helperStatus();
-  if(streets<3||streets===3&&!helper)return {supported:false,reason:helper?'Atlas recommends from the flop':'Atlas recommends from the turn'};
-  // Default sizes are replaced by the helper's per-street menu; sizes chosen in Settings are kept.
-  if(helper&&(options.betSizes||DEFAULT_SIZES[0])===DEFAULT_SIZES[0]&&(options.raiseSizes||DEFAULT_SIZES[1])===DEFAULT_SIZES[1]){
-    const [betSizes,raiseSizes]=HELPER_SIZES[['flop','turn','river'][streets-3]];options={...options,betSizes,raiseSizes};
-  }
   const current=record||(await r.db.get('hands',AtlasHistory.key(source.origin,source.gameId,state.handNumber,tracker?.heroId)))?.data;
   if(!current)return {supported:false,reason:'Waiting for the recorded hand'};
   // Only earlier completed hands inform priors. Never use a later reveal or future hand.
   const rows=(await r.db.all('hands')).filter(row=>row.data.origin===current.origin&&row.data.gameId===current.gameId&&row.data.heroId===current.heroId&&row.data.number<current.number&&row.data.status==='complete');
   const stats=PokerAtlas.stats(rows.flatMap(row=>row.data.rawEntries));
   const entries=current.rawEntries.filter(e=>!frame||Math.floor(Number(e.createdAt)/100)<=frame.at);
-  const prepared=AtlasDecision.prepare(state,entries,stats,options);
-  const result=await runAtlasSolver(prepared,{helper,review:!!frame});
-  if(result.supported&&frame){
-    await r.db.mutate('hands',current.key,prior=>{if(!prior)return prior;return {...prior,dirty:true,version:prior.version+1,data:{...prior.data,updatedAt:Date.now(),snapshots:prior.data.snapshots.map(s=>s.id===frame.id?{...s,analysis:result}:s)}};});
-    r.queueFlush();
+  const save=async result=>{
+    if(result?.supported&&frame){
+      await r.db.mutate('hands',current.key,prior=>{if(!prior)return prior;return {...prior,dirty:true,version:prior.version+1,data:{...prior.data,updatedAt:Date.now(),snapshots:prior.data.snapshots.map(s=>s.id===frame.id?{...s,analysis:result}:s)}};});
+      r.queueFlush();
+    }
+    return result;
+  };
+  // Atlas picks the strongest method that can run: a chart preflop, the solver (Complex) for heads-up pots it
+  // can finish, and the Simple guide (equity against estimated ranges, compared with the price) everywhere else.
+  const streets=state?.board?.length||0,alive=state.players.filter(p=>p.active&&!p.folded).length;
+  const simple=note=>AtlasDecision.simple(state,entries,stats,{note});
+  if(streets<3){
+    const chart=AtlasPreflop.advise(state,entries);
+    if(chart&&!chart.supported)return chart;
+    return save(chart||simple('No preflop chart covers this spot.'));
   }
-  return result;
+  if(alive>2)return save(simple('Three or more players: the solver handles heads-up pots only.'));
+  const helper=await helperStatus();
+  if(streets===3&&!helper)return save(simple('Flop strategies need the Mac helper.'));
+  // The official menu is adapted to what can finish; sizes typed in Settings are used as they are.
+  const sizes=[options.betSizes||OFFICIAL_SIZES[0],options.raiseSizes||OFFICIAL_SIZES[1]].join('|');
+  if(sizes===OFFICIAL_SIZES.join('|')||sizes===LEGACY_SIZES.join('|')){
+    const [betSizes,raiseSizes]=streets===3?FLOP_SIZES:helper?OFFICIAL_SIZES:LEGACY_SIZES;options={...options,betSizes,raiseSizes};
+  }
+  const prepared=AtlasDecision.prepare(state,entries,stats,options);
+  // A spot the solver cannot model (not merely one still waiting for the log) gets the Simple guide.
+  if(!prepared.supported&&!/^Waiting|ended/i.test(prepared.reason))return save(simple('The solver cannot model this spot: '+prepared.reason));
+  try{return save(await runAtlasSolver(prepared,{helper,review:!!frame}));}
+  catch(error){
+    if(/needs about|limit|seconds|zero reach|outside the selected range|helper/i.test(error.message))return save(simple('The solver could not finish here: '+error.message));
+    throw error;
+  }
 }

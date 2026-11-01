@@ -79,8 +79,10 @@
       return {...c,label:choiceLabel(c,toCall),tone,dEv:c.ev-best,potShare:c.kind==='bet'&&pot>0?c.amount/pot:null};
     });
     const top=choices[0],shown=choices.filter(c=>c.frequency>=.005);
+    // method: 'solver' (Complex), 'simple' (equity against estimated ranges) or 'chart' (preflop).
     return {choices,shown,top,mixed:top.frequency<.9&&shown.length>1,converged:!!result.converged,gapPercent:Number(result.gapPercent),
-      iterations:result.iterations,elapsedMs:result.elapsedMs,memory:result.memory,model:result.model,solvedAt:result.solvedAt};
+      iterations:result.iterations,elapsedMs:result.elapsedMs,memory:result.memory,model:result.model,solvedAt:result.solvedAt,
+      method:result.method||'solver',chart:result.chart||'',why:result.why||'',note:result.note||'',equity:result.equity,needed:result.needed};
   }
   /* A line's share of the strategy at a glance: whole percentages, with a decimal near either end, so it never
    * rounds up to 100% or down to 0%. Only a truly pure line (exactly 100%) shows no number. */
@@ -91,7 +93,7 @@
     return Math.abs(c.dEv)<noise?'≈0':signed(Number(c.dEv.toFixed(2)));
   }
   /* Bet-size settings for display: "50%, a" reads as "50% pot, all-in". */
-  const sizes=s=>String(s||'').split(',').map(t=>t.trim()).filter(Boolean).map(t=>/^a(ll-?in)?$/i.test(t)?'all-in':/^\d+(\.\d+)?%$/.test(t)?t+' pot':t).join(', ')||'None';
+  const sizes=s=>String(s||'').split(',').map(t=>t.trim()).filter(Boolean).map(t=>/^a(ll-?in)?$/i.test(t)?'all-in':/^\d+(\.\d+)?%$/.test(t)?t+' pot':/^\d+c$/i.test(t)?'minimum bet':t).join(', ')||'None';
   /* Where an estimated range came from, without overstating how data-driven it is. */
   function rangeSource(r){
     if(r.source==='Manual')return 'Entered in Settings';
@@ -200,6 +202,8 @@
     patchChildren(target,template.content);
   }
 
-  const api={esc,num,signed,pct,share,NA,freq,evText,sizes,rangeSource,longNumber,MINUS,SUIT,valid,cardText,cardName,card,cards,cardsInline,icon,choiceLabel,strategy,reason,metricView,sampleNote,dateTime,timeOnly,dayLabel,ago,morph};
+  // How each recommendation was made, in the words the HUD and journal use.
+  const METHOD={solver:'Complex',simple:'Simple',chart:'Chart'};
+  const api={METHOD,esc,num,signed,pct,share,NA,freq,evText,sizes,rangeSource,longNumber,MINUS,SUIT,valid,cardText,cardName,card,cards,cardsInline,icon,choiceLabel,strategy,reason,metricView,sampleNote,dateTime,timeOnly,dayLabel,ago,morph};
   if(typeof module!=='undefined')module.exports=api;else root.AtlasUI=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

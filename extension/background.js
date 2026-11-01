@@ -1,4 +1,4 @@
-importScripts('engine.js','history-core.js','history-db.js','recorder.js','decision-core.js','solver-service.js');
+importScripts('engine.js','history-core.js','history-db.js','recorder.js','decision-core.js','preflop-data.js','preflop.js','solver-service.js');
 let recorder;
 const getRecorder=()=>recorder||=(new AtlasRecorder({db:new AtlasArchiveDB(),chrome}));
 function pokerSource(sender){try{const u=new URL(sender.tab?.url);return /^https:$/.test(u.protocol)&&/^(www\.)?pokernow\.(com|club)$/.test(u.hostname)&&u.pathname.match(/^\/games\/([\w-]+)/)?{origin:u.origin,gameId:u.pathname.match(/^\/games\/([\w-]+)/)[1]}:null;}catch{return null;}}

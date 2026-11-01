@@ -9,11 +9,36 @@ use postflop_solver::*;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const ENGINE: &str = "postflop-solver@9d1509f";
+static SOLVING: AtomicBool = AtomicBool::new(false);
+
+/// One line per request in ~/Library/Logs/Atlas Helper/helper.log: who asked, and how the solve went.
+/// No cards or ranges are written. The log rolls over at 1 MB.
+fn log(line: &str) {
+    let Ok(home) = std::env::var("HOME") else { return };
+    let dir = format!("{home}/Library/Logs/Atlas Helper");
+    let path = format!("{dir}/helper.log");
+    let _ = std::fs::create_dir_all(&dir);
+    if std::fs::metadata(&path).map(|m| m.len() > 1_000_000).unwrap_or(false) {
+        let _ = std::fs::rename(&path, format!("{dir}/helper.old.log"));
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        // Civil date from days since 1970 (UTC), so the log needs no date library.
+        let (days, rem) = (secs.div_euclid(86400), secs.rem_euclid(86400));
+        let z = days + 719468; let era = z.div_euclid(146097); let doe = z - era * 146097;
+        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153;
+        let day = doy - (153 * mp + 2) / 5 + 1; let month = if mp < 10 { mp + 3 } else { mp - 9 };
+        let year = yoe + era * 400 + if month <= 2 { 1 } else { 0 };
+        let _ = writeln!(file, "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02}Z  {line}", rem / 3600, rem / 60 % 60, rem % 60);
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -99,17 +124,39 @@ fn main() {
     rayon::ThreadPoolBuilder::new().num_threads(l.threads).build_global().ok();
     // Read on a separate thread: when Chrome disconnects (a newer spot, or the tab closed), stdin
     // closes and the helper exits at once instead of finishing a solve nobody is waiting for.
+    // Chrome passes the calling extension's origin as the first argument.
+    let caller = std::env::args().nth(1).unwrap_or_else(|| "a direct run".into());
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let mut stdin = io::stdin().lock();
         while let Some(message) = read_message(&mut stdin) { if tx.send(message).is_err() { break; } }
+        if SOLVING.load(Ordering::SeqCst) { log("solve cancelled: Chrome moved on to a newer spot"); }
         std::process::exit(0);
     });
     for request in rx {
         let reply = match request.get("type").and_then(Value::as_str) {
-            Some("ping") => Ok(json!({"version": VERSION, "engine": ENGINE, "threads": l.threads,
-                "memoryGb": l.memory_gb, "maxSeconds": l.max_seconds})),
-            Some("solve") => solve(&request, &l),
+            Some("ping") => {
+                log(&format!("ping from {caller}"));
+                Ok(json!({"version": VERSION, "engine": ENGINE, "threads": l.threads,
+                    "memoryGb": l.memory_gb, "maxSeconds": l.max_seconds}))
+            }
+            Some("solve") => {
+                let input = request.get("input");
+                let street = match input.and_then(|i| i.get("board")).and_then(Value::as_array).map(Vec::len) {
+                    Some(3) => "flop", Some(4) => "turn", Some(5) => "river", _ => "unknown street" };
+                let sizes = |k: &str| input.and_then(|i| i.get(k)).and_then(Value::as_str).unwrap_or("").to_string();
+                SOLVING.store(true, Ordering::SeqCst);
+                let outcome = solve(&request, &l);
+                SOLVING.store(false, Ordering::SeqCst);
+                log(&match &outcome {
+                    Ok(r) => format!("solve from {caller}: {street}, bets \"{}\", raises \"{}\" -> {} iterations, {:.1} s, gap {:.2}% of the pot{}, {:.0} MB",
+                        sizes("betSizes"), sizes("raiseSizes"), r["iterations"], r["elapsedMs"].as_f64().unwrap_or(0.0) / 1000.0,
+                        r["gapPercent"].as_f64().unwrap_or(0.0), if r["converged"].as_bool() == Some(true) { " (converged)" } else { "" },
+                        r["memory"].as_f64().unwrap_or(0.0) / 1048576.0),
+                    Err(e) => format!("solve from {caller}: {street} -> not solved: {e}"),
+                });
+                outcome
+            }
             _ => Err("Unknown request".to_string()),
         };
         send(&match reply { Ok(result) => json!({"ok": true, "result": result}), Err(error) => json!({"ok": false, "error": error}) });

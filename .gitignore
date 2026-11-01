@@ -7,3 +7,4 @@ extension/.private/
 dist/
 *.zip
 .DS_Store
+__pycache__/
