@@ -56,7 +56,8 @@
     if(hero.folded)return {...base,phase:'folded'};
     if(!hero.active||hero.cards.length!==2)return {...base,phase:'between'};
     if(!s.yourTurn)return {...base,phase:'waiting'};
-    if(solvingKey&&solvingKey===key)return {...base,phase:'solving'};
+    // A provisional play stays on screen while the real log rechecks it.
+    if(solvingKey&&solvingKey===key&&!(d?.supported&&d.provisional))return {...base,phase:'solving'};
     if(d?.supported){const view=U.strategy(d,s.toCall,s.pot);if(view)return {...base,phase:'ready',view,d};}
     if(d){const info=U.reason(d.reason);return {...base,phase:'blocked',info,retry:d.retryable!==false&&(info.retry||info.tone==='wait')};}
     return {...base,phase:'preparing'};
@@ -140,6 +141,10 @@
     return `<nav class="dock" aria-label="Atlas sections">${tabs.map(([id,label])=>`<button class="tab" data-tray="${id}" aria-expanded="${tray===id}"${tray===id?' aria-controls="atlas-tray"':''}>${label}${id==='hands'&&flag?`<span class="dot ${st.tone}" aria-hidden="true"></span><span class="sr">, ${esc(st.title)}</span>`:''}</button>`).join('')}</nav>`;
   }
   function modelTray(m){
+    const early=m.phase==='ready'&&m.d?.provisional?'<p class="note">Started from the table before PokerNow’s log caught up. Atlas rechecks it when the log arrives.</p>':'';
+    return early+modelBody(m);
+  }
+  function modelBody(m){
     // Charts and the Simple guide explain themselves; only solver output has a strategy table and a tree.
     if(m.phase==='ready'&&m.view.method==='chart'){
       const v=m.view,d=m.d;
@@ -495,7 +500,8 @@
     const cands=[['r',vw-W-m,(vh-H)/2],['tr',vw-W-m,m],['l',m,(vh-H)/2],['tl',m,m],['br',vw-W-m,vh-H-m],['bl',m,vh-H-m]].map(([key,x,y])=>({key,x,y,w:W,h:H}));
     const best=pick(cands,list,placed.wide?.key);return {x:best.x,top:best.y,mh:H};
   }
-  function focusSoon(selector){requestAnimationFrame(()=>atlas.querySelector(selector)?.focus({preventScroll:true}));}
+  // After the next frame, or 50 ms if frames are paused (a hidden or busy page), whichever comes first.
+  function focusSoon(selector){let done=false;const go=()=>{if(done)return;done=true;atlas.querySelector(selector)?.focus({preventScroll:true});};requestAnimationFrame(go);setTimeout(go,50);}
   /* A docked card grows out of the button's square, from its top-right corner, and shrinks back into it. Without
    * docking, or when the system asks for less motion, it simply appears. */
   const calm=matchMedia('(prefers-reduced-motion: reduce)');
@@ -505,9 +511,13 @@
     // Layout size, not the on-screen box: closing during the opening animation must still shrink to the button.
     const small=`scale(${(c.w/panel.offsetWidth).toFixed(4)}, ${(c.h/panel.offsetHeight).toFixed(4)})`;
     const timing={duration:back?140:200,easing:'cubic-bezier(.2,.7,.3,1)',fill:back?'forwards':'none'};
+    // A new fold replaces any earlier one still on the card, including one a busy page never started.
+    for(const a of panel.getAnimations({subtree:true}))a.cancel();
     // The contents show only once the card has grown well past the button, so nothing is ever seen squashed.
     for(const part of panel.children)part.animate({opacity:back?[1,0,0]:[0,0,1],offset:[0,back?.5:.45,1]},{...timing,easing:'linear'});
-    return panel.animate({transform:back?['none',small]:[small,'none']},timing).finished.catch(()=>{});
+    // Never wait on a stalled animation (a busy or hidden page): the card opens or closes on time regardless.
+    const anim=panel.animate({transform:back?['none',small]:[small,'none']},timing);
+    return Promise.race([anim.finished,new Promise(done=>setTimeout(done,timing.duration+150))]).catch(()=>{});
   }
   let folding=false;
   async function setOpen(open,focus=true){
@@ -683,7 +693,7 @@
   chrome.runtime.onMessage.addListener(message=>{
     if(destroyed)return;
     // Retry an unsupported spot when the log moves on, but never while a solve is running or after a strategy for this exact spot.
-    if(message.type==='atlas:log-update'){merge(message.entries);persist();refreshHistory().catch(()=>{});if(!solvingKey&&!(decisionKey===spotKey()&&decision?.supported))attemptedKey='';queueSolve();render();}
+    if(message.type==='atlas:log-update'){merge(message.entries);persist();refreshHistory().catch(()=>{});if(!solvingKey&&!(decisionKey===spotKey()&&decision?.supported&&!decision.provisional))attemptedKey='';queueSolve();render();}
     if(message.type==='atlas:toggle')setOpen(!prefs.open,false);
   });
   // Stay in sync with preference changes from the journal or another table tab, so a later save

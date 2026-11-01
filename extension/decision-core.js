@@ -45,6 +45,14 @@
     // basis says where the width came from, so the interface can describe it honestly.
     return {text:items.map(c=>[...c.cards].sort((a,b)=>rank.indexOf(b[0])-rank.indexOf(a[0])).join('')+':'+c.weight.toFixed(3)).join(','),items,fraction,sample:n,combos:items.length,basis:!voluntary.length?'unopened':n?'history':'prior',headsUp};
   }
+  // The solver only gives a strategy to hands in your range. An estimate built from your earlier play can leave out
+  // the hand you actually hold; it is added at a small weight, which barely changes the range. Ranges typed in
+  // Settings are left as they are.
+  function withHand(text,cards){
+    const key=c=>[...c].sort((a,b)=>rank.indexOf(b[0])-rank.indexOf(a[0])||'cdhs'.indexOf(a[1])-'cdhs'.indexOf(b[1])).join('');
+    const mine=key(cards);
+    return String(text).split(',').some(t=>t.split(':')[0]===mine)?text:(text?text+',':'')+mine+':0.050';
+  }
   // PokerNow's smallest bet is one big blind. A pot share below it (a third of a small pot) becomes that minimum bet.
   function legalBets(sizes,pot,bb){
     const out=[];
@@ -99,11 +107,57 @@
     }
     if(turn!==hero)return fail('Waiting for the action log to match your turn');
     const ranges=order.map(p=>estimatedRange(p,stats?.players?.find(q=>q.id===p.id),before,parsed.players.length));
-    const text=ranges.map((r,i)=>String(options[i===0?'oopRange':'ipRange']||'').trim()||r.text);
+    const text=ranges.map((r,i)=>String(options[i===0?'oopRange':'ipRange']||'').trim()||(i===hero?withHand(r.text,state.hero.cards):r.text));
     const bb=parsed.actions.find(a=>a.kind==='posts a big blind of')?.amount||0;
     const input={board:state.board,ranges:text,pot:chip(rootPot),stack:chip(stack),hero,hole:state.hero.cards,line,
       betSizes:legalBets(options.betSizes||'50%, a',rootPot,bb),raiseSizes:options.raiseSizes||'2.5x',rake:Number(options.rake||0)/100,rakeCap:chip(Number(options.rakeCap||0))};
     return {supported:true,input,model:{street,hero:hero?'IP':'OOP',ranges:order.map((p,i)=>({id:p.id,name:p.name,position:i?'IP':'OOP',source:options[i?'ipRange':'oopRange']?'Manual':'History estimate',fraction:ranges[i].fraction,sample:ranges[i].sample,combos:ranges[i].combos,basis:ranges[i].basis,headsUp:ranges[i].headsUp})),betSizes:input.betSizes,raiseSizes:input.raiseSizes,rake:input.rake,rakeCap:input.rakeCap/100,rootPot,effectiveStack:stack}};
+  }
+  /* ---------- Whichever comes first: the table or PokerNow's log ----------
+   * When it is your turn, the log usually has everything except the last action or two, which the table already
+   * shows as chips in front of a player or folded cards. fill() adds those as provisional log lines, walking the
+   * acting order from the last logged action, and keeps them only if they reproduce the table exactly (every bet
+   * and fold). A street change the log has not reached is left to the log. The real log replaces them on arrival. */
+  function fill(state,entries){
+    const none={entries,added:0},hand=state?.hero?.id&&H.parse({origin:'',gameId:'',entries,heroId:state.hero.id}).find(h=>h.number===state.handNumber);
+    if(!hand||hand.status==='complete'||!state.yourTurn)return none;
+    const street=rounds[state.board?.length]||'preflop',marks=hand.actions.filter(a=>a.kind==='street');
+    if((marks.at(-1)?.street||'preflop')!==street)return none;
+    const dealer=hand.rawEntries[0]?.msg.match(/dealer: ".*? @ ([^"]+)"/)?.[1],seats=[...hand.players].sort((a,b)=>a.seat-b.seat),d=seats.findIndex(p=>p.id===dealer);
+    if(d<0)return none;
+    const ring=[...seats.slice(d),...seats.slice(0,d)],n=ring.length;
+    const order=street==='preflop'?(n===2?ring:[...ring.slice(3),...ring.slice(0,3)]):(n===2?[ring[1],ring[0]]:[...ring.slice(1),ring[0]]);
+    const acted=hand.actions.filter(a=>a.street===street&&['checks','bets','raises to','calls','folds'].includes(a.kind));
+    const folded=new Set(hand.actions.filter(a=>a.kind==='folds').map(a=>a.playerId)),bets=new Map(hand.players.map(p=>[p.id,p.streetBet]));
+    const left=p=>p.startStack-p.invested;  // chips behind before this street's missing actions
+    let max=Math.max(0,...bets.values()),i=acted.length?order.findIndex(p=>p.id===acted.at(-1).playerId)+1:0;
+    const lines=[];
+    for(let step=0;step<n*3;step++){
+      const p=order[i%n];i++;
+      if(folded.has(p.id))continue;
+      const live=state.players.find(q=>q.id===p.id),was=bets.get(p.id)||0;
+      if(!live)return none;
+      if(live.folded){lines.push(`"${p.name} @ ${p.id}" folds`);folded.add(p.id);continue;}
+      const bet=live.bet||0,allin=(live.stack||0)<=0&&bet>was?' and go all in':'';
+      if(p.id===state.hero.id&&bet===was)break;          // your turn, and you have not acted since the log
+      if(left(p)<=0&&bet===was)continue;                  // already all-in
+      if(bet>max){lines.push(`"${p.name} @ ${p.id}" ${max>0?'raises to':'bets'} ${bet}${allin}`);max=bet;}
+      else if(bet===max&&bet>was)lines.push(`"${p.name} @ ${p.id}" calls ${bet}${allin}`);
+      else if(bet===max&&bet===was)lines.push(`"${p.name} @ ${p.id}" checks`);
+      else if(bet<max&&bet>was&&allin)lines.push(`"${p.name} @ ${p.id}" calls ${bet}${allin}`);  // all-in for less
+      else return none;                                   // the table is mid-update; wait for it or the log
+      bets.set(p.id,bet);
+    }
+    if(!lines.length)return none;
+    let t=Math.max(...entries.map(e=>Number(e.createdAt)||0));
+    const added=[...entries,...lines.map(msg=>({createdAt:String(++t),msg,provisional:true}))];
+    // Keep the guess only if it reproduces the table: the same bets, folds and turn.
+    const check=H.parse({origin:'',gameId:'',entries:added,heroId:state.hero.id}).find(h=>h.number===state.handNumber);
+    for(const p of state.players.filter(q=>check.players.some(x=>x.id===q.id))){
+      const q=check.players.find(x=>x.id===p.id);
+      if(!!p.folded!==!!q.folded||!p.folded&&Math.abs((p.bet||0)-q.streetBet)>.011)return none;
+    }
+    return {entries:added,added:lines.length};
   }
   /* ---------- Simple guide: equity against estimated ranges, compared with the price ----------
    * Used where the solver cannot run (three or more players, a heads-up flop without the Mac helper, a tree
@@ -146,5 +200,5 @@
   function choices(result,toCall){
     return [...result.choices].map(c=>({...c,amount:c.amount/100,ev:c.ev/100,label:c.kind==='call'?'Call '+toCall:c.kind==='fold'?'Fold':c.kind==='check'?'Check':c.kind==='allin'?'All-in to '+c.amount/100:(c.kind==='raise'?'Raise to ':'Bet ')+c.amount/100})).sort((a,b)=>b.frequency-a.frequency);
   }
-  const api={prepare,estimatedRange,choices,legalBets,simple};if(typeof module!=='undefined')module.exports=api;else root.AtlasDecision=api;
+  const api={prepare,estimatedRange,choices,legalBets,simple,fill,withHand};if(typeof module!=='undefined')module.exports=api;else root.AtlasDecision=api;
 })(globalThis);

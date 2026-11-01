@@ -114,7 +114,7 @@ async function hudPage(b,{w,h,dpr=1,font=0},query='?clean'){
   await p.waitFor(`!!document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('[data-placed] .panel,[data-placed] .ticker,[data-placed] .pill')||!!document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('.atlas[data-placed]')`);
   return p;
 }
-const PRESET_STREET={flop:'Flop',turn:'Turn',river:'River',bet:'River',preflop:'Preflop',multi:'Flop'};
+const PRESET_STREET={flop:'Flop',turn:'Turn',river:'River',bet:'River',preflop:'Preflop',multi:'Flop',ahead:'Flop'};
 async function preset(p,name){
   const state=await p.eval(`window.__qa.preset(${JSON.stringify(name)})`);
   await p.eval(`window.__atlasPreview.forcePoll()`);
@@ -251,6 +251,10 @@ async function hudStates(b){
     const multi=await preset(p,'multi'),multiText=await live();
     check('Three players get the labelled Simple guide, never a solver strategy',/Simple\./.test(multiText)&&!/Complex/.test(multiText),multiText.slice(0,200));
     await p.eval(`window.__qa.set({three:false})`);
+    // The table is ahead of the log (the villain's bet is not logged yet): advice starts from the table at once.
+    const started=Date.now(),ahead=await preset(p,'ahead'),aheadText=await live(),seconds=(Date.now()-started)/1000;
+    check('When the table is ahead of the log, advice starts from the table instead of waiting',/Call|Fold|Raise|All-in/.test(ahead)&&!/Catching/.test(aheadText),{ahead,seconds,text:aheadText.slice(0,120)});
+    note('Seconds from the bet appearing to advice (table ahead of the log)',seconds.toFixed(1));
     const river=await preset(p,'river');note('River verdict',river);
     await p.eval(`window.__qa.set({turn:false})`);await sleep(900);
     const wait=await p.eval(`${HUD}.querySelector('.verdict')?.textContent`);check('Not your turn: waiting state, no stale advice',/Waiting for your turn/.test(wait),wait);

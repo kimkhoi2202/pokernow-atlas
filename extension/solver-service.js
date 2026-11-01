@@ -35,8 +35,17 @@ function helperSolve(input,timeMs){
     port.postMessage({type:'solve',input,timeMs});
   });
 }
+// A provisional spot rechecked once the real log arrives usually has the same inputs, so its solve is reused.
+const solved=new Map();
 async function runAtlasSolver(prepared,{helper=null,review=false}={}){
   if(!prepared.supported)return prepared;
+  const key=JSON.stringify([prepared.input,!!helper,review]);
+  if(solved.has(key))return {...solved.get(key),model:prepared.model,solvedAt:Date.now()};
+  const result=await solveOnce(prepared,{helper,review});
+  if(result.supported){solved.set(key,result);if(solved.size>30)solved.delete(solved.keys().next().value);}
+  return result;
+}
+async function solveOnce(prepared,{helper,review}){
   if(helper){
     const result=await helperSolve(prepared.input,review?120000:prepared.model.street==='flop'?30000:25000);
     return {...result,supported:true,model:prepared.model,solvedAt:Date.now()};
@@ -59,12 +68,18 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
     state={...frame,handNumber:record.number,supported:true,hero:{...frame.players.find(p=>p.id===record.heroId),id:record.heroId,cards:frame.hole,active:true}};
   }
   const current=record||(await r.db.get('hands',AtlasHistory.key(source.origin,source.gameId,state.handNumber,tracker?.heroId)))?.data;
-  if(!current)return {supported:false,reason:'Waiting for the recorded hand'};
+  // The log is behind the table: ask PokerNow for this hand now rather than at the next regular fetch.
+  const behind=()=>{if(!frame)r.poll?.({urgent:true})?.catch(()=>{});};
+  if(!current){behind();return {supported:false,reason:'Waiting for the recorded hand'};}
   // Only earlier completed hands inform priors. Never use a later reveal or future hand.
   const rows=(await r.db.all('hands')).filter(row=>row.data.origin===current.origin&&row.data.gameId===current.gameId&&row.data.heroId===current.heroId&&row.data.number<current.number&&row.data.status==='complete');
   const stats=PokerAtlas.stats(rows.flatMap(row=>row.data.rawEntries));
-  const entries=current.rawEntries.filter(e=>!frame||Math.floor(Number(e.createdAt)/100)<=frame.at);
+  // Live advice starts from whichever comes first: actions the table already shows fill the log's last gap.
+  const logged=current.rawEntries.filter(e=>!frame||Math.floor(Number(e.createdAt)/100)<=frame.at);
+  const {entries,added}=frame?{entries:logged,added:0}:AtlasDecision.fill(state,logged);
+  if(added||!logged.length)behind();
   const save=async result=>{
+    if(result?.supported&&added)result={...result,provisional:true};
     if(result?.supported&&frame){
       await r.db.mutate('hands',current.key,prior=>{if(!prior)return prior;return {...prior,dirty:true,version:prior.version+1,data:{...prior.data,updatedAt:Date.now(),snapshots:prior.data.snapshots.map(s=>s.id===frame.id?{...s,analysis:result}:s)}};});
       r.queueFlush();
@@ -77,7 +92,7 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
   const simple=note=>AtlasDecision.simple(state,entries,stats,{note});
   if(streets<3){
     const chart=AtlasPreflop.advise(state,entries);
-    if(chart&&!chart.supported)return chart;
+    if(chart&&!chart.supported){if(/^Waiting/.test(chart.reason))behind();return chart;}
     return save(chart||simple('No preflop chart covers this spot.'));
   }
   if(alive>2)return save(simple('Three or more players: the solver handles heads-up pots only.'));
@@ -89,6 +104,7 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
     const [betSizes,raiseSizes]=streets===3?FLOP_SIZES:streets===5||strongHelper(helper)?OFFICIAL_SIZES:LEGACY_SIZES;options={...options,betSizes,raiseSizes};
   }
   const prepared=AtlasDecision.prepare(state,entries,stats,options);
+  if(!prepared.supported&&/^Waiting for the (public|board|latest|action)/.test(prepared.reason))behind();
   // A spot the solver cannot model (not merely one still waiting for the log) gets the Simple guide.
   if(!prepared.supported&&!/^Waiting|ended/i.test(prepared.reason))return save(simple('The solver cannot model this spot: '+prepared.reason));
   try{return save(await runAtlasSolver(prepared,{helper,review:!!frame}));}

@@ -131,3 +131,32 @@ test('bet menus fit the Mac: four sizes on the river everywhere, on the turn and
   await run(none,turn);assert.equal(problem(none),'');
   await run(blocked,turn);assert.match(problem(blocked),/not linked to this copy of Atlas/);
 });
+test('live advice starts from the table, is marked provisional, and the real log reuses the same solve',async()=>{
+  const vm=require('node:vm'),P=require('../extension/preflop.js');
+  const players=[{id:'h1',name:'Hero',stack:1000},{id:'v1',name:'Vil',stack:1000}];
+  let t=179350105600000;const line=msg=>({createdAt:String(t+=100),msg});
+  const base=[line('-- starting hand #5 (id: t5) No Limit Texas Hold\'em (dealer: "Hero @ h1") --'),line('Player stacks: #1 "Hero @ h1" (1000) | #2 "Vil @ v1" (1000)'),line('"Hero @ h1" posts a small blind of 10'),line('"Vil @ v1" posts a big blind of 20')];
+  const ps=[{id:'h1',name:'Hero',active:true,folded:false,bet:50,stack:950},{id:'v1',name:'Vil',active:true,folded:false,bet:20,stack:980}];
+  const state={handNumber:5,variant:"No Limit Texas Hold'em",supported:true,yourTurn:true,board:[],players:ps,hero:{...ps[1],cards:['Ac','Kd']},pot:70,toCall:30};
+  const context={Date,AtlasHistory:H,PokerAtlas:A,AtlasDecision:D,AtlasPreflop:P,chrome:{}};
+  vm.runInNewContext(readFileSync(require('node:path').join(__dirname,'../extension/solver-service.js'),'utf8'),context);
+  let record=H.parse({origin:'o',gameId:'g',entries:base,heroId:'v1'})[0];
+  const polls=[],recorder={ready:Promise.resolve(),db:{get:async()=>({data:record}),all:async()=>[]},trackers:{},poll:async o=>{polls.push(o);}};
+  const ask=()=>context.solveAtlasDecision(recorder,{source:{origin:'o',gameId:'g'},tracker:{heroId:'v1'},state,options:{}});
+  const early=await ask();assert.equal(early.method,'chart');assert.equal(early.provisional,true);assert.equal(early.choices[0].kind,'raise');
+  assert.equal(polls.length,1);assert.equal(polls[0].urgent,true);           // the log is behind: fetch it now
+  record=H.parse({origin:'o',gameId:'g',entries:[...base,line('"Hero @ h1" raises to 50')],heroId:'v1'})[0];
+  const settled=await ask();assert.equal(settled.provisional,undefined);assert.deepEqual(settled.choices,early.choices);
+  assert.equal(polls.length,1);                                              // caught up: no extra request
+});
+test('your actual hand joins your estimated range at a small weight when the estimate left it out',async()=>{
+  assert.equal(D.withHand('AhKd:1.000,KcKd:0.650',['Kd','Kc']),'AhKd:1.000,KcKd:0.650');   // already there, either card order
+  assert.equal(D.withHand('AhKd:1.000',['7c','2d']),'AhKd:1.000,7c2d:0.050');
+  // The real solver then has a strategy for it instead of refusing the spot.
+  const mod=await import('../extension/solver/atlas_solver.js');
+  await mod.default({module_or_path:readFileSync(require('node:path').join(__dirname,'../extension/solver/atlas_solver_bg.wasm'))});
+  const input={board:['Ah','Kh','Qh','Jh','2c'],ranges:['KK,22,8c7c','AcAd,QsJs'],pot:10000,stack:90000,hero:1,hole:['7d','3c'],line:[{kind:'check',amount:0}],betSizes:'50%, a',raiseSizes:'2.5x',rake:0,rakeCap:0};
+  assert.throws(()=>new mod.Solver(JSON.stringify(input)),/outside the selected range/);
+  const s=new mod.Solver(JSON.stringify({...input,ranges:[input.ranges[0],D.withHand(input.ranges[1],input.hole)]}));
+  s.allocate();for(let i=0;i<50;i++)s.step(i);assert(JSON.parse(s.finish()).length>0);s.free();
+});

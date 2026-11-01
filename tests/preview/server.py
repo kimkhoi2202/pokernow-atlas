@@ -14,7 +14,7 @@ project = Path(__file__).resolve().parents[2]
 os.chdir(project)
 FIXTURE_RUNTIME = ['/extension/history-db.js', '/extension/recorder.js', '/extension/preflop-data.js', '/extension/preflop.js', '/extension/solver-service.js', '/tests/preview/runtime.js']
 HERO, VILLAIN = '"Atlas Test @ yBVkcZtgdn"', '"River Test @ lYoq2R_pgH"'
-STREETS = {6: 'flop', 7: 'turn', 8: 'river', 9: 'bet', 10: 'preflop', 11: 'multi'}
+STREETS = {6: 'flop', 7: 'turn', 8: 'river', 9: 'bet', 10: 'preflop', 11: 'multi', 12: 'ahead'}
 THIRD = '"Third Seat @ t3rdPlayer"'
 
 
@@ -35,6 +35,13 @@ def content_scripts():
 def hand_log(number):
     street = STREETS[number]
     base = 179284900000000 + number * 1000000
+    if street == 'ahead':
+        # Hand 12: the log stops at the flop; the villain's bet is on the table but not in the log yet.
+        lines = [f'-- starting hand #{number} (id: preview{number}) No Limit Texas Hold\'em (dealer: "Atlas Test @ yBVkcZtgdn") --',
+                 'Player stacks: #1 "Atlas Test @ yBVkcZtgdn" (2000) | #2 "River Test @ lYoq2R_pgH" (2000)',
+                 f'{HERO} posts a small blind of 10', f'{VILLAIN} posts a big blind of 20', f'{HERO} calls 20', f'{VILLAIN} checks',
+                 'Flop:  [8♥, 9♦, 8♠]']
+        return [{'msg': msg, 'createdAt': str(base + i)} for i, msg in enumerate(lines)][::-1]
     if street in ('preflop', 'multi'):
         # Hand 10: heads-up, the hero opens from the small blind. Hand 11: three players see a limped flop.
         lines = [f'-- starting hand #{number} (id: preview{number}) No Limit Texas Hold\'em (dealer: "Atlas Test @ yBVkcZtgdn") --']

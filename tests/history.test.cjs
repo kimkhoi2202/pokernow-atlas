@@ -11,7 +11,7 @@ function setup(context,overrideFetch,now=()=>Date.now()){
   const chrome={storage:{local:{get:async keys=>Object.fromEntries((typeof keys==='string'?[keys]:keys).map(k=>[k,state[k]])),set:async values=>Object.assign(state,structuredClone(values))}},runtime:{getURL:p=>'chrome-extension://unit/'+p},tabs:{get:async()=>({url:origin+'/games/'+gameId}),sendMessage:async()=>{}}};
   const fallback=async(url,options)=>{if(String(url).includes('/api/games/'))return Response.json(realLog);if(String(url).endsWith('/v1/archive'))return Response.json({hands:[...cloud.values()],games:[],done:true,cursor:null});const body=JSON.parse(options.body);body.hands.forEach(h=>cloud.set(h.key,h));return Response.json({acknowledged:body.hands.map(h=>h.key),games:body.games.map(g=>g.key)});};
   const db=new DB('AtlasTest-'+crypto.randomUUID()),recorder=new AtlasRecorder({db,chrome,fetch:overrideFetch||fallback,now});
-  context.after(()=>clearTimeout(recorder.flushTimer));return {db,recorder,chrome,state,cloud,fallback};
+  context.after(()=>{clearTimeout(recorder.flushTimer);clearTimeout(recorder.urgentTimer);});return {db,recorder,chrome,state,cloud,fallback};
 }
 test('lossless public replay, boards, returned chips and showdown cards',()=>{
   const h=hand();assert.equal(h.status,'complete');assert.equal(h.rawEntries.length,realLog.length);assert.deepEqual(h.heroCards,['Qh','5h']);assert.deepEqual(h.board,['8h','9d','8s','Jd','Ah']);assert.equal(h.net,20);assert.equal(h.pot,40);assert.deepEqual(h.actions.find(a=>a.kind==='street').board,['8h','9d','8s']);assert.equal(h.actions.at(-1).kind,'end');
@@ -69,4 +69,22 @@ test('a shared archive tags uploads with the recorder name and keeps it across r
   assert.equal(state.cloud.get(other.key).recordedBy,'Khoi');
   // Each person's hand stays a separate record; private cards never merge.
   assert.notEqual(other.key,hand().key);
+});
+test('your turn fetches the current hand at once; the regular cadence stays every 5.5 s',async context=>{
+  let clock=1_000_000;const asked=[];
+  const state=setup(context,async(url,options)=>{if(String(url).includes('/api/games/')){asked.push(Number(new URL(url).searchParams.get('hand_number')));return Response.json(realLog);}return state.fallback(url,options);},()=>clock);
+  await state.recorder.observe(1,{origin,gameId,handNumber:5,heroId,heroName:'Hero'});
+  await new Promise(r=>setTimeout(r,20));const first=asked.length;assert(first>=1);
+  await state.recorder.poll();assert.equal(asked.length,first);                 // regular poll: too soon
+  await state.recorder.poll({urgent:true});assert.equal(asked.length,first);    // urgent, but under 1.2 s: deferred, not dropped
+  assert(state.recorder.urgentTimer);clearTimeout(state.recorder.urgentTimer);
+  clock+=1300;await state.recorder.poll({urgent:true});assert.deepEqual(asked.slice(first),[5]);  // current hand only
+  clock+=1300;await state.recorder.poll();assert.equal(asked.length,first+1);   // regular cadence still waits for 5.5 s
+});
+test('the table hears about a hand log only when it gained entries',async context=>{
+  let clock=2_000_000;const state=setup(context,undefined,()=>clock),sent=[];
+  state.chrome.tabs.sendMessage=async(id,message)=>{if(message.type==='atlas:log-update')sent.push(message.entries.length);};
+  await state.recorder.observe(1,{origin,gameId,handNumber:1,heroId,heroName:'Hero'});   // hand 1: nothing to backfill
+  await new Promise(r=>setTimeout(r,20));const first=sent.length;assert.equal(first,1);
+  clock+=6000;await state.recorder.poll();assert.equal(sent.length,first);       // same logs again: no redraw
 });

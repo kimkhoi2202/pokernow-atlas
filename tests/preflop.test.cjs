@@ -105,3 +105,26 @@ test('the four-size menu never offers a bet below the big blind',()=>{
   assert.equal(D.legalBets('33%, 75%, 125%, a',200,20),'33%, 75%, 125%, a');
   assert.equal(D.legalBets('10%, 20%, a',40,20),'2000c, a');
 });
+
+test('whichever comes first: actions the table shows fill the log gap, only when they reproduce the table',()=>{
+  const blinds=[['h1','posts a small blind of 10'],['v1','posts a big blind of 20']];
+  // Preflop: the small blind's raise is on the table but not in the log yet.
+  const open=table(HU,'v1',['Ac','Kd'],{h1:50,v1:20}),f1=D.fill(open,log(HU,'h1',blinds));
+  assert.equal(f1.added,1);assert.match(f1.entries.at(-1).msg,/"Hero @ h1" raises to 50$/);
+  assert.equal(top(P.advise(open,f1.entries)).kind,'raise');                       // AKo 3-bets at once, no waiting
+  // Flop: the big blind (first to act) checked or bet; the hero on the button is next.
+  const flopLog=log(HU,'h1',[...blinds,['h1','calls 20'],['v1','checks'],[null,'Flop:  [8♥, 9♦, 8♠]']]),board=['8h','9d','8s'];
+  assert.match(D.fill(table(HU,'h1',['Qh','5h'],{},{board}),flopLog).entries.at(-1).msg,/"Vil @ v1" checks$/);
+  assert.match(D.fill(table(HU,'h1',['Qh','5h'],{v1:30},{board}),flopLog).entries.at(-1).msg,/"Vil @ v1" bets 30$/);
+  // Your own bet and the raise behind it, both missing.
+  const both=D.fill(table(HU,'v1',['Ad','2d'],{v1:20,h1:60},{board}),flopLog);
+  assert.equal(both.added,2);assert.deepEqual(both.entries.slice(-2).map(e=>e.msg.replace(/^".*?" /,'')),['bets 20','raises to 60']);
+  // A fold and a raise at a six-handed table.
+  const six=['u','h','c','b','s','g'].map((id,i)=>({id,name:'P'+i,stack:2000}));
+  const sixFill=D.fill(table(six,'b',['Ac','Jd'],{c:50,s:10,g:20},{folded:['u','h']}),log(six,'b',[['s','posts a small blind of 10'],['g','posts a big blind of 20'],['u','folds']]));
+  assert.deepEqual(sixFill.entries.slice(-2).map(e=>e.msg),['"P1 @ h" folds','"P2 @ c" raises to 50']);
+  // Left to the log: a street it has not reached, a table caught mid-update, and nothing missing.
+  assert.equal(D.fill(table(HU,'h1',['Qh','5h'],{},{board:[...board,'Ah']}),flopLog).added,0);
+  assert.equal(D.fill(table(HU,'v1',['Ac','Kd'],{h1:15,v1:20}),log(HU,'h1',blinds)).added,0);
+  assert.equal(D.fill(table(HU,'h1',['Kd','7c'],{h1:10,v1:20}),log(HU,'h1',blinds)).added,0);
+});

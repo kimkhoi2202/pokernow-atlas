@@ -30,21 +30,31 @@
     async capture(tracker,number,entries){
       const records=H.parse({origin:tracker.origin,gameId:tracker.gameId,entries,heroId:tracker.heroId,heroName:tracker.heroName,observedAt:this.now()});
       for(const record of records)await this.save(record);
-      for(const [id,t] of Object.entries(this.trackers))if(t.origin===tracker.origin&&t.gameId===tracker.gameId)this.chrome.tabs.sendMessage(Number(id),{type:'atlas:log-update',entries}).catch(()=>{});
+      // Tell the table only when this hand's log gained entries; an unchanged fetch needs no merge or redraw.
+      const sig=`${entries.length}:${Math.max(0,...entries.map(e=>Number(e.createdAt)||0))}`,logKey=`${tracker.origin}|${tracker.gameId}|${number}`;
+      this.logSigs??=new Map();const fresh=!number||this.logSigs.get(logKey)!==sig;
+      if(number){this.logSigs.delete(logKey);this.logSigs.set(logKey,sig);if(this.logSigs.size>60)this.logSigs.delete(this.logSigs.keys().next().value);}
+      if(fresh)for(const [id,t] of Object.entries(this.trackers))if(t.origin===tracker.origin&&t.gameId===tracker.gameId)this.chrome.tabs.sendMessage(Number(id),{type:'atlas:log-update',entries}).catch(()=>{});
       // Keep pre-hand table/admin messages too, without treating them as dealt hands.
       const first=entries.findIndex(e=>/^-- starting hand/.test(e.msg));
       if(first!==-1){const ordered=H.sortEntries(entries),start=ordered.findIndex(e=>/^-- starting hand/.test(e.msg)),meta=ordered.slice(0,start);if(meta.length){const gkey=H.gameKey(tracker.origin,tracker.gameId);await this.db.mutate('games',gkey,prior=>{if(!prior)return prior;const rawMeta=H.sortEntries([...(prior.data.rawMeta||[]),...meta]);if(rawMeta.length===(prior.data.rawMeta||[]).length)return prior;return {...prior,data:{...prior.data,rawMeta,updatedAt:this.now()},dirty:true,version:(prior.version||0)+1};});}}
       return records.some(r=>r.number===number);
     }
-    async poll(){
-      await this.ready;if(this.polling||this.now()<this.backoff||(!Object.keys(this.trackers).length&&!Object.keys(this.closedJobs).length))return;this.polling=true;
+    // urgent: your turn just started, so fetch the current hand now (at most every 1.2 s) instead of waiting for the
+    // regular 5.5 s cadence that keeps Atlas under PokerNow's rate limit.
+    async poll({urgent=false}={}){
+      await this.ready;if(urgent&&this.polling){this.deferUrgent(400);return;}
+      if(this.polling||this.now()<this.backoff||(!Object.keys(this.trackers).length&&!Object.keys(this.closedJobs).length))return;this.polling=true;
       try{
         const seen=new Set();
         for(const [tabId,t] of Object.entries(this.trackers)){
           let tab;try{tab=await this.chrome.tabs.get(Number(tabId));}catch{await this.close(Number(tabId),'tab closed');continue;}
           if(!tab.url?.startsWith(t.origin+'/games/'+t.gameId)){await this.close(Number(tabId),'table changed');continue;}
-          const source=`${t.origin}|${t.gameId}|${t.heroId}`;if(seen.has(source)||this.now()-t.lastPoll<5500)continue;seen.add(source);t.lastPoll=this.now();
-          const numbers=[t.handNumber,...t.pending.slice(0,3)];if(t.cursor<t.handNumber&&!numbers.includes(t.cursor))numbers.push(t.cursor);
+          const source=`${t.origin}|${t.gameId}|${t.heroId}`,wait=(urgent?1200:5500)-(this.now()-t.lastPoll);
+          if(seen.has(source))continue;
+          if(wait>0){if(urgent)this.deferUrgent(wait);continue;}  // too soon: an urgent fetch runs once spacing allows
+          seen.add(source);t.lastPoll=this.now();
+          const numbers=[t.handNumber,...(urgent?[]:t.pending.slice(0,3))];if(!urgent&&t.cursor<t.handNumber&&!numbers.includes(t.cursor))numbers.push(t.cursor);
           for(const n of [...new Set(numbers)]){
             if(!this.trackers[tabId])break;const controller=new AbortController();this.controllers.set(Number(tabId),controller);const timeout=setTimeout(()=>controller.abort(),10000);
             try{
@@ -68,6 +78,7 @@
         await this.remember();
       }finally{this.polling=false;this.queueFlush();}
     }
+    deferUrgent(ms){clearTimeout(this.urgentTimer);this.urgentTimer=setTimeout(()=>this.poll({urgent:true}).catch(()=>{}),Math.max(50,ms+20));}
     async ingest({origin,gameId,entries,heroId=null,heroName=''}){await this.ready;await this.capture({origin,gameId,heroId,heroName},0,entries);return this.status(gameId);}
     async close(tabId,reason='tab closed'){
       await this.ready;const t=this.trackers[tabId];if(!t)return;this.controllers.get(Number(tabId))?.abort();delete this.trackers[tabId];const closedAt=this.now();this.closedJobs[`${t.origin}|${t.gameId}|${t.heroId}|${closedAt}`]={...t,closedAt,pending:[...new Set([t.handNumber,...t.pending])]};await this.remember();
