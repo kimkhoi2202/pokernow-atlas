@@ -105,6 +105,7 @@
     const r=(tone,title,detail,extra={})=>({tone,title,detail,raw:t,...extra});
     if(/^Waiting for (the public action log|the board|the latest bet|the pot|the action log|the recorded hand|a new decision|your)/i.test(t))
       return r('wait','Catching up with the hand log','PokerNow’s log trails the table by a moment.');
+    if(/from the flop/i.test(t))return r('scope','No preflop strategy','The Mac helper solves from the flop. Preflop shows table math only.');
     if(/from the turn|preflop/i.test(t))return r('scope','Turn and river only','Preflop and flop trees are too large to solve in the browser. Atlas recommends from the turn. Table math only.');
     if(/multiway/i.test(t))return r('scope','Multiway pot','The solver needs exactly two players in the pot. Table math only.');
     if(/no-limit Hold|Solver supports/i.test(t))return r('scope','Game type not covered','The solver covers no-limit Texas Hold’em on a single board.');

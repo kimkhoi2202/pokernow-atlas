@@ -1,5 +1,6 @@
 node_modules/
 solver/target/
+helper/target/
 extension/.private/
 .env
 .env.*

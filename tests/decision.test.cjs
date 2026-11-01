@@ -73,3 +73,21 @@ test('service uses only prior completed hands and cuts review logs at the captur
   // Preflop and flop never reach the model or the solver, live or in Review.
   for(const board of [[],['8h','9d','8s']]){observed=null;const out=await context.solveAtlasDecision(recorder,{record:{...current,snapshots:[{...current.snapshots[0],board}]},snapshotIndex:0});assert.equal(observed,null);assert.match(out.reason,/from the turn/);}
 });
+test('the Mac helper unlocks the flop with its own size menu; without it the browser keeps turn and river',async()=>{
+  const vm=require('node:vm');let prepared,sent;
+  const current={...h,snapshots:[{id:'s',yourTurn:true,at:123,hole:['Qh','5h'],players:[{id:h.heroId}],board:['8h','9d','8s']}]};
+  const port=()=>{const on={};return {onMessage:{addListener:f=>on.msg=f},onDisconnect:{addListener:f=>on.dis=f},disconnect(){},
+    postMessage(m){sent=m;on.msg({progress:{iterations:10}});on.msg({ok:true,result:{choices:[],engine:'postflop-solver@9d1509f · Mac helper, 12 threads',converged:true}});}};};
+  const make=helperUp=>{const context={Date,AtlasHistory:H,PokerAtlas:A,AtlasDecision:{prepare:(state,entries,stats,options)=>{prepared=options;return {supported:true,input:{pot:40},model:{street:['flop','turn','river'][state.board.length-3]}};}},
+    chrome:{runtime:{sendNativeMessage:async()=>{if(!helperUp)throw new Error('Specified native messaging host not found.');return {ok:true,result:{threads:12}};},connectNative:port,lastError:null}}};
+    vm.runInNewContext(readFileSync(require('node:path').join(__dirname,'../extension/solver-service.js'),'utf8'),context);return context;};
+  const recorder={ready:Promise.resolve(),db:{all:async()=>[{data:current}],mutate:async()=>{}},queueFlush(){}};
+  const up=make(true),out=await up.solveAtlasDecision(recorder,{record:current,snapshotIndex:0});
+  assert.equal(out.supported,true);assert.match(out.engine,/Mac helper/);assert.equal(prepared.betSizes,'50%');assert.equal(sent.timeMs,120000);
+  // Sizes chosen in Settings are kept.
+  await up.solveAtlasDecision(recorder,{record:current,snapshotIndex:0,options:{betSizes:'75%',raiseSizes:'3x'}});assert.equal(prepared.betSizes,'75%');
+  // Preflop still has no solver.
+  assert.match((await up.solveAtlasDecision(recorder,{record:{...current,snapshots:[{...current.snapshots[0],board:[]}]},snapshotIndex:0})).reason,/from the flop/);
+  prepared=null;const down=make(false),flop=await down.solveAtlasDecision(recorder,{record:current,snapshotIndex:0});
+  assert.equal(prepared,null);assert.match(flop.reason,/from the turn/);
+});

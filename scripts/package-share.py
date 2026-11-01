@@ -40,11 +40,23 @@ Khoi sends you the recording file privately (not by email or a public link). The
 
 1. Click the Atlas toolbar icon to open the journal, and open **Archive**.
 2. Choose **Connect recording file…** and select the file.
-3. Type your name in **Your name in the shared archive**. Your hands upload under that name.
+3. Enter your **Username**.
 
 Until then, hands stay in this Chrome only and the journal says "Cloud connection not configured".
 - Recommendations come from a real solver running on your computer, using ranges estimated from the
   hands seen at the table. They are a model, not a guarantee. Atlas never bets for you.
+
+## Mac helper (optional, recommended)
+
+The helper is a small app that lets Atlas use more of your Mac: flop recommendations, more bet sizes,
+and turn solves in about a second instead of twenty. Chrome starts it by itself when needed.
+
+1. Load the extension first (above).
+2. Open Terminal, type `sh ` (with a space), drag `helper/install.sh` from this folder into the window, press Return.
+3. Reload the PokerNow tab. In the Model tray, **Solved on** says *Mac helper*.
+
+It uses at most 12 GB of memory and 12 cores at low priority. Limits are in
+`~/Library/Application Support/Atlas Helper/config.json`. `sh helper/uninstall.sh` removes it.
 
 ## Licence
 
@@ -62,6 +74,12 @@ with ZipFile(target, 'w', ZIP_DEFLATED) as archive:
         rel = path.relative_to(project)
         if path.is_file() and not any(part.startswith('.') for part in rel.parts):
             add(archive, path, rel)
+    # The Mac helper: source, installer and a prebuilt Apple-silicon binary (Rust is not required).
+    for path in sorted((project / 'helper').rglob('*')):
+        rel = path.relative_to(project)
+        if path.is_file() and 'target' not in rel.parts and not any(part.startswith('.') for part in rel.parts):
+            add(archive, path, rel)
+    add(archive, project / 'helper' / 'target' / 'release' / 'atlas-helper', 'helper/atlas-helper')
     for path in sorted((project / 'solver').rglob('*')):
         rel = path.relative_to(project)
         if path.is_file() and 'target' not in rel.parts and not any(part.startswith('.') for part in rel.parts):

@@ -32,6 +32,8 @@
   let decision=null,decisionKey='',solvingKey='',attemptedKey='',solveTimer,offline=false;
   let pendingSince=0,tray=null,sheet=false,selected=null,confirmReset=false,fileMessage='',notice='',noticeTimer=0,announce='',lastHeadline='',wasTurn=false,drag=null,recorderError='',pendingNotice=false;
   const announcedScope=new Set();
+  // The Mac helper (native app) unlocks flop solves and bigger trees; checked at start and every minute.
+  let helper=null;
   let prefs={open:true,badges:false,iterations:10000,opponents:'auto',minimalVersion:2,betSizes:'50%, a',raiseSizes:'2.5x',oopRange:'',ipRange:'',rake:0,rakeCap:0,theme:'paper',hudStyle:'pokernow',suits:'two',scale:1,placement:'auto',pin:null,uiVersion:5};
   const savePrefs=async()=>{try{await chrome.storage.local.set({[prefsKey]:prefs});}catch{}};
   const darkQuery=matchMedia('(prefers-color-scheme: dark)');
@@ -47,7 +49,7 @@
   function live(){
     const s=state;if(!s)return {phase:'boot',cards:[]};
     const hero=s.hero,key=spotKey(),d=decisionKey===key?decision:null,inHand=s.players.filter(p=>p.active).length;
-    const base={hand:s.handNumber,street:STREET[s.board.length]||'',position:hero?.position||'',cards:hero?.cards||[],inHand,postflop:s.board.length>=3,solvable:s.board.length>=4,paused:s.paused};
+    const base={hand:s.handNumber,street:STREET[s.board.length]||'',position:hero?.position||'',cards:hero?.cards||[],inHand,postflop:s.board.length>=3,solvable:s.board.length>=4||s.board.length===3&&!!helper,paused:s.paused};
     if(offline)return {...base,phase:'offline'};
     if(!s.players.length)return {...base,phase:'boot'};
     if(!hero)return {...base,phase:'spectate'};
@@ -101,7 +103,7 @@
   }
   function liveHTML(m){
     const quiet=(title,detail='')=>`<p class="verdict quiet">${esc(title)}</p>${detail?`<p class="detail">${detail}</p>`:''}`;
-    const scopeNote=m.inHand>2?'Multiway pot. Table math only.':!m.solvable?'Atlas recommends from the turn. Table math only.':'Atlas solves this spot when the action reaches you.';
+    const scopeNote=m.inHand>2?'Multiway pot. Table math only.':!m.solvable?(helper?'Atlas recommends from the flop. Table math only.':'Atlas recommends from the turn. Table math only.'):'Atlas solves this spot when the action reaches you.';
     let body;
     switch(m.phase){
       case 'ready':{
@@ -144,7 +146,7 @@
         <details class="more" data-detail="assumptions"><summary>${icon('next')}Assumptions</summary>
         <h4>Estimated ranges</h4>${r.ranges.map(x=>`<div class="kv"><span>${esc(x.name)}, ${esc(x.position)}</span><b>${x.source==='Manual'?'Manual':pct(x.fraction,0)+' of hands'}</b><small>${esc(U.rangeSource(x))}${x.combos?`. ${num(x.combos)} combos.`:''}</small></div>`).join('')}
         <h4>Betting tree</h4><div class="kv"><span>Bet sizes</span><b>${esc(U.sizes(r.betSizes))}</b></div><div class="kv"><span>Raise sizes</span><b>${esc(U.sizes(r.raiseSizes))}</b></div><div class="kv"><span>Rake</span><b>${num(r.rake*100)}%, cap ${num(r.rakeCap)}</b></div><div class="kv"><span>Pot at street start</span><b>${num(r.rootPot)}</b></div><div class="kv"><span>Effective stack</span><b>${num(r.effectiveStack)}</b></div>
-        <h4>Convergence</h4><div class="kv"><span>Exploitability gap</span><b>${gap}</b><small>Target 0.5% of the pot. It measures convergence inside the model, not whether the ranges are right.</small></div><div class="kv"><span>Solve time</span><b>${((v.elapsedMs||0)/1000).toFixed(1)} s</b></div><div class="kv"><span>Tree memory</span><b>${((v.memory||0)/1048576).toFixed(1)} MB</b></div>
+        <h4>Convergence</h4><div class="kv"><span>Exploitability gap</span><b>${gap}</b><small>Target 0.5% of the pot. It measures convergence inside the model, not whether the ranges are right.</small></div><div class="kv"><span>Solved on</span><b>${/Mac helper/.test(m.d.engine||'')?esc(m.d.engine.slice(m.d.engine.indexOf('Mac helper'))):'This browser, one core'}</b></div><div class="kv"><span>Solve time</span><b>${((v.elapsedMs||0)/1000).toFixed(1)} s</b></div><div class="kv"><span>Tree memory</span><b>${((v.memory||0)/1048576).toFixed(1)} MB</b></div>
         <p class="note">An approximate equilibrium for these estimated ranges and bet tree, not a guaranteed best play. Atlas never bets for you.</p></details>`;
     }
     // The card above already names this spot's limit, so the tray only says what Atlas can solve.
@@ -504,7 +506,7 @@
   async function solveDecision(force=false){
     if(!state?.yourTurn||!state.hero?.active||state.hero.cards.length!==2)return;
     const key=spotKey();if(solvingKey||!force&&attemptedKey===key)return;
-    if(!state.supported||!/^No Limit Texas Hold'em$/i.test(state.variant)||state.board.length<4||state.players.filter(p=>p.active).length!==2){decision={supported:false,retryable:false,reason:!state.supported||!/^No Limit Texas Hold'em$/i.test(state.variant)?'No-limit Hold’em only':state.board.length<4?'Atlas recommends from the turn':'Multiway solver unavailable'};decisionKey=key;attemptedKey=key;render();return;}
+    if(!state.supported||!/^No Limit Texas Hold'em$/i.test(state.variant)||state.board.length<(helper?3:4)||state.players.filter(p=>p.active).length!==2){decision={supported:false,retryable:false,reason:!state.supported||!/^No Limit Texas Hold'em$/i.test(state.variant)?'No-limit Hold’em only':state.board.length<(helper?3:4)?(helper?'Atlas recommends from the flop':'Atlas recommends from the turn'):'Multiway solver unavailable'};decisionKey=key;attemptedKey=key;render();return;}
     solvingKey=key;attemptedKey=key;render();
     const clean={...state,hero:state.hero?{...state.hero,el:undefined}:null,players:state.players.map(p=>({...p,el:undefined}))};
     try{const response=await chrome.runtime.sendMessage({type:'atlas:solve',state:clean,options:{oopRange:prefs.oopRange,ipRange:prefs.ipRange,betSizes:prefs.betSizes,raiseSizes:prefs.raiseSizes,rake:prefs.rake,rakeCap:prefs.rakeCap}});if(!response?.ok)throw new Error(response?.error||'Solver unavailable');if(spotKey()===key){decision=response.result;decisionKey=key;}}
@@ -681,7 +683,9 @@
   window.addEventListener('resize',()=>{placed.sig='';placed.quick='';tick();});
   window.addEventListener('scroll',()=>{if(prefs.badges&&state)render();},{passive:true});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();sync();}});
+  async function checkHelper(){try{const r=await chrome.runtime.sendMessage({type:'atlas:helper'});helper=r?.ok?r.result:null;}catch{helper=null;}}
   async function start(){
+    checkHelper();setInterval(checkHelper,60000);
     try{
       const saved=await chrome.storage.local.get([storageKey,prefsKey]),stored=saved[prefsKey]||{};
       prefs={...prefs,...stored};

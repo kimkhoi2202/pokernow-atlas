@@ -6,7 +6,7 @@ const path=require('node:path');
 const extension=path.join(__dirname,'../extension');
 test('manifest limits recording permissions and every declared file exists',()=>{
   const m=JSON.parse(fs.readFileSync(path.join(extension,'manifest.json')));
-  assert.equal(m.manifest_version,3);assert.deepEqual(m.permissions,['storage','unlimitedStorage','alarms','offscreen']);
+  assert.equal(m.manifest_version,3);assert.deepEqual(m.permissions,['storage','unlimitedStorage','alarms','offscreen','nativeMessaging']);
   assert.equal(m.content_security_policy.extension_pages,"script-src 'self' 'wasm-unsafe-eval'; object-src 'self'");
   assert(m.host_permissions.every(h=>/^https:\/\/(?:(?:www\.)?pokernow\.(?:com|club)|frugal-mongoose-110.convex.site)\/\*$/.test(h)));assert(!m.web_accessible_resources);
   for(const file of [m.background.service_worker,...m.content_scripts.flatMap(s=>s.js),...Object.values(m.icons)])assert(fs.existsSync(path.join(extension,file)),file);

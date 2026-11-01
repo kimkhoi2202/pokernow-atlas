@@ -1,4 +1,4 @@
-# PokerNow Atlas 1.5.2
+# PokerNow Atlas 1.6.0
 
 A decision HUD for PokerNow with a real local postflop solver, honest player statistics, automatic hand recording, and a hand journal backed up to your Convex development deployment.
 
@@ -9,6 +9,8 @@ Version 1.4.1 stops the "equity estimate unavailable: Invalid Hold’em input" w
 Version 1.5 moves Atlas into PokerNow's own interface. Its button sits at the foot of PokerNow's control column (sound, pause, stop) and copies those buttons' size, outline and colour from PokerNow's live styles. The card uses PokerNow's font, dark panels and outlined uppercase buttons by default, and never covers PokerNow's controls. When a flop is too big to solve in the browser, Atlas now says how much memory it would need. Heads-up hands use heads-up default ranges, and strategy shares never round a sliver to 0% or a near-certainty to 100%.
 
 Version 1.4.2 makes the HUD appear on games you create from PokerNow's start page. PokerNow opens these without loading a new page, and Chrome only adds extension scripts on a page load, so before this fix the table stayed blank until you reloaded it. Atlas now runs on every PokerNow page and starts when the address becomes a game. A tab left open while Atlas is reloaded shows **Reload this tab** instead of stale advice and "Extension context invalidated" errors.
+
+Version 1.6 adds the **Atlas Helper**, a small native app for this Mac (`helper/`). Chrome starts it through native messaging whenever Atlas needs a solve, and it runs the same solver core as the browser build on 12 cores within 12 GB, at low priority. With the helper, Atlas recommends on the flop (one bet size, about 25 s on a deep flop) and uses four bet sizes on the turn and river (⅓, ¾ and 1¼ pot plus all-in; 11 to 21 s), and a turn spot that took 19.6 s in the browser solves in about 1 s with the old sizes. Without it, Atlas falls back to the browser solver, turn and river only. The Model tray says where each solve ran. Install with `sh helper/install.sh`, remove with `sh helper/uninstall.sh`; limits live in `~/Library/Application Support/Atlas Helper/config.json`. The journal's Archive dialog also takes a **Username**, so several people can share one cloud archive and each hand records who uploaded it.
 
 Version 1.5.2 recommends from the turn only. Preflop and flop show pot, to call and break-even, and never start a solve, live or in Review. Measured on real hands, turn solves reached 0.5% of the pot in a median 3.4 seconds (9 of 10 within the 18-second limit) and river solves in under 0.1 second; flop trees need gigabytes, far over the browser budget.
 

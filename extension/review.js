@@ -358,7 +358,7 @@
       <div><div class="kv"><span>Hands on this device</span><b>${num(s.hands||0)}</b></div>${s.tables?`<div class="kv"><span>Tables</span><b>${num(s.tables)}</b></div>`:''}<div class="kv"><span>Waiting to back up</span><b>${num(s.pending||0)}</b></div><div class="kv"><span>Last cloud backup</span><b>${s.lastCloud?esc(U.dateTime(s.lastCloud)):'Never'}</b></div>${s.recording?'<div class="kv"><span>Recording a table now</span><b>Yes</b></div>':''}</div>
       <div><div class="actions"><button class="btn primary" type="button" data-dlg="sync"${busy}>Back up now</button><button class="btn" type="button" data-dlg="restore"${busy}>Restore from cloud</button><button class="btn" type="button" data-dlg="connect"${busy}>Connect recording file…</button><button class="btn" type="button" data-dlg="export"${busy}>Export all hands</button></div>
       <p class="fine" id="dlg-msg" role="status"${dlgMessage?' style="margin-top:.75rem"':''}>${esc(dlgMessage)}</p></div>
-      ${s.connected?`<label class="kv"><span>Your name in the shared archive</span><input id="atlas-name" type="text" maxlength="40" autocomplete="off" placeholder="For example Khoi" value="${esc(s.name||'')}"></label>`:''}
+      ${s.connected?`<label class="kv"><span>Username</span><input id="atlas-name" type="text" maxlength="40" autocomplete="off" placeholder="Khoi" value="${esc(s.name||'')}"></label>`:''}
       <p class="fine">Hands save on this device first, and uploads retry until they are backed up. Restoring keeps newer local notes.</p>
       <div class="display"><h3>Display</h3>${seg('theme',[['paper','Paper'],['night','Night'],['system','System']])}${seg('suits',[['two','Two-colour suits'],['four','Four-colour suits']])}</div></form>`;
   }
@@ -469,7 +469,7 @@
   dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
   dialog.addEventListener('change',async event=>{
     if(event.target.id!=='atlas-name')return;
-    try{status=await api('archive:name',{name:event.target.value});dlgMessage=status.name?`Your hands upload as ${status.name}.`:'Name cleared.';}catch(error){dlgMessage=error.message;}
+    try{status=await api('archive:name',{name:event.target.value});dlgMessage=status.name?`Saved as ${status.name}.`:'Username cleared.';}catch(error){dlgMessage=error.message;}
     if(dialog.open)U.morph(dialog,archiveHTML());
   });
   $('connection-file').addEventListener('change',async()=>{
