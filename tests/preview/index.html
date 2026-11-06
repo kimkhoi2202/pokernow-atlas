@@ -41,6 +41,9 @@ function apply(){
   document.querySelector('.table-warning-ctn').textContent=S.paused?'The room owner paused the game.':'';
   const labels=S.turn&&!S.folded?(S.bet?[`Call ${S.bet-(S.heroBet||0)}`,'Raise','Fold']:['Bet','Check','Fold']):[];
   document.querySelector('.action-buttons').innerHTML=labels.map(l=>`<button class="button-1 action-button ${/Fold/.test(l)?'red':'green'}">${l}</button>`).join('');
+  // PokerNow floats "Your turn" and the extra-time button above its buttons, outside their box.
+  const decide=document.querySelector('.game-decisions-ctn');decide.querySelectorAll('.action-signal,.suspended-action').forEach(e=>e.remove());
+  if(labels.length)decide.insertAdjacentHTML('afterbegin','<p class="action-signal suspended">Your turn</p><button class="button-1 dark-gray suspended-action" type="button">Extra time</button>');
 }
 window.__qa={state:S,apply,set(next){Object.assign(S,next);apply();return {...S};},preset(name){Object.assign(S,{heroBet:0,pot:undefined},PRESETS[name]||{},{turn:true,folded:false});apply();return {...S};}};
 document.getElementById('qa').addEventListener('click',e=>{

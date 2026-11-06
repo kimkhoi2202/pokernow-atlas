@@ -1,6 +1,6 @@
 {
   "name": "pokernow-atlas",
-  "version": "1.7.2",
+  "version": "1.7.3",
   "private": true,
   "description": "Local-first Chrome extension for PokerNow: decision HUD, local solver, player stats and hand journal",
   "scripts": {

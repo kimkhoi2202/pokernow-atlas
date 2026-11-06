@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PokerNow Atlas",
-  "version": "1.7.2",
+  "version": "1.7.3",
   "minimum_chrome_version": "120",
   "description": "PokerNow decision HUD with a local heads-up postflop solver, honest player statistics and an autosaved hand journal with private Convex backup.",
   "permissions": [

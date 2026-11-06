@@ -1,3 +1,54 @@
+# Atlas 1.7.3: the card stands in the bottom-right corner — November 6, 2026
+
+At a live table the user asked why the card sat in the bottom-left over PokerNow's chat ("is it because it'll cover the poker board?") and asked for it to default to the bottom-right corner of the window. Their screenshots showed the reason for the old spot. On their turn PokerNow puts *Your turn*, the extra-time button and CALL / RAISE / CHECK / FOLD in that corner, so 1.7.2 reserved it. With the right side full of seats and no room under Atlas's button, the clearest remaining spot was the chat. The card they had dragged into the corner would have covered FOLD and CHECK on their next turn, because a pinned card was placed exactly where it was dropped.
+
+## What changed
+
+- **The corner is Auto's first choice** (`corner()` and `placeCorner()` in `content.js`). The card's right edge sits at the window's 8 px margin and its bottom edge on PokerNow's betting area, so the play is right above the buttons it refers to.
+  - It may rise until it would reach the board, your seat, PokerNow's controls, Atlas's button, the pot, or another player's stack, cards or bet. Stacks and cards are measured by their contents: PokerNow's stack box is 119 px wide around a 53 px number.
+  - An empty end of a seat, or the tail of a long name, may sit under the card.
+  - The corner is taken when it leaves at least 14em (200 px minimum), as docking required. Taller content scrolls inside the card with the header and section buttons pinned.
+  - The decision is made at the card's own width (20em, 24em with a tray). Judging it at a docked card's narrowed width made the card flip between the corner and the button between streets at 1280×800 with a 24 px font.
+  - Trays lengthen the card upwards from the betting area. They stop below the seats above when that leaves 260 px, and never reach the board, your seat, PokerNow's controls or Atlas's button.
+  - Otherwise the 1.7.2 order applies: on Atlas's button if there is room, otherwise the clearest spot. Bottom spots in that fallback also stand on the betting area.
+- **The betting area is all of it.** PokerNow positions `.action-signal` (*Your turn*) and `.suspended-action` (extra time) absolutely above `.game-decisions-ctn`, outside its box (`top:-4.1rem` and `bottom:4.1rem` in PokerNow's stylesheet). The zone is now the union of the container and its visible parts. While the raise panel is open the label rises with it and is left out, so the card does not move while you size a bet.
+- **It does not move when your turn starts.** Atlas keeps the largest betting area seen at the window size, and stands the card on it between turns. Before the first turn at a size, it estimates the area from PokerNow's own anchor: the empty container's bottom-right corner, and 24 × 7.7 of PokerNow's rem.
+- **Pinned cards never cover the betting area.** Dropped on it, a card or the minimised pill stands on top of it instead.
+- **Preferences.** `uiVersion` 6 clears an earlier pin once, so the card starts in the corner. The look and the open or minimised state are kept.
+- **Fixture fidelity.** On your turn the fixture now renders PokerNow's *Your turn* label and extra-time button, positioned by PokerNow's stylesheet.
+
+## Placement measurements
+
+Fixture with PokerNow's stylesheet, facing a bet, real WASM solver, CSS pixels. At 2000×977, the user's window, the fixture's seats match the user's screenshots to within a few pixels.
+
+| Window | Table | Card (left–right, top–bottom) | Betting area top | Result |
+| --- | --- | --- | --- | --- |
+| 2000×977 | heads-up | 1712–1992, 516–718 | 724 | corner |
+| 2000×977 | full ring | 1712–1992, 516–718 | 724 | corner; Seat 10's stack ends at 1650 |
+| 2000×977, text L | full ring | 1678–1992, 495–718 | 724 | corner; Seat 10's name ends at 1676 |
+| 1440×900, 1280×800, 1680×1050, 1920×1080 | heads-up | right edge at width − 8 | — | corner |
+| 1440×900, 1280×800, 1680×1050, 1920×1080 | full ring | x = 8, bottom-left | — | Seat 10's stack sits in the corner's column, right above the buttons |
+| 1024×768 | heads-up | docked on the button | 523 | the board reaches the corner's column |
+| 1280×800, 24 px font | heads-up | docked on the button | 573 | the 20em card's column reaches the board |
+
+Before the first turn at 1990×970, the estimate put the card's bottom at 709. On the turn it stood at 713, on the betting area at 719.
+
+## Validation
+
+- `npm test`: 60 unit tests pass. `npm run check`: extension and maintenance scripts pass syntax checks, and Convex passes TypeScript checks.
+- `scripts/ui-check.mjs` (fixture, through `Generation Scripts/capture-ui.mjs`): 673 checks pass, 0 fail.
+  - The size loop now expects the corner at 1440×900 and 1280×800, and the button at 1024×768 and with a 24 px default font, where the corner is too tight. Trays stay in the corner and grow upwards.
+  - The new *corner on a full table (2000×977)* scenario covers: the corner with a full table; no button, card, control, stack or bet covered; no move when the turn starts; the first-turn estimate within 12 px; players and settings trays; text size L; a drop onto the buttons standing on them; Auto returning to the corner; and a 1.7.2 pin cleared once.
+  - The docking scenario moved to 1024×768, where the card still grows out of the button. The full-table fallback stays at 1440×900: the card opens in clear space covering no seat, control, board or hero card, and returns to the corner when the seats empty. The fixture shows seats with a style change, which Atlas notices on its next two-second check, so that check now waits for the move instead of a fixed 2.6 s.
+- `scripts/extension-check.mjs` (real unpacked extension in an isolated Chrome for Testing profile, PokerNow hostnames mapped to the fixture): 14 checks pass, including the card standing in the corner on the betting area.
+- One full run hit a timeout loading the journal list at 390×844. The journal did not change, and the scenario passed 22 of 22 on two reruns and in the final full run.
+
+## Not validated in this session
+
+- The user's own Chrome. Its profile is not readable from here, so the placement was checked on the fixture at the user's window size, which reproduces their table, and in the isolated extension profile.
+- PokerNow's raise panel, which the fixture does not render. Its rules (`.raise-controller-form`, 40 × 4.7 rem, inside the betting container) come from PokerNow's stylesheet.
+- At 1024×768 with a full table, the fallback card overlaps the first board card's corner by about 1 × 6 px, exactly as 1.7.2 did there.
+
 # Atlas 1.5.1: the card grows out of the Atlas button — October 25, 2026
 
 The user asked for the open card's top-right corner to sit on the Atlas button's top-right corner, "so it's like the Atlas button expands out into that card", and asked whether the card would then hide the table. They also asked why the cards looked odd in a fixture screenshot, what "rebuilt from PokerNow's stylesheet" meant, and agreed that shares should read 100% only when they are.

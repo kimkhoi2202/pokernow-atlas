@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-25T23:01:53.798Z",
+  "generatedAt": "2026-11-06T22:17:41.614Z",
   "surface": "Real unpacked extension (sanitized copy, no credentials) in an isolated Chrome for Testing profile; PokerNow hostnames resolved to a local HTTPS fixture. Not the user’s installed Chrome extension or data.",
   "passed": 14,
   "failed": 0,
@@ -16,7 +16,7 @@
     {
       "name": "Offscreen WASM solver produced a strategy through the service worker (river, checked to you)",
       "ok": true,
-      "detail": "Bet 20>99.9%"
+      "detail": "Bet 5054%"
     },
     {
       "name": "Facing a bet: solver returns a strategy with exact call sizing",
@@ -24,24 +24,23 @@
       "detail": "Raise to 75"
     },
     {
-      "name": "The open card sits on the Atlas button, top-right corners together",
+      "name": "The open card stands in the bottom-right corner, right above PokerNow’s betting area",
       "ok": true,
       "detail": {
-        "docked": true,
-        "dx": 0,
-        "dy": 0,
-        "hidden": true
+        "docked": false,
+        "right": 8,
+        "gap": 6.06
       }
     },
     {
-      "name": "Broad flop tree is reported as a solver limit, not a recommendation",
+      "name": "Without the Mac helper the flop gets the labelled Simple guide",
       "ok": true,
-      "detail": "Too large to solve live"
+      "detail": "CheckSimple. Equity 38% against the estimated range is below the 60% a value bet wants, so check."
     },
     {
       "name": "HUD hand row opens the journal deep-linked to that hand",
       "ok": true,
-      "detail": "chrome-extension://gnbkomhmlilmmnpfiobjcpmeddpaakkh/review.html?game=atlas-preview&hand=https%3A%2F%2Fwww.pokernow.com%7Catlas-preview%7C9%7CyBVkcZtgdn"
+      "detail": "chrome-extension://eihammehnngcpfhlkanceafcdblgcjnk/review.html?game=atlas-preview&hand=https%3A%2F%2Fwww.pokernow.com%7Catlas-preview%7C9%7CyBVkcZtgdn"
     },
     {
       "name": "Journal (chrome-extension:// page) selected the deep-linked hand",
@@ -51,7 +50,7 @@
     {
       "name": "Journal lists the hands recorded by the real recorder",
       "ok": true,
-      "detail": 9
+      "detail": 8
     },
     {
       "name": "Live solver result was recorded with the captured decision and shows in the journal",
@@ -60,7 +59,7 @@
         "saved": [
           "Solved"
         ],
-        "shown": "Bet 20>99.9%"
+        "shown": "Bet 5054%"
       }
     },
     {
@@ -107,11 +106,11 @@
     },
     {
       "file": "Extension 3 HUD facing a bet.png",
-      "caption": "Real extension: facing a 30-chip river bet. The card sits on the Atlas button under PokerNow’s sound, pause and stop."
+      "caption": "Real extension: facing a 30-chip river bet. The card stands in the bottom-right corner, right above PokerNow’s betting buttons."
     },
     {
-      "file": "Extension 4 HUD flop limit.png",
-      "caption": "Real extension: the broad flop tree exceeds the memory guard; no advice is invented."
+      "file": "Extension 4 HUD flop simple guide.png",
+      "caption": "Real extension: without the Mac helper, the flop gets the Simple guide."
     },
     {
       "file": "Extension 5 HUD hands tray.png",

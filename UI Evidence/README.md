@@ -1,4 +1,4 @@
-# Atlas 1.5.1 UI evidence
+# Atlas 1.7.3 UI evidence
 
 Every image here is a real capture from the current code, taken by `scripts/ui-check.mjs` and `scripts/extension-check.mjs` in a **throwaway headless Chrome for Testing profile**. There are two kinds of evidence, labelled separately. Neither is the user's installed extension in their own Chrome, and no capture shows the user's real hands, account or archive.
 
@@ -7,7 +7,7 @@ Every image here is a real capture from the current code, taken by `scripts/ui-c
 | `Fixture/` | Local fixture at `http://127.0.0.1:8766` (`tests/preview`) | Production HUD/journal scripts and CSS, PokerNow's public CSS, the archive/recorder code, and the real WASM solver running in a page worker | Chrome runtime and cloud transport (labelled **LOCAL PREVIEW** on screen), PokerNow markup and hands, the 400-hand stress library |
 | `Extension test profile/` | The real unpacked extension, loaded from a sanitized copy with no `.private` credentials | Content-script injection, service worker, offscreen WASM solver, IndexedDB recording and the `chrome-extension://` journal page | PokerNow hostnames resolve to a local HTTPS fixture, and the Convex host resolves to a closed port, so no cloud backup runs |
 
-Results: **659 fixture assertions passed, 0 failed** (`Fixture/ui-check-report.json`) and **14 extension assertions passed, 0 failed** (`Extension test profile/extension-check-report.json`). Each report lists every individual check.
+Results: **673 fixture assertions passed, 0 failed** (`Fixture/ui-check-report.json`) and **14 extension assertions passed, 0 failed** (`Extension test profile/extension-check-report.json`). Each report lists every individual check.
 
 Conditions covered: desktop 1440×900, laptop 1280×800, intermediate 1024×768, mobile portrait 390×844, landscape phone 844×390, 200% browser zoom on a 1280×800 window (rendered as 640×400 at 2× density), and a 24 px default browser font (at 1280×800, and at 1024×768 where the HUD switches to its one-line ticker). The HUD was also tested in the Night theme at XL text, with very long player names and 8-digit stacks, and at a full ten-seat table.
 
@@ -41,13 +41,15 @@ Besides layout, the checks assert the design rules this version was built around
 | `Fixture/HUD zoom200-1280x800 3 model tray.png` | HUD, 200% zoom (1280×800 window): model tray open. |
 | `Fixture/HUD font24-1280x800 1 facing a bet.png` | HUD, 24px default font (1280×800): river, facing a 30-chip bet. Real WASM solver output. |
 | `Fixture/HUD font24-1280x800 3 model tray.png` | HUD, 24px default font (1280×800): model tray open. |
-| `Fixture/HUD state 1 too large to solve.png` | HUD: broad flop tree exceeds the 256 MB guard; no recommendation is invented. |
-| `Fixture/HUD state 2 preflop scope.png` | HUD: preflop is outside the solver; table math only. |
+| `Fixture/HUD state 1 flop simple guide.png` | HUD: a heads-up flop without the Mac helper gets the Simple guide (equity against estimated ranges, compared with the price). |
+| `Fixture/HUD state 2 preflop chart.png` | HUD: preflop advice comes from the chart, labelled as a chart, with the exact raise size. |
 | `Fixture/HUD state 3 night XL text.png` | HUD: Night theme at XL text size. |
 | `Fixture/HUD state 4 long names.png` | HUD: very long player names and 8-digit stacks wrap without overflow. |
 | `Fixture/HUD large-text-1024x768 1 ticker.png` | HUD, 1024×768 with a 24px default font: the card would be too wide, so the ticker is used. |
-| `Fixture/HUD dock 1 card on the button.png` | HUD, 1440×900: the open card sits on the Atlas button, top-right corners together; PokerNow’s sound, pause and stop stay uncovered above it. |
-| `Fixture/HUD dock 2 full table.png` | HUD, 1440×900, full table: a player sits under the Atlas button, so the card opens in clear space and the button stays visible (pressed). |
+| `Fixture/HUD corner 1 full table.png` | HUD, 2000×977, full table: the card stands in the bottom-right corner, right above PokerNow’s “Your turn”, extra time and betting buttons. The seat above keeps its stack and cards in view. |
+| `Fixture/HUD corner 2 players tray.png` | HUD, 2000×977, full table: the players tray lengthens the card upwards from the betting area. |
+| `Fixture/HUD dock 1 card on the button.png` | HUD, 1024×768: the board leaves too little room in the bottom-right corner, so the open card sits on the Atlas button, top-right corners together; PokerNow’s sound, pause and stop stay uncovered above it. |
+| `Fixture/HUD dock 2 full table.png` | HUD, 1440×900, full table: a seat sits right above the betting buttons and another under the Atlas button, so the card opens in clear space and the button stays visible (pressed). |
 | `Fixture/HUD mobile-390x844 5 long names players.png` | HUD, 390×844: players tray with very long names; the betting buttons stay visible. |
 | `Fixture/Journal desktop-1440x900 1 replay start.png` | Journal, desktop 1440×900: hand #5 at its first step; later actions and the result are hidden. |
 | `Fixture/Journal desktop-1440x900 2 last step.png` | Journal, desktop 1440×900: hand #5 at the river; result revealed at the end. |
@@ -72,8 +74,8 @@ Besides layout, the checks assert the design rules this version was built around
 | --- | --- |
 | `Extension test profile/Extension 1 HUD river.png` | Real unpacked extension in an isolated test profile: river decision solved by the offscreen WASM solver. |
 | `Extension test profile/Extension 2 HUD model details.png` | Real extension: model details (ranges, tree, convergence) for the live solve. |
-| `Extension test profile/Extension 3 HUD facing a bet.png` | Real extension: facing a 30-chip river bet. The card sits on the Atlas button under PokerNow’s sound, pause and stop. |
-| `Extension test profile/Extension 4 HUD flop limit.png` | Real extension: the broad flop tree exceeds the memory guard; no advice is invented. |
+| `Extension test profile/Extension 3 HUD facing a bet.png` | Real extension: facing a 30-chip river bet. The card stands in the bottom-right corner, right above PokerNow’s betting buttons. |
+| `Extension test profile/Extension 4 HUD flop simple guide.png` | Real extension: without the Mac helper, the flop gets the Simple guide. |
 | `Extension test profile/Extension 5 HUD hands tray.png` | Real extension: hands recorded in this test profile, with local-only status (no cloud connection in the sanitized copy). |
 | `Extension test profile/Extension 6 journal recorded hand.png` | Real extension journal (chrome-extension:// page in the isolated test profile): hand #8 with the live solve recorded at the decision. |
 | `Extension test profile/Extension 7 journal mobile.png` | Real extension journal at 390×844. |

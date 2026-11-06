@@ -1,8 +1,9 @@
 /* PokerNow Atlas: in-game HUD. Reads your visible cards and the public table, records
  * every observed hand, and shows the local solver's strategy. It never acts for you.
- * Surfaces: a docked card (wide windows), a one-line ticker (narrow/portrait) and a pill
- * (minimised). Placement measures PokerNow's own board, seat and betting controls and
- * docks where they stay visible; the page itself is never zoomed or transformed. */
+ * Surfaces: a card (wide windows), a one-line ticker (narrow/portrait) and a pill (minimised).
+ * Placement measures PokerNow's own board, seats and betting area. The card stands in the
+ * bottom-right corner, right above PokerNow's betting buttons, and moves only when that corner
+ * would cover the table. The page itself is never zoomed or transformed. */
 (() => {
   'use strict';
   // PokerNow opens a new game without a page load (/start-game → /games/…), and Chrome only injects
@@ -213,7 +214,7 @@
       <div class="field"><span class="lbl">Look</span>${seg('look','Look',[['pokernow','PokerNow'],['paper','Paper'],['night','Night'],['system','System']])}<small>PokerNow matches the table. Paper, Night and System are the journal’s themes.</small></div>
       <div class="field"><span class="lbl">Suits</span>${seg('suits','Suits',[['two','Two-colour'],['four','Four-colour']])}</div>
       <div class="field"><span class="lbl">Text size</span>${seg('scale','Text size',[[.92,'S'],[1,'M'],[1.12,'L'],[1.25,'XL']])}</div>
-      <div class="field"><span class="lbl">Placement</span>${seg('placement','Placement',[['auto','Auto'],['pinned','Pinned']])}<small>${prefs.placement==='pinned'?'Drag the header, or use its arrow keys, to move. Auto finds clear space again.':'Auto keeps clear of the board, your seat and the buttons. Drag the header to pin.'}</small></div>
+      <div class="field"><span class="lbl">Placement</span>${seg('placement','Placement',[['auto','Auto'],['pinned','Pinned']])}<small>${prefs.placement==='pinned'?'Drag the header, or use its arrow keys, to move. It never covers PokerNow’s betting buttons. Auto returns it to the corner.':'Auto keeps the card in the bottom-right corner, just above PokerNow’s buttons, unless a seat is in the way. Drag the header to pin.'}</small></div>
       <label class="toggle"><span>Seat tags<small>VPIP and PFR under each opponent on wide windows.</small></span><input type="checkbox" data-setting="badges" ${prefs.badges?'checked':''}></label>
       <details class="more" data-detail="equity"><summary>${icon('next')}Recorded equity</summary><p class="note">Captured decisions store equity against random hands for later review. It is never used as advice.</p><div class="pair"><div class="field"><label for="a-iter">Simulations</label><select id="a-iter" data-setting="iterations">${[5000,10000,20000].map(n=>opt('iterations',n,num(n))).join('')}</select></div><div class="field"><label for="a-opp">Opponents</label><select id="a-opp" data-setting="opponents">${opt('opponents','auto','Auto')}${Array.from({length:9},(_,i)=>opt('opponents',i+1,String(i+1))).join('')}</select></div></div></details>
       <h3>Table data</h3><p class="note">${data.firstHand?`Live stats cover hands ${data.firstHand} to ${data.lastHand}. `:''}${num(entries.length)} public log entries are cached for this table. Saved hands are never cleared here.</p>
@@ -326,21 +327,60 @@
   }
   // PokerNow's control columns (top left and top right) and Atlas's own button are never covered.
   const ZONES=[['.game-decisions-ctn',12],['.raise-controller-form',12],['.you-player',12],['.table-cards',9],['.top-right-buttons',9],['.table-pot-size',5],['.game-infos',5],['.table-player:not(.you-player):not(.table-player-seat)',5],['.table-player-seat',1],['.top-buttons',9],['.aux-chat-bottom-buttons-ctn',2],['.chat-container',1]];
+  // PokerNow floats "Your turn" and the extra-time button above its betting buttons, outside their box, so the betting
+  // area is everything shown inside it. With the raise panel open the label rises by the panel's extra height; it is
+  // left out then, so the card does not move while you size a bet.
+  const BET_PARTS='.action-buttons,.action-signal,.suspended-action,.raise-controller-form,button';
+  const visible=n=>!n.checkVisibility||n.checkVisibility({opacityProperty:true,visibilityProperty:true,checkOpacity:true,checkVisibilityCSS:true});
+  function betBox(el){
+    const raising=!!el.querySelector('.raise-controller-form');let a=null;
+    for(const n of [el,...el.querySelectorAll(BET_PARTS)]){
+      if(raising&&n.closest('.action-signal'))continue;
+      const r=n.getBoundingClientRect();if(r.width<4||r.height<4||!visible(n))continue;
+      a=a?{left:Math.min(a.left,r.left),top:Math.min(a.top,r.top),right:Math.max(a.right,r.right),bottom:Math.max(a.bottom,r.bottom)}:{left:r.left,top:r.top,right:r.right,bottom:r.bottom};
+    }
+    return a?{...a,width:a.right-a.left,height:a.bottom-a.top}:{left:0,top:0,right:0,bottom:0,width:0,height:0};
+  }
+  /* Before your first turn at a window size, the betting area is estimated from where PokerNow anchors it: its empty
+   * container marks the bottom-right corner, and the buttons, "Your turn" and extra time take about 24 by 7.7 of
+   * PokerNow's rem. Without that container, a share of the window stands in. */
+  function betGuess(vw,vh){
+    const r=document.querySelector('.game-decisions-ctn')?.getBoundingClientRect(),rem=parseFloat(getComputedStyle(document.documentElement).fontSize)||16;
+    if(vw/vh>=.8&&r&&r.right>vw/2&&r.right<=vw+1&&r.bottom>vh/2&&r.bottom<=vh+1)return {x:r.right-24*rem-6,y:r.bottom-7.7*rem-6,w:24*rem+12,h:7.7*rem+12,weight:10,selector:'guess'};
+    return vw/vh<.8?{x:0,y:vh*.84,w:vw,h:vh*.16,weight:10,selector:'guess'}:{x:vw*.55,y:vh*.8,w:vw*.45,h:vh*.2,weight:10,selector:'guess'};
+  }
   let actionMemo=null;
   function zones(){
     const {vw,vh}=viewport(),list=[];
     for(const [selector,weight] of ZONES)for(const el of document.querySelectorAll(selector)){
-      const r=el.getBoundingClientRect();if(r.width<4||r.height<4||r.bottom<=0||r.right<=0||r.left>=vw||r.top>=vh)continue;
+      const r=selector==='.game-decisions-ctn'?betBox(el):el.getBoundingClientRect();if(r.width<4||r.height<4||r.bottom<=0||r.right<=0||r.left>=vw||r.top>=vh)continue;
       list.push({x:r.left-6,y:r.top-6,w:r.width+12,h:r.height+12,weight,selector});
     }
     const c=placed.col;if(c&&atlas.querySelector('.launch'))list.push({x:c.x-6,y:c.y-6,w:c.w+12,h:c.h+12,weight:9,selector:'atlas-launch'});
-    // Betting controls only render on your turn; remember where they were so Atlas
-    // never parks itself on that spot in the meantime.
-    const buttons=list.filter(z=>z.selector==='.game-decisions-ctn');
-    if(buttons.length)actionMemo={vw,vh,rects:buttons.map(({x,y,w,h})=>({x,y,w,h}))};
-    else if(actionMemo?.vw===vw&&actionMemo.vh===vh)list.push(...actionMemo.rects.map(r=>({...r,weight:12,selector:'memo'})));
-    else list.push(vw/vh<.8?{x:0,y:vh*.84,w:vw,h:vh*.16,weight:10,selector:'guess'}:{x:vw*.55,y:vh*.8,w:vw*.45,h:vh*.2,weight:10,selector:'guess'});
+    // Betting controls only render on your turn. Atlas keeps the largest area they have taken at this window size, so
+    // it never parks on that spot in the meantime and does not move when they appear.
+    const live=list.filter(z=>z.selector==='.game-decisions-ctn'),same=actionMemo?.vw===vw&&actionMemo.vh===vh;
+    if(live.length){const all=same?[...live,actionMemo]:live,x=Math.min(...all.map(r=>r.x)),y=Math.min(...all.map(r=>r.y));actionMemo={vw,vh,x,y,w:Math.max(...all.map(r=>r.x+r.w))-x,h:Math.max(...all.map(r=>r.y+r.h))-y};}
+    list.push(actionMemo?.vw===vw&&actionMemo.vh===vh?{x:actionMemo.x,y:actionMemo.y,w:actionMemo.w,h:actionMemo.h,weight:12,selector:'memo'}:betGuess(vw,vh));
     return list;
+  }
+  const BET_ZONES=['.game-decisions-ctn','.raise-controller-form','memo','guess'];
+  // The top of PokerNow's betting area across the columns x..x+W, or the window's bottom margin where it does not reach.
+  const betFloor=(x,W,list,vh,m)=>list.filter(z=>BET_ZONES.includes(z.selector)&&z.x<x+W&&z.x+z.w>x).reduce((n,z)=>Math.min(n,z.y),vh-m);
+  /* Auto's first choice: the bottom-right corner, standing on PokerNow's betting area so the play sits right above the
+   * buttons it refers to. The card may rise until it would reach your seat, the board, the pot, PokerNow's controls,
+   * Atlas's button or another player's stack, cards or bet; a seat's empty end or the tail of a long name may sit under
+   * it. Returns the column and the clear height above the betting area. */
+  function corner(W,list,vw,vh){
+    const m=8,x=Math.max(m,vw-W-m),floor=betFloor(x,W,list,vh,m),inCol=r=>r.x<x+W&&r.x+r.w>x&&r.y<floor;
+    const hard=list.filter(z=>!BET_ZONES.includes(z.selector)&&(z.weight>=9||/pot-size|game-infos/.test(z.selector))&&inCol(z));
+    // A stack or a row of cards counts as far as its number and cards reach: PokerNow's boxes run wider than that.
+    const seats=[...document.querySelectorAll('.table-player:not(.you-player) :is(.table-player-stack,.table-player-cards,.table-player-bet-value)')].map(e=>{
+      let b=e.getBoundingClientRect();if(!e.matches('.table-player-bet-value')){const g=document.createRange();g.selectNodeContents(e);b=g.getBoundingClientRect();}
+      return {x:b.left-4,y:b.top-4,w:b.width+8,h:b.height+8,big:b.width>=2&&b.height>=2};
+    }).filter(r=>r.big&&inCol(r));
+    const hardTop=hard.reduce((n,r)=>Math.max(n,r.y+r.h),m),top=seats.reduce((n,r)=>Math.max(n,r.y+r.h),hardTop);
+    return {x,floor,top,space:floor-top,hard:floor-hardTop};
   }
   const overlap=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
   function pick(cands,list,prefer){
@@ -365,7 +405,7 @@
     if(!force&&sig===placed.sig&&atlas.hasAttribute('data-placed'))return;
     placed.sig=sig;
     if(!el){placed.docked=false;atlas.removeAttribute('data-docked');atlas.setAttribute('data-placed','');return;}
-    const pos=kind==='pill'?placePill(W,H,list,vw,vh):isNarrow()?placeNarrow(kind,W,H,list,vw,vh):kind==='panel'&&dock(list,vw,vh)||placeWide(W,H,list,vw,vh);
+    const pos=kind==='pill'?placePill(W,H,list,vw,vh):isNarrow()?placeNarrow(kind,W,H,list,vw,vh):kind==='panel'&&(placeCorner(W,list,vw,vh)||dock(list,vw,vh))||placeWide(W,H,list,vw,vh);
     placed.docked=!!pos.docked;atlas.toggleAttribute('data-docked',placed.docked);if(pos.docked)atlas.style.setProperty('--dw',pos.w+'px');
     // Pins are stored against the compact card, so pinning or nudging with a tray open never saves the tall column.
     if(kind==='panel'&&!tray&&!isNarrow())placed.compact={x:pos.x,y:pos.top??Math.max(8,vh-pos.bottom-H),w:W,h:H};
@@ -402,11 +442,33 @@
     const mh=soft>=260?soft:Math.max(soft,room(9));
     return mh>=200?{x,top:y,mh,w:R-x,docked:true}:null;
   }
+  /* The corner is taken whenever it leaves room for the header, the play and the section buttons (about 14em, as
+   * when docked); anything taller scrolls inside the card, so the card does not cross the table between streets. */
+  function placeCorner(W,list,vw,vh){
+    if(prefs.placement==='pinned'&&prefs.pin)return null;
+    // Measured at the card's own width: a docked card is narrowed to its button's column, and judging the corner by
+    // that width would let the card flip between the corner and the button.
+    W=Math.min((tray?24:20)*emPx(),vw-16);
+    const c=corner(W,list,vw,vh);
+    if(tray){
+      if(!placed.wide?.corner||placed.docked)return null;
+      // A tray lengthens the card upwards from the betting area. It stops below the seats above when that leaves room
+      // to read, and never reaches the board, your seat, PokerNow's controls or Atlas's button; failing that it becomes a column.
+      const mh=c.space>=260?c.space:Math.max(c.space,c.hard);
+      return mh>=200?{x:c.x,bottom:vh-c.floor,mh}:trayColumn(W,list,vw,vh,'right');
+    }
+    // Without room in the corner the fallback chooses afresh rather than favouring the corner it just left.
+    if(c.space<Math.max(200,14*emPx())){if(placed.wide?.corner)placed.wide=null;return null;}
+    placed.wide={key:'br',corner:true,y:c.top,ref:c.space,vw,vh};
+    return {x:c.x,bottom:vh-c.floor,mh:c.space};
+  }
   function placeWide(W,H,list,vw,vh){
     const m=8,clampX=x=>Math.min(Math.max(m,x),Math.max(m,vw-W-m)),clear=r=>list.every(z=>z.weight<9||overlap(r,z)===0);
     if(prefs.placement==='pinned'&&prefs.pin){
       const cw=placed.compact?.w||W,ch=placed.compact?.h||H,x=clampX(prefs.pin.fx*Math.max(0,vw-cw)),y=Math.min(Math.max(m,prefs.pin.fy*(vh-ch)),Math.max(m,vh-H-m));
-      if(!tray)return {x,top:y,mh:vh-y-m};
+      // A pinned card never covers PokerNow's betting area: where it would, the card stands on top of it instead.
+      const floor=betFloor(x,W,list,vh,m);
+      if(!tray)return y+H>floor?{x,bottom:vh-floor,mh:floor-m}:{x,top:y,mh:vh-y-m};
       // A pinned card's tray still never spans the board, your seat or the buttons.
       const span=freeSpan(x,W,list,vh,m);
       return span.h>=260?{x,top:span.y,mh:span.h}:trayColumn(W,list,vw,vh,x+W/2<vw/2?'left':'right');
@@ -420,7 +482,9 @@
       // A side without room for the reference height is marked short by the missing height, so the choice between
       // sides does not flip when one street's card is a few lines taller than the last.
       const side=(key,x)=>{x=clampX(x);const want=(vh-ref)/2,short=Math.max(0,ref-room(x,W,list,vh,m)),y=slide(x,W,ref,want,list,vh,m);if(y!==null)return {key,x,y,w:W,h:ref};const y2=slide(x,W,H,want,list,vh,m);return {key,x,y:y2??want,w:W,h:y2===null?ref:H,short};};
-      const cands=[side('r',vw-W-m),['tr',vw-W-m,m],side('l',m),['tl',m,m],['br',vw-W-m,vh-ref-m],['bl',m,vh-ref-m],['t',(vw-W)/2,m],['b',(vw-W)/2,vh-ref-m]].map(c=>Array.isArray(c)?{key:c[0],x:clampX(c[1]),y:Math.max(m,c[2]),w:W,h:ref}:{...c,y:Math.max(m,c.y)});
+      // Bottom spots stand on PokerNow's betting area wherever it reaches their columns.
+      const foot=x=>betFloor(clampX(x),W,list,vh,m)-ref;
+      const cands=[side('r',vw-W-m),['tr',vw-W-m,m],side('l',m),['tl',m,m],['br',vw-W-m,foot(vw-W-m)],['bl',m,foot(m)],['t',(vw-W)/2,m],['b',(vw-W)/2,vh-ref-m]].map(c=>Array.isArray(c)?{key:c[0],x:clampX(c[1]),y:Math.max(m,c[2]),w:W,h:ref}:{...c,y:Math.max(m,c.y)});
       const prior=placed.wide,best=pick(cands,list,prior?.key);
       // Keep the previous spot only while it is still clear for the card at its current height.
       const tight=r=>list.every(z=>z.weight<9||overlap(r,{x:z.x+6,y:z.y+6,w:z.w-12,h:z.h-12})===0);
@@ -429,7 +493,7 @@
     }
     const a=placed.wide,x=['l','tl','bl'].includes(a.key)?m:['t','b'].includes(a.key)?clampX((vw-W)/2):vw-W-m;
     if(tray)return trayColumn(W,list,vw,vh,['l','tl','bl'].includes(a.key)?'left':'right');
-    if(a.key.startsWith('b'))return {x,bottom:Math.max(m,vh-(a.y+a.ref)),mh:vh-2*m};
+    if(a.key.startsWith('b')){const b=Math.max(m,vh-(a.y+a.ref));return {x,bottom:b,mh:vh-b-m};}
     const y=Math.min(a.y,Math.max(m,vh-H-m));
     return {x,top:y,mh:vh-y-m};
   }
@@ -496,8 +560,10 @@
   function placePill(W,H,list,vw,vh){
     const m=8;
     if(isNarrow()){const a=placed.narrow||{key:'top',y:6};return a.key==='bottom'?{x:vw-W-6,bottom:6,mh:H}:{x:vw-W-6,top:a.y,mh:H};}
-    if(prefs.placement==='pinned'&&prefs.pin)return {x:Math.min(Math.max(m,prefs.pin.fx*(vw-W)),vw-W-m),top:Math.min(Math.max(m,prefs.pin.fy*(vh-H)),vh-H-m),mh:H};
-    const cands=[['r',vw-W-m,(vh-H)/2],['tr',vw-W-m,m],['l',m,(vh-H)/2],['tl',m,m],['br',vw-W-m,vh-H-m],['bl',m,vh-H-m]].map(([key,x,y])=>({key,x,y,w:W,h:H}));
+    // Like the card, the pill stands on PokerNow's betting area rather than covering it.
+    const above=(x,y)=>Math.max(m,Math.min(y,betFloor(x,W,list,vh,m)-H));
+    if(prefs.placement==='pinned'&&prefs.pin){const x=Math.min(Math.max(m,prefs.pin.fx*(vw-W)),vw-W-m);return {x,top:above(x,Math.min(Math.max(m,prefs.pin.fy*(vh-H)),vh-H-m)),mh:H};}
+    const cands=[['br',vw-W-m,above(vw-W-m,vh-H-m)],['r',vw-W-m,(vh-H)/2],['tr',vw-W-m,m],['l',m,(vh-H)/2],['tl',m,m],['bl',m,vh-H-m]].map(([key,x,y])=>({key,x,y,w:W,h:H}));
     const best=pick(cands,list,placed.wide?.key);return {x:best.x,top:best.y,mh:H};
   }
   // After the next frame, or 50 ms if frames are paused (a hidden or busy page), whichever comes first.
@@ -730,9 +796,10 @@
       const saved=await chrome.storage.local.get([storageKey,prefsKey]),stored=saved[prefsKey]||{};
       prefs={...prefs,...stored};
       if(stored.minimalVersion!==2){prefs.badges=false;prefs.minimalVersion=2;}
-      // 1.5 joined PokerNow's control column and matched PokerNow's look; 1.5.1 docks the open card on Atlas's button.
-      // Pins set against an earlier layout are cleared once so the card docks. A look chosen since 1.5 is kept.
-      if(stored.uiVersion!==5){if(stored.uiVersion!==4)prefs.hudStyle='pokernow';prefs.open=true;prefs.placement='auto';prefs.pin=null;prefs.uiVersion=5;savePrefs();}
+      // 1.5 joined PokerNow's control column and matched PokerNow's look; 1.7.3 moves Auto to the bottom-right corner,
+      // above PokerNow's buttons. Pins set against an earlier layout are cleared once so the card takes the corner.
+      // A look chosen since 1.5, and the open or minimised state chosen since 1.5.1, are kept.
+      if(stored.uiVersion!==6){const v=stored.uiVersion;if(v!==4&&v!==5)prefs.hudStyle='pokernow';if(v!==5)prefs.open=true;prefs.placement='auto';prefs.pin=null;prefs.uiVersion=6;savePrefs();}
       // 1.7 makes the four-size menu official; untouched old defaults move to it once, custom sizes stay.
       if(stored.sizesVersion!==1){if((stored.betSizes??'50%, a')==='50%, a'&&(stored.raiseSizes??'2.5x')==='2.5x'){prefs.betSizes='33%, 75%, 125%, a';prefs.raiseSizes='2.5x, a';}prefs.sizesVersion=1;savePrefs();}
       if(saved[storageKey]?.entries)merge(saved[storageKey].entries);
