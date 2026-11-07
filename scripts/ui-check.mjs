@@ -66,7 +66,7 @@ const HUD_PROBE=`(()=>{
 })()`;
 const LIST_PROBE=`(()=>{
   // Off-screen groups skip rendering (content-visibility:auto) and report placeholder geometry, so lay them all out first.
-  const groups=[...document.querySelectorAll('.list .group')];groups.forEach(g=>g.style.contentVisibility='visible');
+  const groups=[...document.querySelectorAll('.list .game')];groups.forEach(g=>g.style.contentVisibility='visible');
   const rows=[...document.querySelectorAll('.list .row')].filter(r=>r.getClientRects().length),rect=rows.map(r=>r.getBoundingClientRect());
   let overlaps=0;for(let i=1;i<rect.length;i++)if(rect[i].top<rect[i-1].bottom-.5&&rect[i].left<rect[i-1].right)overlaps++;
   const clipped=rows.filter(r=>r.scrollHeight>r.clientHeight+1||r.scrollWidth>r.clientWidth+1).length;
@@ -79,7 +79,7 @@ const PAGE_PROBE=`(()=>{
   const d=document.documentElement,visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('dialog:not([open])');
   const controls=[...document.querySelectorAll('button,input:not([type=file]),select,textarea,summary,a[href],[role=slider]')].filter(visible).filter(e=>!e.classList.contains('skip'));
   const name=e=>e.getAttribute('aria-label')||(e.getAttribute('aria-labelledby')&&document.getElementById(e.getAttribute('aria-labelledby'))?.textContent)||e.labels?.[0]?.textContent||e.textContent.trim()||e.title||e.placeholder;
-  const textOverflow=[...document.querySelectorAll('.hand-head,.stage,.transport,.notebook>section,.index-head,.masthead,.seats,.moves,.seat,.move,.decision,.kv,.dlg,.row')].filter(visible).filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className.split(' ')[0]);
+  const textOverflow=[...document.querySelectorAll('.hand-head,.stage,.transport,.notebook>section,.index-head,.masthead,.seats,.moves,.seat,.move,.decision,.kv,.dlg,.row,.game-toggle')].filter(visible).filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className.split(' ')[0]);
   return {hOverflow:Math.max(0,d.scrollWidth-d.clientWidth),textOverflow,unnamed:controls.filter(e=>!String(name(e)||'').trim()).map(e=>e.outerHTML.slice(0,100)),
     small:controls.filter(e=>{if(['range','checkbox'].includes(e.type))return false;const b=e.getBoundingClientRect();return b.width<24||b.height<24;}).map(e=>String(name(e)||'?').trim().slice(0,24)+' '+Math.round(e.getBoundingClientRect().width)+'x'+Math.round(e.getBoundingClientRect().height))};
 })()`;
@@ -119,7 +119,7 @@ async function hudPage(b,{w,h,dpr=1,font=0},query='?clean'){
   await p.waitFor(`!!document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('[data-placed] .panel,[data-placed] .ticker,[data-placed] .pill')||!!document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('.atlas[data-placed]')`);
   return p;
 }
-const PRESET_STREET={flop:'Flop',turn:'Turn',river:'River',bet:'River',preflop:'Preflop',multi:'Flop',ahead:'Flop'};
+const PRESET_STREET={flop:'Flop',turn:'Turn',river:'River',bet:'River',preflop:'Preflop',multi:'Flop',ahead:'Flop',review:'River'};
 async function preset(p,name){
   const state=await p.eval(`window.__qa.preset(${JSON.stringify(name)})`);
   await p.eval(`window.__atlasPreview.forcePoll()`);
@@ -264,7 +264,9 @@ async function hudStates(b){
     note('Seconds from the bet appearing to advice (table ahead of the log)',seconds.toFixed(1));
     const river=await preset(p,'river');note('River verdict',river);
     await p.eval(`window.__qa.set({turn:false})`);await sleep(900);
-    const wait=await p.eval(`${HUD}.querySelector('.verdict')?.textContent`);check('Not your turn: waiting state, no stale advice',/Waiting for your turn/.test(wait),wait);
+    // Between turns the card may show the decision you just made, but only inside its labelled review block.
+    const wait=await p.eval(`(()=>{const r=${HUD},live=[...r.querySelectorAll('.verdict')].filter(v=>!v.closest('.review')).map(v=>v.textContent.trim());return {status:[...r.querySelectorAll('p.status')].map(s=>s.textContent).join('|'),live,review:r.querySelector('.review .rpos')?.textContent||''};})()`);
+    check('Not your turn: waiting state, no stale advice',/Waiting for your turn/.test(wait.status+wait.live.join('|'))&&wait.live.every(t=>/^Waiting for your turn/.test(t)),wait);
     // Auto-clear: a tray opened while waiting folds away when your turn starts if it would cover the table.
     await hudClick(p,'.tab[data-tray="settings"]');
     await p.eval(`window.__qa.set({turn:true})`);await p.waitFor(verdictReady,{timeout:60000});await sleep(900);
@@ -477,6 +479,54 @@ async function hudAdvice(b){
   }catch(e){check('HUD 1.8 scenario completed',false,e.message);await shot(p,'HUD advice FAILED','failure state').catch(()=>{});}
   check('HUD 1.8: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));await p.close();
 }
+async function hudReview(b){
+  if(only&&!'hud review'.includes(only))return;
+  console.log('\nHUD · 1.9: your decisions, reviewed between turns (2000×977)');
+  const p=await hudPage(b,{w:2000,h:977});
+  const review=()=>p.eval(`(()=>{const x=${HUD}.querySelector('.review');if(!x)return null;return {where:x.querySelector('.rpos')?.textContent.trim(),verdict:x.querySelector('.verdict')?.textContent.trim(),you:x.querySelector('.you')?.textContent.trim(),tone:x.querySelector('.you')?.className,status:${HUD}.querySelector('.live .status')?.textContent.trim(),prev:!x.querySelector('[data-act="review-prev"]').disabled,next:!x.querySelector('[data-act="review-next"]').disabled};})()`);
+  try{
+    await p.eval(`fetch('/qa/act?hand=13&reset=1')`);
+    // Facing a river bet, Atlas gives its play live.
+    const live=await preset(p,'review');
+    // You call; your turn ends. The card keeps that decision, with what you did and how it compares.
+    await p.eval(`fetch('/qa/act?hand=13&line='+encodeURIComponent('"Atlas Test @ yBVkcZtgdn" calls 30'))`);
+    await p.eval(`window.__qa.set({turn:false,heroBet:30})`);await p.eval(`window.__atlasPreview.forcePoll()`);
+    await p.waitFor(`/You called 30/.test(${HUD}.querySelector('.review .you')?.textContent||'')`,{timeout:20000}).catch(()=>{});
+    const after=await review();
+    check('After your turn, the card keeps the decision you just made: where it was, Atlas’s play and what you did',!!after&&/#13 River, facing 30/.test(after.where)&&after.verdict===live&&/^You called 30/.test(after.you)&&/Waiting for your turn/.test(after.status||''),{after,live});
+    check('…and says whether your play matched Atlas’s, in words',!!after&&/the same as Atlas|part of Atlas’s mix|Atlas would/.test(after.you),after?.you);
+    // The sentence is laid out as text, whatever its verdict: never squeezed into the strategy bar's shape.
+    const youBox=await p.eval(`(()=>{const e=${HUD}.querySelector('.review .you');if(!e)return null;const r=e.getBoundingClientRect(),cs=getComputedStyle(e);return {h:Math.round(r.height),line:parseFloat(cs.lineHeight)||parseFloat(cs.fontSize)*1.2,overflow:cs.overflow,cls:e.className};})()`);
+    check('…on a readable line of its own',!!youBox&&youBox.h>=youBox.line-1&&youBox.overflow==='visible',youBox);
+    const math=await p.eval(`[...${HUD}.querySelectorAll('.math dd')].map(e=>e.textContent)`);
+    check('The pot and price shown are the reviewed decision’s',math[0]==='70'&&math[1]==='30',math);
+    await shot(p,'HUD review 1 after your turn','HUD, 2000×977: after you call, the card keeps the decision you just made: Atlas’s play, what you did and whether it matched. ← and → step through your earlier decisions.');
+    // ← steps back through earlier decisions (earlier hands too); → comes back to the latest.
+    await p.key('ArrowLeft');await sleep(400);const back1=await review();
+    check('← steps back to your previous decision',!!back1&&back1.where!==after.where&&back1.next,back1);
+    let steps=1,older=back1;while(older?.prev&&steps<6){await p.key('ArrowLeft');await sleep(300);older=await review();steps++;}
+    check('The oldest decisions come from earlier hands at this table',!!older&&/#5 /.test(older.where),older);
+    // A decision captured without advice (the seeded hand #5) is worked out between turns, from what was known then.
+    // A background solve yields to anything live and can take a while on a loaded machine.
+    await p.waitFor(`(()=>{const t=${HUD}.querySelector('.review')?.textContent||'';return t&&!/Working this spot out|Not worked out yet/.test(t);})()`,{timeout:120000}).catch(()=>{});
+    const worked=await review();
+    check('A decision made before Atlas had advice is worked out between turns',!!worked&&!/Working this spot out|Not worked out yet/.test(worked.verdict||'')&&!!worked.verdict&&/^You /.test(worked.you),worked);
+    for(let i=0;i<steps;i++){await p.key('ArrowRight');await sleep(250);}
+    const latest=await review();
+    check('→ returns to the latest decision',!!latest&&/#13 River/.test(latest.where)&&!latest.next,latest);
+    // The Model tray explains the decision on screen.
+    await hudClick(p,'[data-tray="model"]');await sleep(300);
+    const note=await p.eval(`${HUD}.querySelector('.tray .note')?.textContent||''`);
+    check('The Model tray explains the reviewed decision',/Hand #13, river: the decision shown above/.test(note),note);
+    await hudClick(p,'[data-tray="model"]');
+    // On your turn the card shows the live spot, and the arrows are left to PokerNow.
+    await p.eval(`window.__qa.set({turn:true,heroBet:0})`);await sleep(2500);
+    await p.key('ArrowLeft');await sleep(400);
+    check('On your turn the live spot is shown and the arrows do nothing to Atlas',!(await review()),await p.eval(`${HUD}.querySelector('.live')?.textContent.trim().slice(0,80)`));
+  }catch(e){check('HUD review scenario completed',false,e.message);await shot(p,'HUD review FAILED','failure state').catch(()=>{});}
+  await p.eval(`fetch('/qa/act?hand=13&reset=1')`).catch(()=>{});
+  check('HUD review: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));await p.close();
+}
 async function hudDock(b){
   if(only&&!'hud dock'.includes(only))return;
   console.log('\nHUD · the card grows out of the Atlas button and folds back into it (1024×768)');
@@ -546,10 +596,12 @@ async function journalScenarios(b){
       await pageAsserts(p,`Journal ${size.name} hand view`);
       await journalDesign(p,`Journal ${size.name} hand view`);
       await shot(p,`Journal ${size.file} 1 replay start`,`Journal, ${size.name}: hand #5 at its first step; later actions and the result are hidden.`);
+      const hiddenBoard=await p.eval(`({board:document.querySelectorAll('.list .row .board-ci').length,result:document.querySelectorAll('.list .row .result').length})`);
+      check(`Journal ${size.name}: with results hidden, rows show no board and no result`,!hiddenBoard.board&&!hiddenBoard.result,hiddenBoard);
       for(let i=0;i<6;i++)await clickJ(p,'[data-act="next"]');
-      const shield=await p.eval(`({moves:document.querySelectorAll('#moves .move').length,step:document.getElementById('step-count').textContent,fog:!!document.querySelector('.fog')})`);
+      const shield=await p.eval(`({moves:document.querySelectorAll('#moves .move').length,step:document.getElementById('scrubber').getAttribute('aria-valuetext'),fog:!!document.querySelector('.fog')})`);
       check(`Journal ${size.name}: hidden future actions stay hidden while stepping`,shield.fog&&shield.moves<=7,shield);
-      await clickJ(p,'[data-act="last"]');await sleep(200);
+      await p.eval(`document.activeElement?.blur()`);await p.key('End');await sleep(250);
       const end=await p.eval(`({result:document.querySelector('.now .result')?.textContent,pot:document.querySelector('.pot b')?.textContent})`);
       check(`Journal ${size.name}: result revealed at the last step with the awarded pot`,/won 20/.test(end.result)&&end.pot==='40',end);
       await pageAsserts(p,`Journal ${size.name} at last step`);
@@ -574,47 +626,57 @@ async function journalFeatures(b){
       return {stored:r.result.review?.note,status:document.getElementById('note-status').textContent};})()`);
     check('A note typed during a slow save is stored in full',race.stored==='Race check AB'&&/Saved/.test(race.status),race);
     // Hide results: nothing on screen may reveal how long a hand runs or how it ends before you step there.
-    const leak=async n=>{await pickHand(p,n);return p.eval(`({max:document.getElementById('scrubber').getAttribute('aria-valuemax'),f:getComputedStyle(document.getElementById('scrubber')).getPropertyValue('--f').trim(),fog:document.querySelector('.fog')?.textContent||'',next:document.querySelector('[data-act="next-street"]')?.textContent||'',count:document.getElementById('step-count').textContent,aside:[...document.querySelectorAll('.notebook .aside')].map(a=>a.textContent).join('|'),details:document.querySelector('.details')?.textContent||''})`);};
+    const leak=async n=>{await pickHand(p,n);return p.eval(`({max:document.getElementById('scrubber').getAttribute('aria-valuemax'),f:getComputedStyle(document.getElementById('scrubber')).getPropertyValue('--f').trim(),fog:document.querySelector('.fog')?.textContent||'',next:document.querySelector('[data-act="next-street"]')?.textContent||'',count:document.getElementById('scrubber').getAttribute('aria-valuetext'),aside:[...document.querySelectorAll('.notebook .aside')].map(a=>a.textContent).join('|'),details:document.querySelector('.details')?.textContent||'',decisions:document.querySelectorAll('.decision').length})`);};
     const l5=await leak(5),l4=await leak(4);
     check('Hide results: the replay looks the same at step 1 for a long hand and a short one',l5.max===l4.max&&l5.f===l4.f&&l5.next===l4.next&&l5.count===l4.count&&l5.next==='Next street',{l5,l4});
-    check('Hide results: no counts of later actions, decisions or log lines',!/\d/.test(l5.fog)&&!/captured/.test(l5.aside)&&!/log lines/i.test(l5.details),{fog:l5.fog,aside:l5.aside});
+    check('Hide results: no counts of later actions, decisions or log lines',!/\d/.test(l5.fog)&&!/captured/.test(l5.aside)&&!/log lines/i.test(l5.details)&&l5.decisions===0,{fog:l5.fog,aside:l5.aside,decisions:l5.decisions});
     await pickHand(p,5);
     const text='Fixture check: I checked back the river with a flush draw that got there — '+Date.now();
     await p.eval(`document.getElementById('note').focus()`);await p.type(text.slice(0,40));
     await p.eval(`(()=>{const t=document.getElementById('note');t.value=${JSON.stringify(text)};t.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     await p.waitFor(`/Saved/.test(document.getElementById('note-status').textContent)`,{timeout:10000});
-    await clickJ(p,'[data-act="reviewed"]');await sleep(300);await clickJ(p,'.hand-tools [data-act="star"]');await sleep(600);
+    await clickJ(p,'.hand-tools [data-act="star"]');await sleep(600);
     await p.goto(BASE+'/extension/review.html');await p.waitFor(`document.getElementById('list')?.getAttribute('aria-busy')==='false'`);
     await pickHand(p,5);
-    const saved=await p.eval(`({note:document.getElementById('note').value,reviewed:document.querySelector('[data-act="reviewed"]').getAttribute('aria-pressed'),starred:document.querySelector('.hand-tools [data-act="star"]').getAttribute('aria-pressed')})`);
-    check('Notes, reviewed and saved flags persist across a reload',saved.note===text&&saved.reviewed==='true'&&saved.starred==='true',saved);
+    const saved=await p.eval(`({note:document.getElementById('note').value,starred:document.querySelector('.hand-tools [data-act="star"]').getAttribute('aria-pressed'),tools:[...document.querySelectorAll('.hand-tools button')].map(b=>b.getAttribute('aria-label')||b.textContent.trim())})`);
+    check('Notes and stars persist across a reload',saved.note===text&&saved.starred==='true',saved);
+    check('The hand’s toolbar is just Star and newer/older',saved.tools.join('|')==='Star|Newer hand (K)|Older hand (J)',saved.tools);
     await clickJ(p,'[data-filter="starred"]');await sleep(200);
     const starred=await p.eval(`[...document.querySelectorAll('.list .row')].map(r=>r.querySelector('.num').textContent)`);
     check('“Starred” filter lists only starred hands',starred.length===1&&starred[0]==='#5',starred);
-    await clickJ(p,'[data-filter="unreviewed"]');await sleep(200);
-    const toReview=await p.eval(`[...document.querySelectorAll('.list .row .num')].map(n=>n.textContent)`);
-    check('“To review” filter excludes reviewed hands',!toReview.includes('#5')&&toReview.length>0,toReview);
     await clickJ(p,'[data-filter="all"]');await sleep(200);
     await p.eval(`(()=>{const s=document.getElementById('search');s.value='#5';s.dispatchEvent(new Event('input'))})()`);await sleep(350);
     const searched=await p.eval(`[...document.querySelectorAll('.list .row .num')].map(n=>n.textContent)`);check('Search finds a hand by number',searched.includes('#5'),searched);
+    // While searching, a game's heading still closes and opens it.
+    const flip=async()=>{await p.eval(`document.querySelector('.game-toggle').click()`);await sleep(200);return p.eval(`({open:document.querySelector('.game-toggle').getAttribute('aria-expanded'),rows:document.querySelectorAll('.list .row').length})`);};
+    const shutSearch=await flip(),openSearch=await flip();
+    check('While searching, a game’s heading still closes and opens it',shutSearch.open==='false'&&shutSearch.rows===0&&openSearch.open==='true'&&openSearch.rows>0,{shutSearch,openSearch});
     await p.eval(`(()=>{const s=document.getElementById('search');s.value='flush draw';s.dispatchEvent(new Event('input'))})()`);await sleep(350);
     const byNote=await p.eval(`[...document.querySelectorAll('.list .row .num')].map(n=>n.textContent)`);check('Search finds a hand by its note',byNote.length===1&&byNote[0]==='#5',byNote);
     await p.eval(`(()=>{const s=document.getElementById('search');s.value='zzzz-no-match';s.dispatchEvent(new Event('input'))})()`);await sleep(350);
     const empty=await p.eval(`document.querySelector('.list-empty')?.textContent||''`);check('Empty search shows a clear “no hands match” state',/No hands match/.test(empty),empty);
     await clickJ(p,'[data-act="clear-filters"]');await sleep(300);
     // Model check on the captured river decision (real WASM solver via the fixture worker).
-    await pickHand(p,5);await clickJ(p,'[data-act="last"]');await sleep(200);
-    await p.eval(`[...document.querySelectorAll('.decision')].at(-1).click()`);await sleep(200);await clickJ(p,'[data-act="analyze"]');
-    await p.waitFor(`!document.querySelector('.analysis .progress')&&!!document.querySelector('.analysis .verdict,.analysis .state-title')`,{timeout:60000});
-    const verdict=await p.eval(`document.querySelector('.analysis .verdict')?.textContent||document.querySelector('.analysis .state-title')?.textContent`);
-    check('Model check returns a solver strategy for a captured river decision',/Bet|Check|All-in/.test(verdict),verdict);
+    await pickHand(p,5);await p.eval(`document.activeElement?.blur()`);await p.key('End');await sleep(250);
+    await p.eval(`[...document.querySelectorAll('.decision')].at(-1).click()`);await sleep(200);
+    // No button to press: the decision on screen is worked out on its own.
+    const noButton=await p.eval(`!document.querySelector('.analysis [data-act="analyze"]:not(details [data-act])')`);
+    await p.waitFor(`!document.querySelector('.analysis .progress')&&!!document.querySelector('.analysis .verdict:not(.quiet),.analysis .state-title')`,{timeout:90000});
+    const read=()=>p.eval(`({verdict:document.querySelector('.analysis .verdict')?.textContent||document.querySelector('.analysis .state-title')?.textContent,you:document.querySelector('.analysis .you')?.textContent||'',state:[...document.querySelectorAll('.decision .state')].at(-1)?.textContent||''})`);
+    const verdict=await read();
+    check('Your river decision is worked out on its own, with a solver strategy',noButton&&/Bet|Check|All-in/.test(verdict.verdict),verdict);
+    // Choosing a decision rewinds to that moment, so with results hidden what you did shows once the replay passes it.
+    check('With results hidden, choosing a decision rewinds to it and keeps what you did hidden',!verdict.you,verdict);
+    await p.eval(`document.activeElement?.blur()`);for(let i=0;i<3&&!(await read()).you;i++){await p.key('ArrowRight');await sleep(200);}
+    const youShown=await read();
+    check('…and stepping past your action shows it next to Atlas’s play, in words',/^You checked/.test(youShown.you)&&/Matches Atlas|In Atlas’s mix|Differs from Atlas/.test(youShown.state),youShown);
     await p.eval(`document.querySelector('.analysis').scrollIntoView({block:'center'})`);await sleep(200);
     await shot(p,'Journal desktop-1440x900 3 model check','Journal: captured river decision analysed with the real local solver; frequencies, ΔEV and convergence.');
     // Keyboard: arrows step, J/K change hands, slash focuses search.
-    await p.eval(`document.activeElement.blur()`);await clickJ(p,'[data-act="first"]');await p.key('ArrowRight');await p.key('ArrowRight');
-    const stepped=await p.eval(`document.getElementById('step-count').textContent`);check('Arrow keys step the replay',/Step 3/.test(stepped),stepped);
+    await p.eval(`document.activeElement.blur()`);await p.key('Home');await p.key('ArrowRight');await p.key('ArrowRight');
+    const stepped=await p.eval(`document.getElementById('scrubber').getAttribute('aria-valuetext')`);check('Arrow keys step the replay',/Step 3/.test(stepped),stepped);
     // Hide results on: a press keeps the thumb under the pointer, and small wiggles never run the hand forward.
-    {await clickJ(p,'[data-act="first"]');await sleep(300);
+    {await p.eval(`document.activeElement?.blur()`);await p.key('Home');await sleep(300);
       const gh=await p.eval(`(()=>{const t=document.querySelector('#scrubber .track').getBoundingClientRect();return {left:t.left,width:t.width,y:t.top+t.height/2};})()`);
       const x=gh.left+gh.width*.85;await p.mouse('mouseMoved',x,gh.y);await p.mouse('mousePressed',x,gh.y);await sleep(250);
       const held=await p.eval(`(()=>{const s=document.getElementById('scrubber'),th=s.querySelector('.thumb').getBoundingClientRect();return {step:s.getAttribute('aria-valuenow'),thumb:th.left+th.width/2};})()`);
@@ -622,7 +684,7 @@ async function journalFeatures(b){
       const after=await p.eval(`document.getElementById('scrubber').getAttribute('aria-valuenow')`);await p.mouse('mouseReleased',x,gh.y);await sleep(400);
       check('Hide results: pressing the scrubber keeps the thumb under the pointer, and wiggling never runs ahead',Math.abs(held.thumb-x)<=gh.width/8+2&&Math.abs(Number(after)-Number(held.step))<=1,{x,held,after});}
     // Scrubber: clicks land on the nearest step, marks sit exactly under the thumb, drags follow the pointer, keys work on the slider.
-    await clickJ(p,'#shield');await sleep(300);await clickJ(p,'[data-act="last"]');await sleep(300);
+    await clickJ(p,'#shield');await sleep(300);await p.eval(`document.activeElement?.blur()`);await p.key('End');await sleep(300);
     const geo=()=>p.eval(`(()=>{const s=document.getElementById('scrubber'),t=s.querySelector('.track').getBoundingClientRect(),th=s.querySelector('.thumb').getBoundingClientRect();return {left:t.left,width:t.width,y:t.top+t.height/2,thumb:th.left+th.width/2,now:+s.getAttribute('aria-valuenow'),max:+s.getAttribute('aria-valuemax'),marks:[...new Set([...s.querySelectorAll('.mark')].map(m=>{const r=m.getBoundingClientRect();return Math.round((r.left+r.width/2)*10)/10;}))],dragging:s.classList.contains('still'),transition:getComputedStyle(s.querySelector('.thumb')).transitionProperty};})()`);
     const g=await geo();
     await p.clickAt(g.left+g.width*.5,g.y);await sleep(450);const half=await geo();
@@ -639,6 +701,11 @@ async function journalFeatures(b){
     await p.eval(`document.getElementById('scrubber').focus()`);await p.key('End');await sleep(250);const kEnd=await geo();await p.key('Home');await sleep(250);const kHome=await geo();await p.key('ArrowRight');await sleep(250);const kNext=await geo();
     check('Slider keys: End, Home and arrows',kEnd.now===kEnd.max&&kHome.now===1&&kNext.now===2,{end:kEnd.now,home:kHome.now,next:kNext.now});
     await clickJ(p,'[data-street="turn"]');await sleep(250);const street=await p.eval(`document.querySelector('.stage .street').textContent`);check('Street buttons jump to that street',street==='Turn',street);
+    // Results showing: a hand opens at its end with the whole board, rows carry their board, and the game its total.
+    await pickHand(p,4);await pickHand(p,5);
+    const ending=await p.eval(`({board:document.querySelectorAll('.stage .board .pc:not(.pc-void)').length,result:document.querySelector('.now .result')?.textContent||'',row:document.querySelector('.row[aria-current="true"] .board-ci')?.textContent||'',net:document.querySelector('.game-net')?.textContent||''})`);
+    check('With results showing, a hand opens at its end with the whole board',ending.board===5&&/won 20/.test(ending.result),ending);
+    check('With results showing, each row shows its board and the game its total',ending.row.length>0&&/^[+−]\d/.test(ending.net),ending);
     await clickJ(p,'#shield');await sleep(300);
     await p.key('j',{text:'j'});await sleep(500);const jk=await p.eval(`document.querySelector('.hand-title .hn').textContent`);check('J opens the next (older) hand',/4/.test(jk),jk);
     await p.key('/',{text:'/'});const focused=await p.eval(`document.activeElement.id`);check('Slash focuses search',focused==='search',focused);
@@ -657,18 +724,33 @@ async function journalStress(b){
     let p;
     try{p=await journal(b,size,'?stress=400');
       const total=await p.eval(`document.getElementById('count').textContent`);check(`Stress ${size.name}: library loaded`,/400/.test(total),total);
+      // Each table is its own game, named and counted, and only the newest game starts open.
+      const games=await p.eval(`[...document.querySelectorAll('.game-toggle')].map(g=>({open:g.getAttribute('aria-expanded'),name:g.querySelector('.game-name').textContent,sub:g.querySelector('.game-sub').textContent,rows:document.getElementById(g.getAttribute('aria-controls')).querySelectorAll('.row').length}))`);
+      check(`Stress ${size.name}: the three tables are three games, each with its hand count`,games.length===3&&games.every(g=>/\d+ hands/.test(g.sub))&&games.reduce((n,g)=>n+Number(g.sub.match(/([\d,]+) hands/)[1].replace(/,/g,'')),0)===400,games);
+      check(`Stress ${size.name}: only the newest game starts open`,games[0].open==='true'&&games[0].rows>0&&games.slice(1).every(g=>g.open==='false'&&g.rows===0),games.map(g=>g.open+' '+g.rows));
+      // Open every game, then the long list scrolls cleanly and “Show more” reaches the last hand.
+      for(let i=1;i<games.length;i++){await p.eval(`document.querySelectorAll('.game-toggle')[${i}].click()`);await sleep(250);}
+      const opened=await p.eval(`[...document.querySelectorAll('.game-toggle')].every(g=>g.getAttribute('aria-expanded')==='true')`);check(`Stress ${size.name}: a game’s heading opens it`,opened,opened);
       const scroller=size.narrow?'document.scrollingElement':`document.getElementById('list')`;
       for(const y of [0,2400,6000,12000]){await p.eval(`${scroller}.scrollTop=${y}`);await sleep(250);await listAsserts(p,`Stress ${size.name} at scroll ${y}`);}
       if(!size.narrow)await shot(p,'Journal stress 1 desktop scrolled','Journal: simulated 400-hand library with long table names, multi-tabling and 8-digit stacks, scrolled mid-list.');
       await p.eval(`${scroller}.scrollTop=${scroller}.scrollHeight`);await sleep(300);
       const more=await clickJ(p,'.list .more');await sleep(500);
       const count=await p.eval(`document.querySelectorAll('.list .row').length`);check(`Stress ${size.name}: “Show more” extends the list`,more&&count===400,count);
+      await p.eval(`document.querySelectorAll('.game-toggle')[1].click()`);await sleep(300);
+      const closed=await p.eval(`(()=>{const g=document.querySelectorAll('.game-toggle')[1];return {open:g.getAttribute('aria-expanded'),rows:document.getElementById(g.getAttribute('aria-controls')).querySelectorAll('.row').length};})()`);
+      check(`Stress ${size.name}: a game’s heading closes it again`,closed.open==='false'&&closed.rows===0,closed);
+      await p.eval(`${scroller}.scrollTop=0`);await sleep(200);
       await listAsserts(p,`Stress ${size.name} after show more`);
       if(size.narrow){await p.eval(`${scroller}.scrollTop=0`);await sleep(200);await shot(p,'Journal stress 2 mobile library','Journal, 390×844: stress library list view.');
         await p.eval(`document.querySelector('.list .row').click()`);await p.waitFor(`document.getElementById('app').dataset.view==='hand'`);await sleep(300);
         await pageAsserts(p,'Stress mobile hand');await shot(p,'Journal stress 3 mobile hand','Journal, 390×844: stress hand detail with a long table name.');
         await clickJ(p,'[data-act="back"]');await sleep(400);const view=await p.eval(`document.getElementById('app').dataset.view`);check('Mobile back button returns to the list',view==='library',view);}
-      else{await p.eval(`document.querySelector('.list .row').click()`);await sleep(500);await clickJ(p,'#theme');await sleep(300);await pageAsserts(p,'Stress desktop night');await shot(p,'Journal stress 4 night theme','Journal: Night theme on the stress library.');}
+      else{await p.eval(`document.querySelector('.list .row').click()`);await sleep(500);
+        // The theme lives in Archive, under Display.
+        await clickJ(p,'#open-archive');await sleep(300);await clickJ(p,'[data-pref="theme"][data-value="night"]');await sleep(200);await p.key('Escape');await sleep(300);
+        const night=await p.eval(`document.documentElement.dataset.theme`);check('Night theme from Archive → Display',night==='night',night);
+        await pageAsserts(p,'Stress desktop night');await shot(p,'Journal stress 4 night theme','Journal: Night theme on the stress library.');}
     }catch(e){check(`Stress ${size.name}: scenario completed`,false,e.message);if(p)await shot(p,`Journal stress ${size.file} FAILED`,'failure state').catch(()=>{});}
     if(p){check(`Stress ${size.name}: no page errors`,!p.errors.length,p.errors.slice(0,3));await p.close();}
   }
@@ -679,7 +761,7 @@ if(captureDir)await mkdir(captureDir,{recursive:true});
 const started=Date.now();let chromePath='';
 // Each group gets its own throwaway profile so fixture state from one group never affects another.
 try{
-  for(const group of [hudScenarios,hudStates,hudLargeText,hudDealing,hudLifecycle,hudFullTable,hudAdvice,hudDock,hudNarrowLong,journalScenarios,journalFeatures,journalStress]){
+  for(const group of [hudScenarios,hudStates,hudLargeText,hudDealing,hudLifecycle,hudFullTable,hudAdvice,hudReview,hudDock,hudNarrowLong,journalScenarios,journalFeatures,journalStress]){
     const browser=await launch();chromePath=browser.chrome;
     try{await group(browser);}catch(e){check(`${group.name}: group completed`,false,e.message);}finally{await browser.close();}
   }

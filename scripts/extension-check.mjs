@@ -87,6 +87,8 @@ try{
   await p.waitFor(`${HUD}.querySelectorAll('.hrow').length>0`,{timeout:20000});
   await shot(p,'Extension 5 HUD hands tray','Real extension: hands recorded in this test profile, with local-only status (no cloud connection in the sanitized copy).');
   const before=new Set((await browser.conn.send('Target.getTargets')).targetInfos.map(t=>t.targetId));
+  // Anything solved after this moment could have been worked out by the journal itself, not recorded live.
+  const openedAt=Date.now();
   await hudClick(p,'.hrow');
   let review=null;for(let i=0;i<40&&!review;i++){const {targetInfos}=await browser.conn.send('Target.getTargets');review=targetInfos.find(t=>!before.has(t.targetId)&&t.type==='page'&&t.url.includes('/review.html'));if(!review)await sleep(250);}
   check('HUD hand row opens the journal deep-linked to that hand',!!review&&/[?&]hand=/.test(review.url),review?.url);
@@ -103,10 +105,13 @@ try{
   await j.waitFor(`document.querySelector('.hand-title .hn')?.textContent.includes('8')`,{timeout:10000});
   await j.eval(`document.querySelector('#shield').click()`);await sleep(300);
   await j.waitFor(`!!document.querySelector('.decision')`,{timeout:10000});
+  await j.waitFor(`[...document.querySelectorAll('.decision .state')].some(s=>/Complex|Atlas/.test(s.textContent))`,{timeout:30000}).catch(()=>{});
   const saved=await j.eval(`[...document.querySelectorAll('.decision .state')].map(s=>s.textContent)`);
-  await j.eval(`document.querySelector('.decision .state.solved')?.closest('.decision')?.click()`);await sleep(300);
+  await j.eval(`[...document.querySelectorAll('.decision')].find(d=>/Complex|Atlas/.test(d.querySelector('.state')?.textContent||''))?.click()`);await sleep(300);
   const shown=await j.eval(`document.querySelector('.analysis .verdict')?.textContent||''`);
-  check('Live solver result was recorded with the captured decision and shows in the journal',saved.includes('Solved')&&/Bet|Check|All-in|Call|Raise|Fold/.test(shown),{saved,shown});
+  const stored=await j.eval(`(async()=>{const key=new URL(location.href).searchParams.get('hand');const r=await chrome.runtime.sendMessage({type:'archive:get',key});return (r?.result?.snapshots||[]).filter(s=>s.yourTurn&&s.analysis?.supported).map(s=>({method:s.analysis.method||'solver',solvedAt:s.analysis.solvedAt||0}));})()`);
+  const live=stored.filter(a=>a.method==='solver'&&a.solvedAt&&a.solvedAt<openedAt);
+  check('Live solver result was recorded with the captured decision and shows in the journal',live.length>0&&saved.some(s=>/Complex|Matches Atlas|In Atlas’s mix|Differs from Atlas/.test(s))&&/Bet|Check|All-in|Call|Raise|Fold/.test(shown),{saved,shown,stored,openedAt});
   await shot(j,'Extension 6 journal recorded hand','Real extension journal (chrome-extension:// page in the isolated test profile): hand #8 with the live solve recorded at the decision.');
   await j.viewport(390,844);await sleep(500);await shot(j,'Extension 7 journal mobile','Real extension journal at 390×844.');
   await p.viewport(390,844);await sleep(1500);await shot(p,'Extension 8 HUD mobile','Real extension HUD at 390×844: one-line ticker above the table.');

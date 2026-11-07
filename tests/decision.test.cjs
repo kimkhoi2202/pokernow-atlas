@@ -188,3 +188,18 @@ test('a shove bigger than your stack is an all-in of your stack, which the solve
   const kinds=JSON.parse(s.finish()).map(c=>c.kind).sort();s.free();
   assert.deepEqual(kinds,['call','fold']);
 });
+test('in the browser, a live spot is solved before queued background work, after the solve already running',async()=>{
+  const vm=require('node:vm'),context={Date,AtlasHistory:H,PokerAtlas:A,AtlasDecision:D,chrome:{},Promise,setTimeout};
+  vm.runInNewContext(readFileSync(require('node:path').join(__dirname,'../extension/solver-service.js'),'utf8'),context);
+  const order=[],job=(name,ms)=>()=>new Promise(resolve=>setTimeout(()=>{order.push(name);resolve(name);},ms));
+  // A background solve is running; two more background solves and then a live spot arrive while it runs.
+  const running=context.browserTurn(job('background 1',40),true);
+  const queued=[context.browserTurn(job('background 2',5),true),context.browserTurn(job('background 3',5),true)];
+  await new Promise(r=>setTimeout(r,5));
+  const live=context.browserTurn(job('live',5),false);
+  assert.equal(await live,'live');await Promise.all([running,...queued]);
+  assert.deepEqual(order,['background 1','live','background 2','background 3']);
+  // A failure is passed to its caller and the queue moves on.
+  const failed=context.browserTurn(()=>Promise.reject(new Error('worker died')),false),after=context.browserTurn(job('next',1),true);
+  await assert.rejects(failed,/worker died/);assert.equal(await after,'next');
+});

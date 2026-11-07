@@ -14,7 +14,9 @@ project = Path(__file__).resolve().parents[2]
 os.chdir(project)
 FIXTURE_RUNTIME = ['/extension/error-log.js', '/extension/history-db.js', '/extension/recorder.js', '/extension/preflop-data.js', '/extension/pushfold-data.js', '/extension/preflop.js', '/extension/multiway.js', '/extension/solver-service.js', '/tests/preview/runtime.js']
 HERO, VILLAIN = '"Atlas Test @ yBVkcZtgdn"', '"River Test @ lYoq2R_pgH"'
-STREETS = {6: 'flop', 7: 'turn', 8: 'river', 9: 'bet', 10: 'preflop', 11: 'multi', 12: 'ahead'}
+STREETS = {6: 'flop', 7: 'turn', 8: 'river', 9: 'bet', 10: 'preflop', 11: 'multi', 12: 'ahead', 13: 'bet'}
+# Lines a QA step adds to a hand's log after it was dealt (your own action, for the review): /qa/act?hand=13&line=…
+EXTRA = {}
 THIRD = '"Third Seat @ t3rdPlayer"'
 
 
@@ -62,6 +64,7 @@ def hand_log(number):
         lines += [f'{HERO} checks', 'Turn: 8♥, 9♦, 8♠ [A♥]', f'{VILLAIN} checks']
     if street in ('river', 'bet'):
         lines += [f'{HERO} checks', 'River: 8♥, 9♦, 8♠, A♥ [2♥]', f'{VILLAIN} bets 30' if street == 'bet' else f'{VILLAIN} checks']
+    lines += EXTRA.get(number, [])
     base = 179284900000000 + number * 1000000
     return [{'msg': msg, 'createdAt': str(base + i)} for i, msg in enumerate(lines)][::-1]
 
@@ -89,6 +92,16 @@ class Handler(SimpleHTTPRequestHandler):
         if path.startswith('/games/'):
             html = (project / 'tests/preview/index.html').read_text().replace('<!--ATLAS-CONTENT-SCRIPTS-->', content_scripts())
             self.send_bytes(html.encode(), 'text/html; charset=utf-8')
+            return
+        if path == '/qa/act':
+            query = parse_qs(urlparse(self.path).query)
+            number = int(query.get('hand', ['0'])[0])
+            if number == 13:
+                if 'reset' in query:
+                    EXTRA.pop(number, None)
+                else:
+                    EXTRA.setdefault(number, []).append(query.get('line', [''])[0])
+            self.send_bytes(json.dumps(EXTRA.get(number, [])).encode(), 'application/json')
             return
         if path.startswith('/api/games/'):
             number = int(parse_qs(urlparse(self.path).query).get('hand_number', ['1'])[0])

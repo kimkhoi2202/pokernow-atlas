@@ -1,3 +1,80 @@
+# Atlas 1.9.0: your decisions between turns, and a simpler journal — November 6, 2026
+
+The user asked for two things. First: "even if I folded, it should still show the action that I should have taken so that I know whether what I did is right or not", and arrows to "go back and forth … to see the previous actions (pre-flop, flop, turn, river, etc.) and previous hand … live in a match because sometimes, I just make decisions before the bot would have time to calculate everything." Second, through the emil-design process, a simpler and sleeker journal: "this hand history bar doesn't separate out the game, making it super confusing", and "I couldn't see the board … Can the bot even see the board?"
+
+## What the journal showed
+
+- **Games were not separated.** The index grouped hands by day and table, under a 13-px caption. But every game was titled *PokerNow table*: the recorder reads `.owner-table-name`, which PokerNow does not have, and falls back to that string. Two games on the same day therefore looked like one list, with hand numbers starting over partway down.
+- **The board looked missing.** In the user's hand #14 (an all-in preflop with a full run-out), the replay opened at step 1. There, the stage showed five filled grey placeholders, which look like blank cards. The board appeared only after stepping to the flop, and in the action list below the fold. The recorder and the solver always had the board: each street's cards come from PokerNow's log ("Flop: [K♦, 9♣, 4♥]") and from the table.
+
+## What changed
+
+- **Card: your decisions between turns.**
+  - When your turn ends, or you fold, the card keeps the decision you just made: where it was, Atlas's play and what you did, in one sentence shared with the journal (`U.youVsAtlas`).
+  - **←** and **→** step through up to 60 decisions from the last 25 hands at the table. They are not active on your turn, while you type, or on Atlas's own arrow controls.
+  - A decision made before Atlas had advice is worked out between turns (`atlas:decision-review`). It runs as a background job, which the helper refuses while a live solve runs ("your current spot comes first"); the card asks again after four seconds.
+  - Right after a turn, the review stays hidden until the list has been reloaded (`reviewFresh`), so the card never shows the decision before the one just made.
+- **Live spots first, one past decision at a time.**
+  - The browser solver ran one solve at a time, in order of arrival. Stepping back through six decisions queued up to six background solves. The decision on screen waited behind the ones skipped past, and a live spot on your next turn would have waited behind all of them.
+  - `solver-service.js` now keeps two queues (`browserTurn`): live jobs run before queued background jobs (journal and card reviews), and a running job finishes first.
+  - The card asks for one past decision at a time, 0.5 seconds after you stop on it (`checkReviewSoon`), and then for whichever decision is on screen.
+- **Card fix: answers that landed on a stale list.** Found by the capture: *A decision made before Atlas had advice is worked out between turns* failed in 2 of 3 runs, even with a 120-second wait. A timing trace showed the solve answering after 18.9 seconds while the card stayed on *Working this spot out…*. The card reloads its decision list on log updates, which replaces every object. The answer was written to the old object, and the reloaded list had none until the next reload. Answers are now matched by decision id, and a reload carries over answers already received. Afterwards: 5 of 5 runs passed, worked out in about 18 seconds.
+- **Card fix.** The sentence's tone classes are now prefixed (`v-same`, `v-mix`, `v-differs`). A bare `mix` picked up the strategy bar's style (0.4em tall, overflow hidden), so the line for a play that was part of Atlas's mix could not be read. The journal had the same clash during the build and uses the same prefix.
+- **Journal: games.**
+  - Hands are grouped into sittings: one table, with a new game after a gap of more than three hours.
+  - A game is named by its start time (*Game at 7:46 PM*), or by its real name when one was read. Its heading gives the day, the hand count and, with results showing, the total.
+  - Games are `h2 > button[aria-expanded]` disclosures. The game you are on starts open. While searching or filtering, every game with a match opens, and its heading still closes it. → and ← open and close a game from the keyboard. J/K walk through closed games and open them.
+  - The table filter is gone.
+- **Journal: the board.**
+  - With results showing, rows show the final board, and a hand opens at its last step, with the whole board and the result.
+  - Undealt streets are dashed outlines instead of filled grey cards.
+  - With Hide results on, rows show no board and no result, and a hand opens at step 1, as before.
+- **Journal: your decisions.**
+  - *Model check* became **Your decisions**, above Notes.
+  - The hand's decisions are worked out automatically, one at a time, starting with the one on screen. A spot waiting for the solver is asked again after four seconds, as often as it takes. A failure is retried once after eight seconds. An unsupported spot is final.
+  - Each row says *Matches Atlas*, *In Atlas’s mix* or *Differs from Atlas* (from `U.verdictOf`) once the replay has passed your action. Choosing a decision takes the replay to that moment.
+  - *Solve again* sits under Assumptions.
+  - Decision items now carry their replay step and your action's step (`reviewItems`: `point`, `step`, `did.step`). This keeps what you did hidden with results hidden until the replay passes it.
+- **Journal: removed.**
+  - The *Reviewed* toggle and the *To review* filter. Stored `reviewed` flags are kept and not shown.
+  - The masthead theme button. The theme stays in Archive → Display.
+  - First and last buttons, and the step counter. Home and End still work, and *End of hand* jumps to the end.
+  - The long note prompts. The placeholder is one line.
+  - *Try again* after a failed load: the journal retries on its own, 2 seconds doubling to 30.
+  - Export moved into Hand details.
+- **Polish.**
+  - Buttons press to `scale(.96)`. Hover fills fade in over 150 ms, and transitions are off for the two frames of a theme change.
+  - The street buttons have 40-px hit areas, and replay buttons are 40 px (44 px for play).
+  - Short text uses `text-wrap: pretty`, and long game names stop at two lines, with the full name in a tooltip.
+
+## Design review (emil-design: foundations + typography → polish → review)
+
+| Before | After | Why |
+| --- | --- | --- |
+| Games grouped under a 13-px caption, all titled *PokerNow table* | A game per sitting, named by start time, with day, count and total; disclosure headings | Hierarchy: the game is the unit a player remembers. A name that repeats separates nothing. |
+| Five filled grey placeholders at preflop; the board only after stepping | Board in each row; the hand opens at its end when results show; dashed slots for undealt streets | A filled card shape reads as a card that failed to load. An outline reads as "not dealt yet". |
+| *Analyze decision* button per decision | Worked out automatically, one at a time | The user asked for recovery and work to happen without clicks. |
+| Star, Reviewed, Export, newer, older | Star, newer, older; Export in Hand details | One clear action. Rarely used actions recede. |
+| Five transport buttons, scrubber, step counter | Previous, play, next, scrubber, streets and *End of hand* | Hierarchy is subtraction. The street buttons already jump. |
+| Three paragraphs of placeholder prompts in Notes, above the model | One-line placeholder; Your decisions first | The model's verdict is the page's main content. |
+| Bare `mix` tone class on the review sentence | `v-mix` | It collided with the strategy bar, which hid the sentence. |
+| Game headings inert while searching | They close and open while searching too | Inert controls that look interactive are a correctness bug. |
+
+Review verdict after fixes: **ship it**. Remaining nits, not changed in this release:
+- The scrubber thumb and fill still animate `left` and `width`, as before.
+- The theme can flash Paper for a frame on first load, because extension pages cannot run inline scripts.
+
+## Validation
+
+- `npm test`: 80 tests pass. New tests cover the shared sentence, each decision's replay step, and live-first browser solving (a live job runs after the running background job and before queued ones; a failure reaches its caller and the queue continues).
+- `scripts/ui-check.mjs`: 718 checks pass, 0 fail. New scenario: *1.9: your decisions, reviewed between turns* (2000×977, 11 checks). Updated: the not-your-turn check allows a past decision only inside its labelled review. Journal checks now cover games (three tables become three games with their hand counts; only the newest starts open; headings open and close, also while searching), boards and results hidden in rows with results hidden, opening at the end with the whole board, automatic decisions with what you did, and the night theme from Archive → Display.
+- `scripts/extension-check.mjs`: 14 checks pass, 0 fail. The journal now works out unsolved decisions itself, which could hide a failure to save the live answer. So the check now requires the saved river analysis to have been solved before the journal was opened.
+- Before release, the user's on-disk logs showed:
+  - Their Chrome still ran Atlas 1.8.0. Every line was tagged 1.8.0, including the 7:45 PM "Invalid all-in amount" warning that 1.8.1 fixed.
+  - The helper solved flops in 1.7 to 2.7 seconds, converged.
+  - One PokerNow rate-limit refusal at 8:31 PM was retried automatically.
+- Not tested: the installed copy in the user's own Chrome. The extension-check profile loads a sanitized copy; `chrome-extension://` pages in the user's profile are not automated.
+
 # Atlas 1.8.1: the card grows out of the Atlas button at every table size — November 6, 2026
 
 After 1.8.0, the user asked why the card was not at the bottom right of a full-table window. They then reversed 1.7.3's corner: "It doesn't matter if there are more people at the table, Atlas should be expanding from the icon for me like the normal UI that we've been having for the heads up games." They also asked whether a loaded Atlas updates inside a live game, how to tell that the Mac helper runs, and that the error log really be written.

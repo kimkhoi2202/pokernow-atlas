@@ -124,6 +124,30 @@
   // The grid's key: each play with its tone.
   const gridKey=actions=>{const tones=gridTones(actions);return `<p class="gkey">${actions.map((a,j)=>`<span><span class="sw tone-${tones[j]}"></span>${esc(gridAction(a))}</span>`).join('')}</p>`;};
 
+  /* ---------- Your decisions, reviewed ----------
+   * didLabel: what you did, in the card's words. verdictOf: the share of the advice that took the same kind of action
+   * (bets, raises and all-ins count together): 'same' at 90% or more, 'mix' from 10%, otherwise 'differs'. */
+  function didLabel(did,toCall=0){
+    if(!did)return '';
+    if(did.allin&&did.kind!=='calls')return 'went all-in';
+    return {folds:'folded',checks:'checked',calls:toCall>0?'called '+num(toCall):'called',bets:'bet '+num(did.amount),'raises to':'raised to '+num(did.amount)}[did.kind]||did.kind;
+  }
+  // Atlas's play as a verb phrase ("call 175", "go all-in"), and what you did next to it, in one sentence that the
+  // card and the journal share: "You folded. Atlas would call 30."
+  const would=label=>/^all-in/i.test(label)?'go all-in':String(label||'').replace(/^./,c=>c.toLowerCase());
+  function youVsAtlas(item,view,v){
+    const did=`You ${didLabel(item.did,item.toCall)}`;
+    if(!v||!view)return did+'.';
+    return v.tone==='same'?`${did}: the same as Atlas.`:v.tone==='mix'?`${did}: part of Atlas’s mix (${share(v.share)}).`:`${did}. Atlas would ${would(view.top.label)}.`;
+  }
+  function verdictOf(item){
+    const a=item?.analysis,did=item?.did;if(!a?.supported||!Array.isArray(a.choices)||!did)return null;
+    const kind={folds:'fold',checks:'check',calls:'call',bets:'bet','raises to':'raise'}[did.kind],mine=did.allin&&kind!=='call'?'allin':kind;
+    const group=k=>['bet','raise','allin'].includes(k)?'aggressive':k;
+    const share=a.choices.filter(c=>group(c.kind)===group(mine)).reduce((n,c)=>n+(c.frequency||0),0);
+    return {mine,share,tone:share>=.9?'same':share>=.1?'mix':'differs'};
+  }
+
   /* A line's share of the strategy at a glance: whole percentages, with a decimal near either end, so it never
    * rounds up to 100% or down to 0%. Only a truly pure line (exactly 100%) shows no number. */
   const freq=f=>!Number.isFinite(f)||f>=1?'':f>=.995||f<.0095?share(f):Math.round(f*100)+'%';
@@ -251,6 +275,6 @@
 
   // How each recommendation was made, in the words the HUD and journal use.
   const METHOD={solver:'Complex',simple:'Simple',chart:'Chart',multiway:'Multiway'};
-  const api={METHOD,esc,num,signed,pct,share,NA,freq,evText,sizes,rangeSource,longNumber,MINUS,SUIT,valid,cardText,cardName,card,cards,cardsInline,icon,choiceLabel,strategy,reason,metricView,sampleNote,dateTime,timeOnly,dayLabel,ago,morph,handGrid,gridKey,gridIndex,gridName,gridTones,gridAction};
+  const api={METHOD,esc,num,signed,pct,share,NA,freq,evText,sizes,rangeSource,longNumber,MINUS,SUIT,valid,cardText,cardName,card,cards,cardsInline,icon,choiceLabel,strategy,reason,metricView,sampleNote,dateTime,timeOnly,dayLabel,ago,morph,handGrid,gridKey,gridIndex,gridName,gridTones,gridAction,didLabel,verdictOf,would,youVsAtlas};
   if(typeof module!=='undefined')module.exports=api;else root.AtlasUI=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

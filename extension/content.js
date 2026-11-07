@@ -35,6 +35,13 @@
   const announcedScope=new Set();
   // The Mac helper (native app) unlocks flop solves and bigger trees; checked at start and every minute.
   let helper=null,errorLog=null;
+  /* ---------- Your decisions, reviewed between turns ----------
+   * After you act (or fold), the card keeps the advice for the decision you just made and says whether your play
+   * matched; ← and → (or ‹ ›) step through your earlier decisions this hand and in earlier hands at this table.
+   * reviewAt is the decision on screen; -1 follows the newest. A decision you made before Atlas finished is worked
+   * out afterwards, one at a time, and never while it is your turn. */
+  // reviewFresh: the list was loaded after your last turn ended, so its newest item is the decision you just made.
+  let reviewItems=[],reviewAt=-1,reviewHand=null,reviewTimer=0,reviewFresh=false,reviewBusy=false,reviewDwell=0;const reviewAsked=new Set();
   const version=(()=>{try{return chrome.runtime.getManifest().version;}catch{return '';}})();
   // Failures go to Atlas's error log in the background (Settings → Error log). The same message is sent at most
   // once a minute from this tab; the log counts repeats.
@@ -115,6 +122,23 @@
     const ctx=narrow?`<span class="ctx">${inner}</span>`:`<div class="ctx" data-drag tabindex="0" role="group" aria-roledescription="move handle" aria-label="${esc(ctxText(m)||'PokerNow Atlas')}. Move the panel with the arrow keys, or drag" title="Drag to move">${inner}</div>`;
     return `<header class="bar">${ctx}${m.cards.length?`<span class="hole">${U.cardsInline(m.cards)}</span>`:''}${narrow?`<button class="ib" data-act="sheet-close" aria-label="Collapse to one line">${icon('collapse')}</button>`:''}<button class="ib" data-act="minimize" aria-label="Minimize Atlas" title="Minimize (Esc)">${icon('minus')}</button></header>`;
   }
+  const reviewShown=m=>['waiting','folded','between'].includes(m.phase)&&reviewFresh&&reviewItems.length>0;
+  const currentReview=()=>reviewItems.length?reviewItems[reviewAt>=0?Math.min(reviewAt,reviewItems.length-1):reviewItems.length-1]:null;
+  const STREET_NAME={preflop:'Preflop',flop:'Flop',turn:'Turn',river:'River'};
+  function reviewHTML(){
+    const item=currentReview();if(!item)return '';
+    const n=reviewItems.length,i=reviewAt>=0?Math.min(reviewAt,n-1):n-1,a=item.analysis,view=a?.supported?U.strategy(a,item.toCall,item.pot):null,v=U.verdictOf(item);
+    const where=`#${item.number} ${STREET_NAME[item.street]||''}${item.toCall>0?`, facing ${num(item.toCall)}`:''}`;
+    const nav=`<div class="rnav"><button class="ib" data-act="review-prev" aria-label="Earlier decision" title="Earlier decision (←)" ${i<=0?'disabled':''}>${icon('prev')}</button><span class="rpos"><span>${esc(where)}</span>${item.hole?.length?`<span class="hole">${U.cardsInline(item.hole)}</span>`:''}</span><button class="ib" data-act="review-next" aria-label="Later decision" title="Later decision (→)" ${i>=n-1?'disabled':''}>${icon('next')}</button></div>`;
+    let body;
+    if(view){const f=U.freq(view.top.frequency);
+      body=`<p class="verdict"><span>${esc(view.top.label)}</span>${f?`<small>${f}</small>`:''}</p><p class="detail"><b>${esc(U.METHOD[view.method]||'Complex')}.</b> ${esc(view.method==='solver'?(view.converged?'Solved strategy for this spot.':'Did not converge; a rough guide.'):view.why||'')}</p>`;}
+    else if(a&&!a.supported)body=`<p class="verdict quiet">No advice for this spot</p><p class="detail">${esc(U.reason(a.reason).detail)}</p>`;
+    else body=`<p class="verdict quiet">${reviewAsked.has(item.id)?'Working this spot out…':'Not worked out yet'}</p><p class="detail">You acted before Atlas finished. It works the spot out between turns, from what was known then.</p>`;
+    const you=item.did?U.youVsAtlas(item,view,v):'Your action is not in PokerNow’s log yet.';
+    // The tone class is prefixed: a bare "mix" would pick up the strategy bar's style and hide the line.
+    return `<section class="review" data-key="review" aria-label="Your decision, reviewed">${nav}${body}<p class="you${v?' v-'+v.tone:''}">${esc(you)}</p></section>`;
+  }
   function liveHTML(m){
     const quiet=(title,detail='')=>`<p class="verdict quiet">${esc(title)}</p>${detail?`<p class="detail">${detail}</p>`:''}`;
     const scopeNote=!m.postflop?'Atlas shows its preflop chart when the action reaches you.':m.inHand>2?'Three or more players: Atlas weighs each play against every range when the action reaches you.':!m.solvable?'On the flop Atlas gives its Simple guide; the Mac helper adds full strategies.':'Atlas solves this spot when the action reaches you.';
@@ -132,9 +156,10 @@
       // Nothing here needs a click: a spot waiting for the log, or a solve that failed for a moment, is rechecked on its own.
       case 'blocked':{const i=m.info;body=quiet(i.title,esc(i.detail)+(m.auto?' Atlas rechecks on its own.':''));break;}
       case 'preparing':body=quiet('Preparing strategy…','Reading the public log for this street.');break;
-      case 'waiting':body=quiet('Waiting for your turn',scopeNote);break;
-      case 'folded':body=quiet('You folded','Atlas keeps recording until the hand ends.');break;
-      case 'between':body=quiet('Waiting for the deal',archiveStatus?`${num(archiveStatus.hands)} ${archiveStatus.hands===1?'hand':'hands'} on this device.`:'');break;
+      // Between turns the card reviews your last decision; the table's state is the line above it.
+      case 'waiting':body=reviewShown(m)?`<p class="status">Waiting for your turn</p>${reviewHTML()}`:quiet('Waiting for your turn',scopeNote);break;
+      case 'folded':body=reviewShown(m)?`<p class="status">You folded. Atlas keeps recording until the hand ends.</p>${reviewHTML()}`:quiet('You folded','Atlas keeps recording until the hand ends.');break;
+      case 'between':body=reviewShown(m)?`<p class="status">Waiting for the deal</p>${reviewHTML()}`:quiet('Waiting for the deal',archiveStatus?`${num(archiveStatus.hands)} ${archiveStatus.hands===1?'hand':'hands'} on this device.`:'');break;
       case 'offline':body=quiet('Reload this tab','Atlas was reloaded or updated, so this copy has stopped. Reload the page to reconnect.');break;
       case 'spectate':body=quiet('Watching this table','Public hands are still recorded. Take a seat to get a strategy for your own cards.');break;
       default:body=quiet('Reading the table…','Atlas starts once PokerNow shows the players.');
@@ -142,12 +167,13 @@
     const flags=[m.paused?'Game paused.':'',notice].filter(Boolean);
     return `<div class="live">${flags.map(f=>`<p class="notice">${esc(f)}</p>`).join('')}${body}</div>`;
   }
-  function mathHTML(){
-    const s=state,pot=num(s?.pot||0),call=num(s?.toCall||0);
+  function mathHTML(m){
+    // While a past decision is on screen, its pot and price are shown with it.
+    const r=m&&reviewShown(m)?currentReview():null,s=r?{pot:r.pot,toCall:r.toCall}:state,pot=num(s?.pot||0),call=num(s?.toCall||0);
     const dd=t=>`<dd class="${U.longNumber(t)?'long':''}">${t}</dd>`;
     // With nothing to call there is no price to show, so that cell is simply left out.
     if(!(s?.toCall>0))return `<dl class="math"><div><dt>Pot</dt>${dd(pot)}</div><div><dt>To call</dt><dd>Nothing</dd></div></dl>`;
-    return `<dl class="math"><div><dt>Pot</dt>${dd(pot)}</div><div><dt>To call</dt>${dd(call)}</div><div title="Share of the final pot a call must win to break even. Ignores rake and later betting."><dt>Break-even</dt>${dd(priceText())}</div></dl>`;
+    return `<dl class="math"><div><dt>Pot</dt>${dd(pot)}</div><div><dt>To call</dt>${dd(call)}</div><div title="Share of the final pot a call must win to break even. Ignores rake and later betting."><dt>Break-even</dt>${dd(r?pct(r.toCall/(r.pot+r.toCall),1):priceText())}</div></dl>`;
   }
   function dockHTML(){
     const st=syncInfo(),tabs=[['model','Model'],['players','Players'],['hands','Hands'],['settings','Settings']],flag=['warn','bad'].includes(st.tone);
@@ -155,6 +181,8 @@
     return `<nav class="dock" aria-label="Atlas sections">${tabs.map(([id,label])=>`<button class="tab" data-tray="${id}" aria-expanded="${tray===id}"${tray===id?' aria-controls="atlas-tray"':''}>${label}${id==='hands'&&flag?`<span class="dot ${st.tone}" aria-hidden="true"></span><span class="sr">, ${esc(st.title)}</span>`:''}</button>`).join('')}</nav>`;
   }
   function modelTray(m){
+    const r=reviewShown(m)?currentReview():null,view=r?.analysis?.supported?U.strategy(r.analysis,r.toCall,r.pot):null;
+    if(view)return `<p class="note">Hand #${r.number}, ${(STREET_NAME[r.street]||'').toLowerCase()}: the decision shown above.</p>`+modelBody({phase:'ready',view,d:r.analysis,cards:r.hole||[],toCall:r.toCall});
     const early=m.phase==='ready'&&m.d?.provisional?'<p class="note">Started from the table before PokerNow’s log caught up. Atlas rechecks it when the log arrives.</p>':'';
     return early+modelBody(m);
   }
@@ -203,7 +231,7 @@
     }
     if(m.phase==='ready'&&m.view.method==='multiway'){
       const d=m.d,plays=d.plays||[],tones=U.gridTones(plays),best=Math.max(...plays.map(x=>x.ev)),pick=m.view.top;
-      const name=x=>x.kind==='fold'?'Fold':x.kind==='check'?'Check':x.kind==='call'?'Call '+num(state?.toCall||0):x.kind==='allin'?'All-in '+num(x.amount):(x.kind==='raise'?'Raise to ':'Bet ')+num(x.amount);
+      const name=x=>x.kind==='fold'?'Fold':x.kind==='check'?'Check':x.kind==='call'?'Call '+num(m.toCall??state?.toCall??0):x.kind==='allin'?'All-in '+num(x.amount):(x.kind==='raise'?'Raise to ':'Bet ')+num(x.amount);
       return `<h3>Multiway model</h3><p class="note">${esc(d.why)}</p>
         <ul class="strat"><li class="head"><span></span><span>Play</span><span class="fq" title="Chips won on average from here, against the ranges below">Avg. chips</span><span class="ev" title="The simulation's margin (one standard error)">±</span></li>${plays.map((x,j)=>`<li${x.kind===pick.kind&&(x.amount===pick.amount||!['bet','raise','allin'].includes(x.kind))?' class="pick"':''}><span class="sw tone-${tones[j]}"></span><span class="nm">${esc(name(x))}</span><span class="fq">${U.signed(Math.round(x.ev))}</span><span class="ev">${num(Math.round(x.se*10)/10)}</span></li>`).join('')}</ul>
         <p class="note">Average chips won from this point over ${num(d.iterations)} simulated deals. Facing a bet, the players who must answer fold together only as often as it needs to break even, each folding the weakest part of their range; then the hand goes to showdown. Later bets, raises by others and side pots are left out.</p>
@@ -250,7 +278,7 @@
     return `<div class="status"><span class="dot ${st.tone}"></span><b>${esc(st.title)}</b><span class="detail">${esc(st.detail)}</span></div>
       <div class="row-actions"><button class="btn primary" data-act="review">Open journal</button></div>
       <h3>Recent hands</h3>
-      ${recentHands.length?`<div class="hlist">${recentHands.map(h=>`<button class="hrow" data-hand="${esc(h.key)}"><span class="num">#${h.number}</span><span class="cs">${h.heroCards?.length?U.cardsInline(h.heroCards):'<span class="none">No cards</span>'}</span><span class="netv ${h.net<0?'net-neg':h.net>0?'net-pos':''}">${showNet&&h.status==='complete'&&Number.isFinite(h.net)?U.signed(h.net):''}</span><span class="meta"><span>${U.timeOnly(h.startedAt)}</span>${h.status!=='complete'?`<span>${statusWord(h)}</span>`:''}${h.review?.reviewed?'<span>Reviewed</span>':''}${h.review?.starred?'<span>Starred</span>':''}<span class="sr">, open in the journal</span></span></button>`).join('')}</div>`:`<p class="note">Your next hand starts the record. Cards, public actions, the board and captured decisions stay available after this tab closes.</p>`}`;
+      ${recentHands.length?`<div class="hlist">${recentHands.map(h=>`<button class="hrow" data-hand="${esc(h.key)}"><span class="num">#${h.number}</span><span class="cs">${h.heroCards?.length?U.cardsInline(h.heroCards):'<span class="none">No cards</span>'}</span><span class="netv ${h.net<0?'net-neg':h.net>0?'net-pos':''}">${showNet&&h.status==='complete'&&Number.isFinite(h.net)?U.signed(h.net):''}</span><span class="meta"><span>${U.timeOnly(h.startedAt)}</span>${h.status!=='complete'?`<span>${statusWord(h)}</span>`:''}${h.review?.starred?'<span>Starred</span>':''}<span class="sr">, open in the journal</span></span></button>`).join('')}</div>`:`<p class="note">Your next hand starts the record. Cards, public actions, the board and captured decisions stay available after this tab closes.</p>`}`;
   }
   // The last day of Atlas's error log, so a problem at the table can be looked at afterwards.
   function errorRow(){
@@ -291,7 +319,7 @@
     // On narrow screens the open sheet can sit over PokerNow's board, so echo the board here.
     const board=narrow&&state?.board?.length?`<p class="boardline"><span class="lbl">Board</span><span>${U.cardsInline(state.board)}</span></p>`:'';
     // Header and dock stay pinned; everything between scrolls if the space is short, so no control is ever clipped.
-    return `<section class="panel" data-key="panel"${tray?' data-tray':''} role="region" aria-label="PokerNow Atlas">${barHTML(m,narrow)}<div class="body">${board}${liveHTML(m)}${offline?'':mathHTML()}${tray?`<div class="tray" id="atlas-tray" role="region" aria-label="${TRAYS[tray]}" data-key="tray-${tray}">${trayHTML(m)}</div>`:''}</div>${dockHTML()}</section>`;
+    return `<section class="panel" data-key="panel"${tray?' data-tray':''} role="region" aria-label="PokerNow Atlas">${barHTML(m,narrow)}<div class="body">${board}${liveHTML(m)}${offline?'':mathHTML(m)}${tray?`<div class="tray" id="atlas-tray" role="region" aria-label="${TRAYS[tray]}" data-key="tray-${tray}">${trayHTML(m)}</div>`:''}</div>${dockHTML()}</section>`;
   }
   function tickerHTML(m){
     const h=headline(m),s=state;
@@ -362,7 +390,46 @@
         }
       }
     }
+    if(wasTurn&&!turn){reviewAt=-1;reviewFresh=false;reviewSoon(900);}
+    if(state?.handNumber&&state.handNumber!==reviewHand){reviewHand=state.handNumber;reviewSoon(1200);}
     wasTurn=turn;
+  }
+  async function loadReview(){
+    try{
+      const r=await chrome.runtime.sendMessage({type:'atlas:decisions'});if(!r?.ok)return;
+      // A reload brings fresh copies of every decision: answers already received are carried over by id.
+      const shown=reviewAt>=0?reviewItems[reviewAt]?.id:null,known=new Map(reviewItems.filter(i=>i.analysis).map(i=>[i.id,i.analysis]));
+      reviewItems=(Array.isArray(r.result.decisions)?r.result.decisions:[]).map(i=>i.analysis||!known.has(i.id)?i:{...i,analysis:known.get(i.id)});
+      reviewAt=shown?reviewItems.findIndex(i=>i.id===shown):-1;reviewFresh=true;
+      render();checkReviewSoon();
+    }catch(error){if(!/context invalidated/i.test(String(error?.message)))report('warn','review',String(error?.message||error));}
+  }
+  const reviewSoon=(ms=700)=>{clearTimeout(reviewTimer);reviewTimer=setTimeout(()=>{if(!destroyed)loadReview();},ms);};
+  /* The decision on screen is worked out once you stop on it, one at a time: stepping past decisions queues
+   * nothing, and the solver is never busy with a decision you have left when your turn comes. */
+  const checkReviewSoon=(ms=500)=>{clearTimeout(reviewDwell);reviewDwell=setTimeout(()=>{if(!destroyed)checkReview();},ms);};
+  async function checkReview(){
+    const item=currentReview();
+    if(!item||item.analysis||state?.yourTurn||reviewAsked.has(item.id)||destroyed||reviewBusy)return;
+    reviewBusy=true;reviewAsked.add(item.id);render();let again=300;
+    try{
+      const r=await chrome.runtime.sendMessage({type:'atlas:decision-review',key:item.key,snapshotIndex:item.index,options:{oopRange:prefs.oopRange,ipRange:prefs.ipRange,betSizes:prefs.betSizes,raiseSizes:prefs.raiseSizes,rake:prefs.rake,rakeCap:prefs.rakeCap}});
+      const result=r?.ok?r.result:{supported:false,reason:r?.error||'No answer'};
+      // Your live spot had the solver: this one is checked again in a moment.
+      if(!result.supported&&/^Waiting/.test(result.reason||'')){reviewAsked.delete(item.id);again=4000;}
+      // The list may have been reloaded meanwhile: the answer goes to this decision in the current list too.
+      else{item.analysis=result;for(const i of reviewItems)if(i.id===item.id)i.analysis=result;}
+    }catch{reviewAsked.delete(item.id);again=5000;}
+    // Then whichever decision is on screen now.
+    finally{reviewBusy=false;render();checkReviewSoon(again);}
+  }
+  function stepReview(d){
+    const n=reviewItems.length;if(!n)return false;
+    const i=(reviewAt>=0?Math.min(reviewAt,n-1):n-1)+d;if(i<0||i>=n)return false;
+    reviewAt=i>=n-1?-1:i;
+    const item=currentReview(),v=U.verdictOf(item);
+    announce=`Hand ${item.number}, ${item.street}${item.did?`: you ${U.didLabel(item.did,item.toCall)}`:''}${v?`, ${v.tone==='same'?'the same as Atlas':v.tone==='mix'?'part of Atlas’s mix':'Atlas would play differently'}`:''}.`;
+    render();checkReviewSoon();return true;
   }
   function flash(text){notice=text;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{notice='';render();},6000);}
   /* PokerNow's own control column: sound, and for the owner pause and stop. Atlas's button joins its foot and
@@ -724,6 +791,8 @@
       case 'minimize':setOpen(false);break;
       case 'toggle':setOpen(!prefs.open);break;
       case 'expand':prefs.open=true;savePrefs();render();focusSoon(isNarrow()?'.tk-open':'.tab');break;
+      case 'review-prev':stepReview(-1);break;
+      case 'review-next':stepReview(1);break;
       case 'sheet':sheet=true;render();focusSoon('[data-act="sheet-close"]');break;
       case 'sheet-close':sheet=false;tray=null;render();focusSoon('.tk-open');break;
       case 'review':chrome.runtime.sendMessage({type:'atlas:open-review'}).catch(()=>{});break;
@@ -803,10 +872,20 @@
       el.value='';render();
     }
   });
+  // ← and → step through your decisions between turns: not while it is your turn (PokerNow's raise controls may use
+  // them), not while you type, and not on Atlas's own controls that use arrows (the drag handle, the switches).
+  const typing=t=>!!t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable);
+  addEventListener('keydown',event=>{
+    if(destroyed||!['ArrowLeft','ArrowRight'].includes(event.key)||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+    if(!prefs.open||!state||state.yourTurn||!reviewShown(live()))return;
+    const target=event.composedPath()[0];
+    if(typing(target)||target?.closest?.('[data-drag],.seg')&&!target.closest('.review'))return;
+    if(stepReview(event.key==='ArrowLeft'?-1:1)){event.preventDefault();event.stopPropagation();}
+  },true);
   chrome.runtime.onMessage.addListener(message=>{
     if(destroyed)return;
     // Retry an unsupported spot when the log moves on, but never while a solve is running or after a strategy for this exact spot.
-    if(message.type==='atlas:log-update'){merge(message.entries);persist();refreshHistory().catch(()=>{});if(!solvingKey&&!(decisionKey===spotKey()&&decision?.supported&&!decision.provisional))attemptedKey='';queueSolve();render();}
+    if(message.type==='atlas:log-update'){merge(message.entries);persist();refreshHistory().catch(()=>{});if(!state?.yourTurn)reviewSoon(1500);if(!solvingKey&&!(decisionKey===spotKey()&&decision?.supported&&!decision.provisional))attemptedKey='';queueSolve();render();}
     if(message.type==='atlas:toggle')setOpen(!prefs.open,false);
   });
   // Stay in sync with preference changes from the journal or another table tab, so a later save

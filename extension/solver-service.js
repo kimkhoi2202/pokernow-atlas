@@ -39,7 +39,10 @@ async function mirrorLog(entries){
 // Flop strategies and the four-size turn need a helper with about 8 threads to finish live; smaller Macs use the
 // two-size turn and the Simple guide on the flop. The river is small enough for four sizes everywhere.
 const strongHelper=h=>!!h&&h.threads>=8;
-function helperSolve(input,timeMs){
+function helperSolve(input,timeMs,{background=false}={}){
+  // Your live spot always comes first: a past decision (the HUD's review, the journal) never takes the helper from it,
+  // and a live spot takes the helper from a past one, which is checked again later.
+  if(background&&helperJob&&!helperJob.background)return Promise.reject(new Error('Waiting for the solver: your current spot comes first'));
   // A newer spot replaces the running solve. Disconnecting closes the helper's input and it exits; Chrome does not
   // report our own disconnect back to us, so the replaced request is settled here instead of waiting forever.
   helperJob?.cancel(new Error('Waiting for the solver: another spot took the Mac helper'));
@@ -48,7 +51,7 @@ function helperSolve(input,timeMs){
     const settle=fn=>{if(done)return;done=true;clearTimeout(guard);if(helperJob?.port===port)helperJob=null;fn();};
     // The helper stops itself at its time budget; this only catches a helper that hangs.
     const guard=setTimeout(()=>{try{port.disconnect();}catch{}settle(()=>reject(new Error('The Mac helper did not answer in time')));},timeMs+15000);
-    helperJob={port,cancel:error=>{try{port.disconnect();}catch{}settle(()=>reject(error));}};
+    helperJob={port,background,cancel:error=>{try{port.disconnect();}catch{}settle(()=>reject(error));}};
     port.onMessage.addListener(m=>{if(m.progress)return;try{port.disconnect();}catch{}settle(()=>m.ok?resolve(m.result):reject(new Error(m.error||'Mac helper failed')));});
     port.onDisconnect.addListener(()=>{helperCheckedAt=0;settle(()=>reject(new Error(chrome.runtime.lastError?.message||'Mac helper stopped')));});
     port.postMessage({type:'solve',input,timeMs});
@@ -56,19 +59,32 @@ function helperSolve(input,timeMs){
 }
 // A provisional spot rechecked once the real log arrives usually has the same inputs, so its solve is reused.
 const solved=new Map();
-async function runAtlasSolver(prepared,{helper=null,review=false}={}){
+async function runAtlasSolver(prepared,{helper=null,review=false,hud=false}={}){
   if(!prepared.supported)return prepared;
   const key=JSON.stringify([prepared.input,!!helper,review]);
   if(solved.has(key))return {...solved.get(key),model:prepared.model,solvedAt:Date.now()};
-  const result=await solveOnce(prepared,{helper,review});
+  const result=await solveOnce(prepared,{helper,review,hud});
   if(result.supported){solved.set(key,result);if(solved.size>30)solved.delete(solved.keys().next().value);}
   return result;
 }
-// The browser runs one solve at a time; later requests wait their turn instead of failing.
-let browserQueue=Promise.resolve();
-async function solveOnce(prepared,{helper,review}){
+/* The browser runs one solve at a time; later requests wait their turn instead of failing. Live spots go before
+ * background work (the journal and the card's review of past decisions); a background solve already running
+ * finishes first. */
+const browserJobs={live:[],background:[]};let browserBusy=false;
+function browserTurn(run,background){
+  return new Promise((resolve,reject)=>{(background?browserJobs.background:browserJobs.live).push({run,resolve,reject});browserNext();});
+}
+async function browserNext(){
+  if(browserBusy)return;
+  const job=browserJobs.live.shift()||browserJobs.background.shift();if(!job)return;
+  browserBusy=true;
+  try{job.resolve(await job.run());}catch(error){job.reject(error);}
+  finally{browserBusy=false;browserNext();}
+}
+async function solveOnce(prepared,{helper,review,hud}){
   if(helper){
-    const result=await helperSolve(prepared.input,review?120000:prepared.model.street==='flop'?30000:25000);
+    // The journal may take two minutes over a past decision; the HUD's review keeps the live budget.
+    const result=await helperSolve(prepared.input,review&&!hud?120000:prepared.model.street==='flop'?30000:25000,{background:review});
     return {...result,supported:true,model:prepared.model,solvedAt:Date.now()};
   }
   const run=async()=>{
@@ -81,8 +97,7 @@ async function solveOnce(prepared,{helper,review}){
     if(!response?.ok)throw new Error(response?.error||'Solver unavailable');
     return {...response.result,supported:true,model:prepared.model,solvedAt:Date.now()};
   };
-  const turn=browserQueue.then(run,run);browserQueue=turn.catch(()=>{});
-  return turn;
+  return browserTurn(run,review);
 }
 // Saved analyses keep everything the card and journal show, but not the raw range text the solver was given
 // (thousands of characters per decision); each range keeps its combo count.
@@ -90,7 +105,7 @@ function slim(result){
   if(!Array.isArray(result?.input?.ranges))return result;
   return {...result,input:{...result.input,ranges:result.input.ranges.map(r=>`${String(r).split(',').filter(Boolean).length} combos`)}};
 }
-async function solveAtlasDecision(r,{source,tracker,state,options={},record,snapshotIndex}){
+async function solveAtlasDecision(r,{source,tracker,state,options={},record,snapshotIndex,hud=false}){
   await r.ready;
   let frame;
   if(record){
@@ -150,7 +165,7 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
   // A spot the solver cannot model (not merely one still waiting for the log) gets the Simple guide.
   if(!prepared.supported&&!/^Waiting|ended/i.test(prepared.reason))return save(simple('The solver cannot model this spot: '+prepared.reason));
   if(!prepared.supported)return prepared;
-  try{return save(await runAtlasSolver(prepared,{helper,review:!!frame}));}
+  try{return save(await runAtlasSolver(prepared,{helper,review:!!frame,hud}));}
   catch(error){
     if(/^Waiting for the solver/.test(error.message))return {supported:false,reason:error.message};
     // Enough to tell causes apart later, never cards: the street, the menu, and whether a range was typed in Settings.
@@ -159,7 +174,7 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
     if(helper&&streets>=4&&!/needs about|zero reach|outside the selected range|Invalid|outside tree|Duplicate/i.test(error.message)){
       try{
         const sizes=streets===5?OFFICIAL_SIZES:LEGACY_SIZES,browser=custom?prepared:AtlasDecision.prepare(state,entries,stats,{...options,betSizes:sizes[0],raiseSizes:sizes[1],streets:undefined});
-        if(browser.supported)return save(await runAtlasSolver(browser,{helper:null,review:!!frame}));
+        if(browser.supported)return save(await runAtlasSolver(browser,{helper:null,review:!!frame,hud}));
       }catch(again){logError({level:'warn',source:'solver',message:again.message,detail:`${prepared.model.street}, in the browser after the helper failed`});}
     }
     return save(simple('The solver could not finish here: '+error.message));

@@ -1,4 +1,4 @@
-/* PokerNow Atlas: hand journal. Library, replay, notes and model checks for saved hands.
+/* PokerNow Atlas: hand journal. Your games, a replay of each hand, Atlas's view of your decisions, and notes.
  * Talks to the background worker only through the archive:* messages. */
 (() => {
   'use strict';
@@ -11,24 +11,29 @@
   const narrowQuery=matchMedia('(max-width:48rem)'),darkQuery=matchMedia('(prefers-color-scheme: dark)');
   const isNarrow=()=>narrowQuery.matches;
   const fieldSizing=!!globalThis.CSS?.supports?.('field-sizing','content');
-  const FILTERS={all:()=>true,starred:h=>!!h.review?.starred,unreviewed:h=>!h.review?.reviewed,lost:h=>h.status==='complete'&&h.net<0};
-  const FILTER_LABEL=[['all','All'],['starred','Starred'],['unreviewed','To review'],['lost','Lost']];
+  const FILTERS={all:()=>true,starred:h=>!!h.review?.starred,lost:h=>h.status==='complete'&&h.net<0};
+  const FILTER_LABEL=[['all','All'],['starred','Starred'],['lost','Lost']];
   // While results are hidden, the scrubber shows a fixed stretch of unknown steps ahead instead of the real total.
   const TAIL=4;
+  // A game is one sitting at one PokerNow table. The same table more than three hours later starts a new game.
+  const SITTING_GAP=3*3600e3;
+  const VERDICT={same:'Matches Atlas',mix:'In Atlas’s mix',differs:'Differs from Atlas'};
 
   let hands=[],games=[],status=null,loading=true,loadError='',record=null,handError='',selected=params.get('hand')||null,step=0,filter='all',limit=300;
   let prefs={theme:'paper',suits:'two',reviewShield:true},playing=null,point=null,solving=null,solveError=null,selectSeq=0,dlgMessage='',dlgBusy='',searchTimer=0;
-  let note={key:null,text:'',status:'idle',at:0},noteTimer=0,pressed=null,scrubbing=false,instant=false;
-  const saveSeq=new Map(),pendingNotes=new Map();
+  let note={key:null,text:'',status:'idle',at:0},noteTimer=0,pressed=null,scrubbing=false,instant=false,retryTimer=0,retryDelay=2000;
+  // opened: the games shown expanded. asked: per decision, the attempts so far, the earliest next one, and whether it is settled.
+  // shut: games closed by hand while searching or filtering, forgotten when the search or filter changes.
+  const saveSeq=new Map(),pendingNotes=new Map(),opened=new Set(),shut=new Set(),asked=new Map();
+  let sittingCache={src:null,list:[],of:new Map()};
 
   async function api(type,values={}){
     const response=await chrome.runtime.sendMessage({type,...values});
     if(!response?.ok)throw new Error(response?.error||'Atlas’s background worker is unavailable. Reload the extension and this page.');
     return response.result;
   }
-  const title=id=>games.find(g=>g.gameId===id)?.title||id;
   const say=text=>{const el=$('live');el.textContent='';requestAnimationFrame(()=>{el.textContent=text;});};
-  function banner(message,retry=false){const b=$('banner');b.hidden=!message;b.innerHTML=message?`<span>${esc(message)}</span>${retry?'<button class="btn" type="button" data-act="retry">Try again</button>':''}<button class="btn quiet" type="button" data-act="dismiss">Dismiss</button>`:'';}
+  function banner(message){const b=$('banner');b.hidden=!message;b.innerHTML=message?`<span>${esc(message)}</span><button class="btn quiet" type="button" data-act="dismiss">Dismiss</button>`:'';}
 
   /* ---------- Preferences (shared with the HUD) ---------- */
   const theme=()=>prefs.theme==='system'?(darkQuery.matches?'night':'paper'):prefs.theme==='night'?'night':'paper';
@@ -37,7 +42,12 @@
     prefs={...prefs,...patch};applyPrefs();
     try{const current=(await chrome.storage.local.get('atlas:preferences'))['atlas:preferences']||{};await chrome.storage.local.set({'atlas:preferences':{...current,...patch}});}catch{}
   }
-  function applyPrefs(){document.documentElement.dataset.theme=theme();document.documentElement.dataset.suits=prefs.suits;renderChrome();}
+  // A theme change repaints at once: transitions are off for the two frames it takes.
+  function applyPrefs(){
+    const root=document.documentElement,next=theme();
+    if(root.dataset.theme!==next){root.classList.add('theming');requestAnimationFrame(()=>requestAnimationFrame(()=>root.classList.remove('theming')));}
+    root.dataset.theme=next;root.dataset.suits=prefs.suits;renderChrome();
+  }
 
   /* ---------- Masthead ---------- */
   function syncView(s){
@@ -51,78 +61,120 @@
     // Healthy backup is just a green dot on Archive; the words only appear when something needs attention.
     const v=syncView(status),line=$('sync-text'),archive=$('open-archive');
     $('sync-dot').className='dot '+v.tone;line.textContent=v.text;line.hidden=!['warn','busy','bad'].includes(v.tone);
-    archive.setAttribute('aria-label',`Archive, ${v.text}`);archive.title=v.text;
+    archive.setAttribute('aria-label',`Archive and display, ${v.text}`);archive.title=v.text;
     $('shield').setAttribute('aria-checked',String(prefs.reviewShield));
-    const night=theme()==='night',t=$('theme');t.innerHTML=icon(night?'sun':'moon');t.setAttribute('aria-label',night?'Switch to the paper theme':'Switch to the night theme');t.title=t.getAttribute('aria-label');
     document.documentElement.style.setProperty('--mast',document.querySelector('.masthead').offsetHeight+'px');
   }
 
+  /* ---------- Games ---------- */
+  // PokerNow tables have no names of their own, so a game is named by when it started unless a real name was read.
+  const realName=id=>{const t=String(games.find(g=>g.gameId===id)?.title||'').trim();return !t||t==='PokerNow table'||t.startsWith('PokerNow \u00b7 ')?'':t;};
+  function sittings(){
+    if(sittingCache.src===hands)return sittingCache;
+    const tables=new Map(),out=[],of=new Map();
+    for(const h of hands){const id=h.origin+'|'+h.gameId;if(!tables.has(id))tables.set(id,[]);tables.get(id).push(h);}
+    for(const rows of tables.values()){
+      let cur=null;
+      for(const h of [...rows].sort((a,b)=>(a.startedAt||0)-(b.startedAt||0)||a.number-b.number)){
+        const t=h.startedAt||0;
+        if(!cur||t-cur.last>SITTING_GAP){cur={id:h.key,gameId:h.gameId,start:t,last:t,items:[]};out.push(cur);}
+        cur.items.push(h);cur.last=Math.max(cur.last,t);of.set(h.key,cur);
+      }
+    }
+    for(const s of out){s.items.reverse();s.name=realName(s.gameId)||`Game at ${U.timeOnly(s.start)}`;}
+    out.sort((a,b)=>b.last-a.last);
+    // Two tables started in the same minute on the same day get the table's code to tell them apart.
+    const seen=new Map();for(const s of out){const k=s.name+'|'+U.dayLabel(s.start);seen.set(k,(seen.get(k)||0)+1);}
+    out.forEach((s,i)=>{s.index=i;s.twin=seen.get(s.name+'|'+U.dayLabel(s.start))>1;});
+    return sittingCache={src:hands,list:out,of};
+  }
+  const sittingOf=key=>sittings().of.get(key);
+  const openGameOf=key=>{const s=sittingOf(key);if(s){opened.add(s.id);shut.delete(s.id);}};
+  function matches(h){
+    if(!FILTERS[filter](h))return false;
+    const q=$('search').value.toLowerCase().trim();if(!q)return true;
+    return `#${h.number} ${h.heroName} ${sittingOf(h.key)?.name||''} ${h.review?.note||''}`.toLowerCase().includes(q);
+  }
+  // While searching or filtering, every game with a match starts open.
+  const narrowing=()=>filter!=='all'||!!$('search').value.trim();
+  const isOpen=s=>narrowing()?!shut.has(s.id):opened.has(s.id);
+  const shownGames=()=>sittings().list.map(s=>({s,items:s.items.filter(matches)})).filter(g=>g.items.length);
+  /* Display order: newest game first, newest hand first. The same order drives J/K and the newer/older buttons,
+   * through collapsed games too. */
+  const flatOrder=()=>shownGames().flatMap(g=>g.items);
+
   /* ---------- Library ---------- */
   async function load(){
-    try{const r=await api('archive:list');hands=r.hands;games=r.games;status=r.status;loadError='';banner('');}
-    catch(error){loadError=error.message;banner(error.message,true);}
-    loading=false;fillTables();renderChrome();renderList();
-    if(selected&&hands.some(h=>h.key===selected)){if(!record||record.key!==selected)await select(selected,{initial:true});}
-    else if(!record){selected=null;const first=flatOrder()[0];if(first&&!isNarrow())await select(first.key,{initial:true});else renderHand();}
+    try{const r=await api('archive:list');hands=r.hands;games=r.games;status=r.status;loadError='';retryDelay=2000;banner('');}
+    catch(error){
+      // The worker may still be starting: try again on its own, a little later each time.
+      loadError=error.message;banner('Your saved hands could not be loaded yet. Atlas keeps trying.');
+      clearTimeout(retryTimer);retryTimer=setTimeout(load,retryDelay);retryDelay=Math.min(30000,retryDelay*2);
+    }
+    loading=false;renderChrome();
+    if(!selected&&params.get('game'))selected=hands.find(h=>h.gameId===params.get('game'))?.key||null;
+    if(selected&&hands.some(h=>h.key===selected)){openGameOf(selected);renderList();if(!record||record.key!==selected)await select(selected,{initial:true});return;}
+    if(!record){
+      selected=null;const first=flatOrder()[0];
+      if(first){openGameOf(first.key);if(!isNarrow()){await select(first.key,{initial:true});return;}}
+      renderList();renderHand();return;
+    }
+    renderList();
   }
-  function fillTables(){
-    const sel=$('table-filter'),current=sel.value||params.get('game')||'',ids=[...new Set(hands.map(h=>h.gameId))];
-    sel.innerHTML='<option value="">All tables</option>'+ids.map(id=>`<option value="${esc(id)}">${esc(title(id))}</option>`).join('');
-    sel.value=ids.includes(current)?current:'';
-    // A table filter only earns its place once there is more than one table.
-    $('table-select').hidden=ids.length<2;
-  }
-  function base(){
-    const q=$('search').value.toLowerCase().trim(),g=$('table-filter').value;
-    return hands.filter(h=>(!g||h.gameId===g)&&(!q||`#${h.number} ${h.gameId} ${h.heroName} ${title(h.gameId)} ${h.review?.note||''}`.toLowerCase().includes(q)));
-  }
-  const visible=()=>base().filter(FILTERS[filter]);
-  /* Display order: a day's hands grouped per table (multi-tabling interleaves them), newest group first.
-   * The same order drives J/K and the newer/older buttons. */
-  function ordered(){
-    const groups=new Map();
-    for(const h of visible()){const id=U.dayLabel(h.startedAt)+'|'+h.gameId;if(!groups.has(id))groups.set(id,{id,day:U.dayLabel(h.startedAt),gameId:h.gameId,items:[]});groups.get(id).items.push(h);}
-    return [...groups.values()];
-  }
-  const flatOrder=()=>ordered().flatMap(g=>g.items);
   function rowHTML(h){
-    const current=h.key===selected,finished=h.status==='complete'&&Number.isFinite(h.net);
-    // While results are hidden the row shows nothing in the result column rather than a placeholder.
-    const result=finished&&!prefs.reviewShield?`<span class="result ${h.net<0?'neg':h.net>0?'pos':''}">${U.signed(h.net)}</span>`:'';
-    const meta=[`<span>${U.timeOnly(h.startedAt)}</span>`,h.status!=='complete'?`<span class="warn">${statusWord(h)}</span>`:'',h.review?.starred?'<span>Starred</span>':'',h.review?.reviewed?'<span>Reviewed</span>':'',h.review?.note?'<span>Note</span>':'',h.dirty&&status?.connected?'<span>Not backed up yet</span>':''].join('');
+    const current=h.key===selected,show=!prefs.reviewShield,finished=h.status==='complete'&&Number.isFinite(h.net);
+    // While results are hidden the row shows no result and no board: how far a hand went is a result too.
+    const result=finished&&show?`<span class="result ${h.net<0?'neg':h.net>0?'pos':''}">${U.signed(h.net)}</span>`:'';
+    const meta=[show&&h.board?.length?`<span class="board-ci">${U.cardsInline(h.board)}</span>`:'',`<span>${U.timeOnly(h.startedAt)}</span>`,h.status!=='complete'?`<span class="warn">${statusWord(h)}</span>`:'',h.review?.starred?'<span>Starred</span>':'',h.review?.note?'<span>Note</span>':'',h.dirty&&status?.connected?'<span>Not backed up yet</span>':''].join('');
     return `<div role="listitem" data-key="${esc(h.key)}"><button type="button" class="row" data-hand="${esc(h.key)}" aria-current="${current}" tabindex="-1"><span class="num">#${h.number}</span><span class="cards">${h.heroCards?.length?U.cardsInline(h.heroCards):'<span class="none">No cards</span>'}</span>${result}<span class="meta">${meta}</span></button></div>`;
   }
+  function gameHTML(s,items,rows,open){
+    const id=`game-${s.index}`,named=realName(s.gameId),n=s.items.length;
+    const done=s.items.filter(h=>h.status==='complete'&&Number.isFinite(h.net)),net=done.reduce((t,h)=>t+h.net,0);
+    const result=!prefs.reviewShield&&done.length?`<span class="game-net ${net<0?'neg':net>0?'pos':''}">${U.signed(net)}</span>`:'';
+    const count=items.length<n?`${num(items.length)} of ${num(n)} hands`:`${num(n)} ${n===1?'hand':'hands'}`;
+    const sub=`${U.dayLabel(s.start)}${named?`, ${U.timeOnly(s.start)}`:''}, ${count}${s.twin?`, table ${s.gameId.slice(-5)}`:''}`;
+    return `<section class="game" data-key="g-${esc(s.id)}" aria-labelledby="${id}-name"><h2 class="game-head"><button type="button" class="game-toggle" data-game="${esc(s.id)}" aria-expanded="${open}" aria-controls="${id}-hands" tabindex="-1">${icon('next')}<span class="game-name" id="${id}-name"${named?` title="${esc(named)}"`:''}>${esc(s.name)}</span>${result}<span class="game-sub">${esc(sub)}</span></button></h2><div role="list" id="${id}-hands" aria-labelledby="${id}-name"${open?'':' hidden'}>${rows.map(rowHTML).join('')}</div></section>`;
+  }
   function renderList(){
-    const rows=flatOrder();
+    const groups=shownGames(),total=groups.reduce((t,g)=>t+g.items.length,0);
     U.morph($('filters'),FILTER_LABEL.map(([id,label])=>`<button type="button" data-filter="${id}" aria-pressed="${filter===id}"${id==='lost'?' title="Uses hand results"':''}>${label}</button>`).join(''));
-    $('count').textContent=!hands.length?'':rows.length===hands.length?num(hands.length):`${num(rows.length)} of ${num(hands.length)}`;
+    $('count').textContent=!hands.length?'':total===hands.length?num(hands.length):`${num(total)} of ${num(hands.length)}`;
     list.setAttribute('aria-busy',String(loading));
     if(loading){list.innerHTML='<div class="skeleton"></div>'.repeat(6);return;}
-    if(!hands.length){U.morph(list,`<div class="list-empty"><strong>${loadError?'Archive unavailable':'No hands yet'}</strong>${loadError?'Your saved hands could not be loaded.':'Hands appear here as soon as Atlas records them at a PokerNow table.'}</div>`);return;}
-    if(!rows.length){U.morph(list,`<div class="list-empty"><strong>No hands match</strong>Try another search, table or filter.<br><button class="btn" type="button" data-act="clear-filters">Clear filters</button></div>`);return;}
-    const shown=rows.slice(0,limit),groups=[];
-    for(const h of shown){const id=U.dayLabel(h.startedAt)+'|'+h.gameId,g=groups.at(-1);if(g&&g.id===id)g.items.push(h);else groups.push({id,first:h.key,day:U.dayLabel(h.startedAt),gameId:h.gameId,items:[h]});}
-    let html=groups.map(g=>`<section class="group" data-key="g-${esc(g.first)}" aria-label="${esc(g.day)}, ${esc(title(g.gameId))}"><h2 class="group-head"><span>${esc(g.day)}</span><span class="table">${esc(title(g.gameId))}</span></h2><div role="list">${g.items.map(rowHTML).join('')}</div></section>`).join('');
-    if(rows.length>limit)html+=`<button class="btn more" type="button" data-act="more" data-key="more">Show ${num(Math.min(300,rows.length-limit))} more</button>`;
+    if(!hands.length){U.morph(list,`<div class="list-empty"><strong>${loadError?'Opening your archive…':'No hands yet'}</strong>${loadError?'Atlas keeps trying to load your saved hands.':'Hands appear here as soon as Atlas records them at a PokerNow table.'}</div>`);return;}
+    if(!groups.length){U.morph(list,`<div class="list-empty"><strong>No hands match</strong>Try another search or filter.<br><button class="btn" type="button" data-act="clear-filters">Clear filters</button></div>`);return;}
+    let budget=limit,cut=0,html='';
+    for(const {s,items} of groups){
+      const open=isOpen(s),rows=open?items.slice(0,Math.max(0,budget)):[];
+      if(open){budget-=rows.length;cut+=items.length-rows.length;}
+      html+=gameHTML(s,items,rows,open);
+    }
+    if(cut>0)html+=`<button class="btn more" type="button" data-act="more" data-key="more">Show ${num(Math.min(300,cut))} more</button>`;
+    const active=document.activeElement,focused=list.contains(active)&&active.matches('.row,.game-toggle')?active:null;
     U.morph(list,html);
-    // Rows scrolled into view (J/K, arrows) stop below the sticky day/table heading instead of under it.
-    list.style.scrollPaddingTop=Math.max(0,...[...list.querySelectorAll('.group-head')].slice(0,40).map(h=>h.offsetHeight))+4+'px';
-    const rowsEls=[...list.querySelectorAll('.row')];(rowsEls.find(r=>r.getAttribute('aria-current')==='true')||rowsEls[0])?.setAttribute('tabindex','0');
+    // Rows scrolled into view (J/K, arrows) stop below the sticky game heading instead of under it.
+    list.style.scrollPaddingTop=Math.max(0,...[...list.querySelectorAll('.game-head')].slice(0,40).map(h=>h.offsetHeight))+4+'px';
+    // One tab stop for the whole list: the focused item, else the current hand, else the first game.
+    const items=[...list.querySelectorAll('.row,.game-toggle')];
+    const stop=(focused?.isConnected&&focused)||list.querySelector('.row[aria-current="true"]')||items[0];
+    stop?.setAttribute('tabindex','0');
   }
 
   /* ---------- Selecting a hand ---------- */
   async function select(key,{initial=false,focus=false,reveal=false}={}){
     flushNote();stop();
-    const seq=++selectSeq;selected=key;point=null;solveError=null;solving=null;handError='';renderList();
+    const seq=++selectSeq;selected=key;point=null;solveError=null;handError='';openGameOf(key);renderList();
     if(reveal)list.querySelector('.row[aria-current="true"]')?.scrollIntoView({block:'nearest'});
     let loaded;
     try{loaded=await api('archive:get',{key});}catch(error){if(seq===selectSeq){record=null;handError=error.message;renderHand();}return;}
     if(seq!==selectSeq)return;
-    record=loaded;handError=loaded?'':'This hand is no longer in the archive.';step=loaded?snap(loaded,0):0;
+    // With results hidden a hand opens at its first step; otherwise at its end, with the whole board and the result.
+    record=loaded;handError=loaded?'':'This hand is no longer in the archive.';step=loaded?(prefs.reviewShield?snap(loaded,0):lastStep(loaded)):0;
     // A note's saved time only means something when there is a note; starring also bumps updatedAt.
     const unsaved=pendingNotes.get(key);
     note={key,text:unsaved??loaded?.review?.note??'',status:unsaved!==undefined?'editing':'idle',at:loaded?.review?.note?loaded.review.updatedAt||0:0};
-    const url=new URL(location.href);url.searchParams.set('hand',key);
+    const url=new URL(location.href);url.searchParams.set('hand',key);url.searchParams.delete('game');
     if(isNarrow()&&!initial&&app.dataset.view!=='hand')history.pushState({view:'hand',pushed:true},'',url);else history.replaceState(isNarrow()?{...history.state,view:'hand'}:history.state,'',url);
     if(isNarrow()){app.dataset.view='hand';window.scrollTo(0,0);}
     renderHand({reset:true});
@@ -131,7 +183,11 @@
   }
   function neighbor(direction){
     const rows=flatOrder(),i=rows.findIndex(h=>h.key===selected);if(i<0)return;
-    const j=i+direction,next=rows[j];if(!next)return;
+    const next=rows[i+direction];if(!next)return;
+    openGameOf(next.key);
+    // Make sure the target row is rendered before it is revealed.
+    shut.delete(sittingOf(next.key)?.id);
+    const j=rows.filter(h=>isOpen(sittingOf(h.key))).indexOf(next);
     if(j>=limit)limit=Math.ceil((j+1)/300)*300;
     select(next.key,{reveal:true});
   }
@@ -156,13 +212,18 @@
   // Plain-text form for labels; shown cards are spelled out by name.
   const sentence=d=>`${d.who?d.who+' ':''}${d.what}${d.cards?.length?' '+d.cards.map(U.cardName).join(', '):''}`;
   const describedHTML=d=>`${d.who?`<b>${esc(d.who)}</b> `:''}${esc(d.what)}${d.cards?.length?` <span class="board-inline">${U.cardsInline(d.cards)}</span>`:''}`;
+  function blindsOf(h){
+    const sb=h.actions.find(a=>a.kind==='posts a small blind of')?.amount,bb=h.actions.find(a=>a.kind==='posts a big blind of')?.amount;
+    return bb?`${sb?num(sb)+'/':''}${num(bb)}`:'';
+  }
   function headHTML(h){
     const rows=flatOrder(),i=rows.findIndex(x=>x.key===h.key),newer=i>0,older=i>=0&&i<rows.length-1,r=h.review||{};
     const state=h.status==='complete'?'':`<span class="state">${statusWord(h)}</span>`;
     const net=!prefs.reviewShield&&h.status==='complete'&&Number.isFinite(h.net)&&h.heroName?`<span class="net ${h.net<0?'neg':h.net>0?'pos':''}">${U.signed(h.net)}</span>`:'';
-    // Toggle labels stay the same; the pressed state shows in the icon and fill.
-    return `<header class="hand-head"><div><button class="btn quiet back" type="button" data-act="back">${icon('back')}<span>All hands</span></button><h1 class="hand-title"><span class="hn">Hand ${h.number}</span>${h.heroCards?.length?`<span class="hc">${U.cards(h.heroCards,'s')}</span>`:''}${net}${state}</h1><p class="hand-sub">${esc(title(h.gameId))}, ${esc(U.dateTime(h.startedAt))}${h.heroName?'':'. Spectator view'}</p></div>
-      <div class="hand-tools"><button class="btn" type="button" data-act="star" aria-pressed="${!!r.starred}">${icon('star')}<span>Star</span></button><button class="btn" type="button" data-act="reviewed" aria-pressed="${!!r.reviewed}">${icon(r.reviewed?'checkCircle':'circle')}<span>Reviewed</span></button><button class="btn" type="button" data-act="export" title="Download this hand as JSON">Export</button><span class="pager"><button class="btn quiet icon" type="button" data-act="newer" aria-label="Newer hand (K)" title="Newer hand (K)" ${newer?'':'disabled'}>${icon('prev')}</button><button class="btn quiet icon" type="button" data-act="older" aria-label="Older hand (J)" title="Older hand (J)" ${older?'':'disabled'}>${icon('next')}</button></span></div></header>`;
+    const named=realName(h.gameId),blinds=blindsOf(h),players=h.players?.length||0;
+    const sub=[`${named?named+', ':''}${U.dateTime(h.startedAt)}`,[players?`${num(players)} ${players===1?'player':'players'}`:'',blinds?`blinds ${blinds}`:''].filter(Boolean).join(', '),h.heroName?'':'Spectator view'].filter(Boolean).join('. ')+'.';
+    return `<header class="hand-head"><div><button class="btn quiet back" type="button" data-act="back">${icon('back')}<span>All hands</span></button><h1 class="hand-title"><span class="hn">Hand ${h.number}</span>${h.heroCards?.length?`<span class="hc">${U.cards(h.heroCards,'s')}</span>`:''}${net}${state}</h1><p class="hand-sub">${esc(sub)}</p></div>
+      <div class="hand-tools"><button class="btn" type="button" data-act="star" aria-pressed="${!!r.starred}">${icon('star')}<span>Star</span></button><span class="pager"><button class="btn quiet icon" type="button" data-act="newer" aria-label="Newer hand (K)" title="Newer hand (K)" ${newer?'':'disabled'}>${icon('prev')}</button><button class="btn quiet icon" type="button" data-act="older" aria-label="Older hand (J)" title="Older hand (J)" ${older?'':'disabled'}>${icon('next')}</button></span></div></header>`;
   }
   function stageHTML(h,current,rs){
     const upto=h.actions.slice(0,step+1),awarded=upto.some(a=>a.kind==='collected'),potValue=awarded?Math.max(0,...upto.map(a=>a.pot)):rs.pot;
@@ -171,29 +232,30 @@
     if(atEnd&&h.status==='complete'&&Number.isFinite(h.net)&&h.heroName)outcome=h.net>0?`<p class="result pos">You won ${num(h.net)} chips</p>`:h.net<0?`<p class="result neg">You lost ${num(-h.net)} chips</p>`:'<p class="result">You broke even</p>';
     else if(atEnd&&h.status==='interrupted')outcome='<p class="muted">Recording stopped before the hand finished.</p>';
     else if(atEnd&&h.status!=='complete')outcome='<p class="muted">The hand was still in progress when it was saved.</p>';
+    // Cards not dealt yet are outlined slots, so an empty board never looks like missing cards.
+    const boardLabel=rs.board.length?rs.board.map(U.cardName).join(', '):'no cards dealt yet';
     return `<div class="stage"><h2 class="street">${esc(cap(current?.street||'preflop'))}</h2><p class="pot"><span>${awarded?'Pot awarded':'Pot'}</span><b>${num(potValue)}</b></p>
-      <div class="board" role="img" aria-label="Board: ${rs.board.length?esc(rs.board.map(U.cardName).join(', ')):'no cards yet'}">${U.cards(rs.board,'l',5)}</div>
+      <div class="board" role="img" aria-label="Board: ${esc(boardLabel)}">${U.cards(rs.board,'l',5)}</div>
       <div class="now" aria-live="polite">${d?`<p>${describedHTML(d)}</p>`:'<p class="muted">Only a table snapshot was captured for this hand.</p>'}${outcome}</div></div>`;
   }
-  function transportHTML(h,points){
+  function transportHTML(h,items){
     const acts=h.actions,nav=navOf(h),n=nav.length,pos=Math.max(0,nav.indexOf(step)),last=Math.max(0,n-1),shield=prefs.reviewShield,hidden=shield&&pos<last;
     // While results are hidden the track's scale depends only on where you are, never on how long the hand is.
     // During a press the scale is frozen, so the thumb stays under the pointer; it settles on release.
     const scale=hidden?(pressed?.scale||pos+TAIL):Math.max(1,last),f=p=>Math.min(1,p/scale),at=p=>(f(p)*100).toFixed(3)+'%';
     const posOf=i=>Math.max(0,nav.indexOf(snap(h,i))),reach=hidden?pos:last;
     const chapters=STREETS.map(s=>({s,i:acts.findIndex(a=>a.street===s)})).filter(c=>c.i>=0);
-    const marks=[...new Set(points.map(pt=>posOf(pt.step)))].filter(p=>p<=reach).map(p=>`<i class="mark" style="left:${at(p)}" title="Captured decision, step ${p+1}"></i>`).join('');
-    const currentStreet=acts[step]?.street||'preflop';
-    // With results hidden the button says "Next street" even when the hand is about to end; only on the river,
+    const marks=[...new Set(items.map(it=>posOf(it.step)))].filter(p=>p<=reach).map(p=>`<i class="mark" style="left:${at(p)}" title="Your decision, step ${p+1}"></i>`).join('');
+    const currentStreet=acts[step]?.street||'preflop',atEnd=pos>=last&&n>1;
+    // With results hidden the next button says "Next street" even when the hand is about to end; only on the river,
     // where nothing can follow and nothing leaks, does it say "End of hand".
-    const streets=chapters.filter(c=>!shield||c.i<=step).map(c=>`<button type="button" data-key="street-${c.s}" data-street="${c.s}" aria-current="${c.s===currentStreet}">${cap(c.s)}</button>`).join('')
-      +(hidden?`<button type="button" data-key="next-street" data-act="next-street">${currentStreet==='river'?'End of hand':'Next street'}</button>`:'');
+    const streets=chapters.filter(c=>!shield||c.i<=step).map(c=>`<button type="button" data-key="street-${c.s}" data-street="${c.s}" aria-current="${c.s===currentStreet&&!(atEnd&&!shield)}">${cap(c.s)}</button>`).join('')
+      +(hidden?`<button type="button" data-key="next-street" data-act="next-street">${currentStreet==='river'?'End of hand':'Next street'}</button>`:!shield&&n>1?`<button type="button" data-key="end" data-act="end" aria-current="${atEnd}">End of hand</button>`:'');
     const ctl=(act,label,ico,disabled,cls='')=>`<button class="ctl ${cls}" type="button" data-act="${act}" aria-label="${label}" title="${label}" ${disabled?'disabled':''}>${icon(ico)}</button>`;
-    const off=n<2,atEnd=pos>=last&&!off,total=hidden?'':` of ${n}`;
+    const off=n<2,total=hidden?'':` of ${n}`;
     const playLabel=playing?'Pause (Space)':atEnd?'Replay from the start (Space)':'Play (Space)';
-    return `<div class="transport"><div class="controls">${ctl('first','First step (Home)','first',pos===0)}${ctl('prev','Previous step (Left arrow)','prev',pos===0)}${ctl('play',playLabel,playing?'pause':atEnd?'restart':'play',off,'play')}${ctl('next','Next step (Right arrow)','next',pos>=last)}${ctl('last','Last step (End)','last',pos>=last)}</div>
+    return `<div class="transport"><div class="controls">${ctl('prev','Previous step (Left arrow)','prev',pos===0)}${ctl('play',playLabel,playing?'pause':atEnd?'restart':'play',off,'play')}${ctl('next','Next step (Right arrow)','next',pos>=last)}</div>
       <div class="scrub${scrubbing||instant?' still':''}" id="scrubber" role="slider" tabindex="${off?-1:0}" aria-label="Replay position" aria-valuemin="1" aria-valuemax="${scale+1}" aria-valuenow="${pos+1}" aria-valuetext="Step ${pos+1}${total}" data-scale="${scale}"${off?' aria-disabled="true"':''} style="--f:${f(pos).toFixed(4)}"><div class="track"><div class="fill"></div>${marks}</div><div class="thumb"></div></div>
-      <span class="step-count" id="step-count">${n?`Step ${pos+1}${total}`:'No steps'}</span>
       <div class="streets" role="group" aria-label="Jump to street">${streets}</div></div>`;
   }
   const LAST={folds:'folded',checks:'checked',calls:'called',bets:'bet','raises to':'raised','posts a small blind of':'small blind','posts a big blind of':'big blind','posts an ante of':'ante','posts a dead blind of':'dead blind'};
@@ -222,80 +284,125 @@
     const more=prefs.reviewShield&&step<last;
     return `<section aria-labelledby="moves-h"><div class="sec-head"><h2 id="moves-h">Action</h2></div><div class="moves" id="moves"><div class="th" aria-hidden="true"><span></span><span class="num-col">Amount</span><span class="num-col">Pot</span></div>${html||'<p class="fine">No public actions were recorded.</p>'}</div>${more?'<p class="fog">Later actions are hidden.</p>':''}</section>`;
   }
-  function noteHTML(h,done){
-    // The prompts live in the placeholder, so the page carries no separate block of advice.
-    const prompts=done?H.reviewPrompts(h):['Before you step ahead, write down the ranges you assigned and what your next action was meant to achieve.'];
-    return `<section class="note" aria-labelledby="note-h"><div class="sec-head"><h2 id="note-h"><label for="note">Notes</label></h2><span class="aside${note.status==='error'?' bad':''}" id="note-status">${esc(noteStatus())}</span></div><textarea id="note" maxlength="20000" rows="6" placeholder="${esc(prompts.join('\n\n'))}">${esc(note.key===h.key?note.text:h.review?.note||'')}</textarea></section>`;
+
+  /* ---------- Your decisions ---------- */
+  // With results hidden, a decision appears once the replay reaches it, and what you did there once it reaches that.
+  const shownItems=h=>H.reviewItems(h).filter(it=>!prefs.reviewShield||it.step<=step);
+  const didShown=it=>!!it.did&&(!prefs.reviewShield||it.did.step<=step);
+  function chosenOf(items){
+    return (point&&items.find(it=>it.point===point))||[...items].reverse().find(it=>it.step<=step)||items[0]||null;
+  }
+  function decisionsHTML(h){
+    const head='<div class="sec-head"><h2 id="dec-h">Your decisions</h2></div>',all=H.reviewItems(h);
+    if(!all.length)return `<section aria-labelledby="dec-h">${head}<p class="fine">No decision of yours was captured in this hand. Atlas captures one whenever it is your turn and your cards are visible.</p></section>`;
+    const items=shownItems(h);
+    // With results hidden, the number of later decisions stays hidden too.
+    if(!items.length)return `<section aria-labelledby="dec-h">${head}<p class="fine">Step to your first decision to see Atlas’s play.</p></section>`;
+    const chosen=chosenOf(items);
+    const rows=items.map(it=>{
+      const view=it.analysis?.supported?U.strategy(it.analysis,it.toCall,it.pot):null,v=didShown(it)&&view?U.verdictOf(it):null;
+      const r=!view&&(solveError?.id===it.id?U.reason(solveError.reason):it.analysis?U.reason(it.analysis.reason):null);
+      const state=solving===it.id?'Working out…':v?VERDICT[v.tone]:view?U.METHOD[view.method]:r?(r.tone==='wait'?'Waiting':'No advice'):'';
+      return `<button type="button" class="decision" data-point="${esc(it.point)}" aria-pressed="${it===chosen}"><span class="lbl">${esc(cap(it.street))}, ${it.toCall?'facing '+num(it.toCall):'no bet to call'}</span><span class="state${v?' v-'+v.tone:''}">${esc(state)}</span><span class="sub">Pot ${num(it.pot)}, ${esc(U.timeOnly(it.at))}</span></button>`;
+    }).join('');
+    return `<section aria-labelledby="dec-h">${head}<div class="decisions">${rows}</div>${analysisHTML(chosen)}</section>`;
+  }
+  function analysisHTML(it){
+    const view=it.analysis?.supported?U.strategy(it.analysis,it.toCall,it.pot):null,v=didShown(it)&&view?U.verdictOf(it):null;
+    const you=didShown(it)?`<p class="you${v?' v-'+v.tone:''}">${esc(U.youVsAtlas(it,view,v))}</p>`:'';
+    if(solving===it.id)return `<div class="analysis" tabindex="-1"><p class="verdict quiet">Working this spot out…</p><div class="progress" role="progressbar" aria-label="Working this spot out"></div><p class="fine">On this device, using only what was known at that moment: no later cards, reveals or results.</p>${you}</div>`;
+    if(!view){
+      const r=solveError?.id===it.id?U.reason(solveError.reason):it.analysis?U.reason(it.analysis.reason):null;
+      if(r&&r.tone!=='wait')return `<div class="analysis" tabindex="-1"><div><p class="state-title">${esc(r.title)}</p><p class="fine">${esc(r.detail)}</p></div>${you}</div>`;
+      return `<div class="analysis" tabindex="-1"><p class="verdict quiet">Waiting to work this spot out</p><p class="fine">Atlas works out one decision at a time, on this device, and your live spot always comes first.</p>${you}</div>`;
+    }
+    const a=it.analysis,m=a.model||{},mixed=view.shown.length>1,f=U.freq(view.top.frequency),rootPot=m.rootPot||it.pot;
+    const again=`<button class="btn" type="button" data-act="analyze" title="Work this spot out again with the current Settings">${view.method==='solver'?'Solve again':'Check again'}</button>`;
+    const verdict=`<p class="verdict"${f?` aria-label="${esc(view.top.label)}, chosen ${f} of the time"`:''}><span>${esc(view.top.label)}</span>${f?`<small>${f}</small>`:''}</p>${mixed?`<div class="mix" role="img" aria-label="Strategy: ${esc(view.shown.map(c=>c.label+' '+U.share(c.frequency)).join(', '))}">${view.shown.map(c=>`<i class="tone-${c.tone}" style="flex:${c.frequency.toFixed(4)} 1 0"></i>`).join('')}</div>`:''}`;
+    // Charts (preflop), the Simple guide and the multiway model are labelled and explain themselves.
+    if(view.method!=='solver'){
+      const ranges=view.method==='simple'||view.method==='multiway'?`${(a.opponents||[]).map(o=>`<div class="kv"><span>${esc(o.name)}</span><b>${pct(o.fraction,0)} of hands</b><small>${esc(U.rangeSource(o))}</small></div>`).join('')}<p class="fine">${view.method==='multiway'?`The average chips of each play over ${num(a.iterations||0)} simulated deals, with folds by minimum defence, then showdown: a model, not a solved strategy.`:`Equity and pot odds over ${num(a.iterations||0)} random runouts, not a solved strategy.`}</p>`:'<p class="fine">A starting chart, not a live solve for this table.</p>';
+      return `<div class="analysis" tabindex="-1">${verdict}${you}<p class="fine"><b>${U.METHOD[view.method]}.</b> ${esc(view.method==='chart'?view.chart+'. '+view.why:view.why)}</p>${view.note?`<p class="fine">${esc(view.note)}</p>`:''}
+        <details class="more" data-key="assumptions"><summary>${icon('next')}${view.method==='chart'?'About the chart':'Estimated ranges'}</summary><div>${ranges}<div class="actions">${again}</div></div></details></div>`;
+    }
+    const detail=`${Number.isFinite(view.gapPercent)?`Gap ${view.gapPercent.toFixed(2)}% of the pot. `:''}${view.solvedAt?`Solved ${U.dateTime(view.solvedAt)}.`:''}`;
+    return `<div class="analysis" tabindex="-1">${verdict}${you}
+      <ul class="strat"><li><span></span><span class="th2">Line</span><span class="th2 fq">Frequency</span><span class="th2 ev" title="Expected chips compared with the highest-EV line. Differences inside the convergence gap show as about 0.">ΔEV</span></li>${view.choices.map(c=>`<li><span class="sw tone-${c.tone}"></span><span class="nm">${esc(c.label)}</span><span class="fq">${U.share(c.frequency)}</span><span class="ev">${U.evText(c,view,rootPot)}</span></li>`).join('')}</ul>
+      <p class="fine${view.converged?'':' warn'}" title="${esc(detail)}"><b>Complex.</b> ${view.converged?'Converged':'Did not converge'} after ${num(view.iterations)} iterations.${view.converged?'':' Treat it as a rough guide.'}</p>
+      <details class="more" data-key="assumptions"><summary>${icon('next')}Assumptions</summary><div>${(m.ranges||[]).map(r=>`<div class="kv"><span>${esc(r.name)}, ${esc(r.position)}</span><b>${r.source==='Manual'?'Manual range':pct(r.fraction,0)+' of hands'}</b><small>${esc(U.rangeSource(r))}</small></div>`).join('')}<div class="kv"><span>Bet sizes</span><b>${esc(U.sizes(m.betSizes))}</b></div><div class="kv"><span>Raise sizes</span><b>${esc(U.sizes(m.raiseSizes))}</b></div><div class="kv"><span>Rake</span><b>${num((m.rake||0)*100)}%, cap ${num(m.rakeCap||0)}</b></div><div class="kv"><span>Pot at street start</span><b>${num(m.rootPot||0)}</b></div><div class="kv"><span>Effective stack</span><b>${num(m.effectiveStack||0)}</b></div>${detail?`<p class="fine">${esc(detail)}</p>`:''}<p class="fine">An approximate equilibrium for estimated ranges and a limited bet tree. Treat it as a study aid, not a verdict on the hand.</p><div class="actions">${again}</div></div></details></div>`;
+  }
+  /* The decisions of the hand you are looking at are worked out on their own, one at a time, the one you are on
+   * first: no button to press. A spot waiting for the solver (your live spot comes first) is asked again a few
+   * seconds later; a failure is retried once. */
+  function autoAnalyze(){
+    if(!record||solving||document.hidden||isNarrow()&&app.dataset.view!=='hand')return;
+    const items=shownItems(record),chosen=items.length?chosenOf(items):null;
+    const ready=it=>{if(it.analysis)return false;const a=asked.get(it.id)||{tries:0,at:0};return !a.settled&&a.tries<2&&Date.now()>=a.at;};
+    const it=[chosen,...items].find(x=>x&&ready(x));if(!it)return;
+    asked.set(it.id,{tries:(asked.get(it.id)?.tries||0)+1,at:0});analyze(it);
+  }
+  const later=(it,ms,tries)=>{asked.set(it.id,{tries,at:Date.now()+ms});setTimeout(()=>{if(record?.key===it.key&&!solving)renderHand();},ms+50);};
+  async function analyze(it){
+    const h=record;if(!h||!it||solving)return;
+    solving=it.id;solveError=null;renderHand();let again=null;
+    try{
+      const p=H.decisionPoints(h).find(x=>x.id===it.point);if(!p)throw new Error('This decision is no longer in the hand');
+      const options=(await chrome.storage.local.get('atlas:preferences'))['atlas:preferences']||{};
+      const result=await api('archive:solve',{key:h.key,snapshotIndex:p.index,options});
+      if(result?.supported)h.snapshots[p.index]={...h.snapshots[p.index],analysis:result};
+      else{
+        solveError={id:it.id,reason:result?.reason||'No advice for this spot'};
+        // Waiting for the solver is not a failure: ask again shortly, as often as it takes. Anything else is final.
+        if(U.reason(solveError.reason).tone==='wait')again=()=>later(it,4000,0);else asked.set(it.id,{tries:2,at:0,settled:true});
+      }
+    }catch(error){solveError={id:it.id,reason:error.message};const tries=asked.get(it.id)?.tries||1;again=()=>later(it,8000,tries);}
+    finally{
+      if(solving===it.id)solving=null;
+      again?.();
+      // Only the decision on screen is announced; the others fill in quietly.
+      if(record===h){renderHand();const items=shownItems(h);if(items.length&&chosenOf(items)?.id===it.id)say(solveError?.id===it.id?U.reason(solveError.reason).title:'Atlas’s play is ready');}
+    }
+  }
+
+  function noteHTML(h){
+    return `<section class="note" aria-labelledby="note-h"><div class="sec-head"><h2 id="note-h"><label for="note">Notes</label></h2><span class="aside${note.status==='error'?' bad':''}" id="note-status">${esc(noteStatus())}</span></div><textarea id="note" maxlength="20000" rows="4" placeholder="What you were thinking, and what you would do next time">${esc(note.key===h.key?note.text:h.review?.note||'')}</textarea></section>`;
   }
   function noteStatus(){
     return note.status==='editing'?'Editing':note.status==='saving'?'Saving…':note.status==='error'?'Not saved yet, retrying':note.at?`Saved ${U.timeOnly(note.at)}`:'Saves as you type';
   }
   function setNoteStatus(){const el=$('note-status');if(el){el.textContent=noteStatus();el.classList.toggle('bad',note.status==='error');}}
-  function modelHTML(h,points){
-    const head=extra=>`<div class="sec-head"><h2>Model check</h2>${extra?`<span class="aside">${extra}</span>`:''}</div>`;
-    if(!points.length)return `<section>${head()}<p class="fine">No decision with your cards was captured in this hand. Atlas captures one whenever it is your turn and your cards are visible.</p></section>`;
-    const open=points.filter(p=>!prefs.reviewShield||p.step<=step);
-    // With results hidden, the number of later decisions stays hidden too.
-    if(!open.length)return `<section>${head()}<p class="fine">Step to a captured decision to check it against the model.</p></section>`;
-    if(!point||!open.some(p=>p.id===point))point=([...open].reverse().find(p=>p.step<=step)||open[0]).id;
-    const chosen=open.find(p=>p.id===point),nav=navOf(h);
-    const rows=open.map(p=>{const s=h.snapshots[p.index],solved=p.analysisIndex>=0&&U.strategy(h.snapshots[p.analysisIndex].analysis,h.snapshots[p.analysisIndex].toCall,h.snapshots[p.analysisIndex].pot);
-      return `<button type="button" class="decision" data-point="${esc(p.id)}" aria-pressed="${p.id===point}"><span class="lbl">${streetName(s.board?.length||0)}, ${s.toCall?'facing '+num(s.toCall):'no bet to call'}</span><span class="state ${solved?'solved':''}">${solving===p.id?'Solving…':solved?(solved.method==='solver'?'Solved':U.METHOD[solved.method]):'Not analyzed'}</span><span class="sub">Pot ${num(s.pot)}, step ${Math.max(0,nav.indexOf(snap(h,p.step)))+1}, ${esc(U.timeOnly(s.at))}</span></button>`;}).join('');
-    return `<section>${head(prefs.reviewShield&&step<lastStep(h)?'':`${points.length} captured`)}<div class="decisions">${rows}</div>${analysisHTML(h,chosen)}</section>`;
-  }
-  function analysisHTML(h,p){
-    const goto=`<button class="btn" type="button" data-act="goto-point">Go to this moment</button>`;
-    if(solving===p.id)return `<div class="analysis" tabindex="-1"><p class="verdict">Solving…</p><div class="progress" role="progressbar" aria-label="Solving"></div><p class="fine">On this device, using only what was known at that moment.</p></div>`;
-    if(solveError?.id===p.id){const i=U.reason(solveError.reason);return `<div class="analysis" tabindex="-1"><div><p class="state-title">${esc(i.title)}</p><p class="fine">${esc(i.detail)}</p></div><div class="actions">${goto}${i.tone==='scope'?'':`<button class="btn" type="button" data-act="analyze">Try again</button>`}</div></div>`;}
-    const snapAt=p.analysisIndex>=0?h.snapshots[p.analysisIndex]:null,v=snapAt&&U.strategy(snapAt.analysis,snapAt.toCall,snapAt.pot);
-    if(!v)return `<div class="analysis" tabindex="-1"><p class="fine">Solves this spot on this device using only what was known at that moment: no later cards, reveals or results.</p><div class="actions"><button class="btn primary" type="button" data-act="analyze">Analyze decision</button>${goto}</div></div>`;
-    const m=snapAt.analysis.model||{},mixed=v.shown.length>1,f=U.freq(v.top.frequency),rootPot=m.rootPot||snapAt.pot;
-    // Charts (preflop) and the Simple guide (equity against estimated ranges) are labelled and explain themselves.
-    if(v.method!=='solver'){
-      const a=snapAt.analysis;
-      return `<div class="analysis" tabindex="-1"><p class="verdict"><span>${esc(v.top.label)}</span>${f?`<small>${f}</small>`:''}</p>${mixed?`<div class="mix" role="img" aria-label="Strategy: ${esc(v.shown.map(c=>c.label+' '+U.share(c.frequency)).join(', '))}">${v.shown.map(c=>`<i class="tone-${c.tone}" style="flex:${c.frequency.toFixed(4)} 1 0"></i>`).join('')}</div>`:''}
-        <p class="fine"><b>${U.METHOD[v.method]}.</b> ${esc(v.method==='chart'?v.chart+'. '+v.why:v.why)}</p>${v.note?`<p class="fine">${esc(v.note)}</p>`:''}
-        ${v.method==='simple'||v.method==='multiway'?`<details class="more" data-key="assumptions"><summary>${icon('next')}Estimated ranges</summary><div>${(a.opponents||[]).map(o=>`<div class="kv"><span>${esc(o.name)}</span><b>${pct(o.fraction,0)} of hands</b><small>${esc(U.rangeSource(o))}</small></div>`).join('')}<p class="fine">${v.method==='multiway'?`The average chips of each play over ${num(a.iterations||0)} simulated deals, with folds by minimum defence, then showdown: a model, not a solved strategy.`:`Equity and pot odds over ${num(a.iterations||0)} random runouts, not a solved strategy.`}</p></div></details>`:'<p class="fine">A starting chart, not a live solve for this table.</p>'}
-        <div class="actions">${goto}<button class="btn" type="button" data-act="analyze" title="Check again with the current Settings">Check again</button></div></div>`;
-    }
-    const detail=`${Number.isFinite(v.gapPercent)?`Gap ${v.gapPercent.toFixed(2)}% of the pot. `:''}${v.solvedAt?`Solved ${U.dateTime(v.solvedAt)}.`:''}`;
-    return `<div class="analysis" tabindex="-1"><p class="verdict"${f?` aria-label="${esc(v.top.label)}, chosen ${f} of the time"`:''}><span>${esc(v.top.label)}</span>${f?`<small>${f}</small>`:''}</p>${mixed?`<div class="mix" role="img" aria-label="Strategy: ${esc(v.shown.map(c=>c.label+' '+U.share(c.frequency)).join(', '))}">${v.shown.map(c=>`<i class="tone-${c.tone}" style="flex:${c.frequency.toFixed(4)} 1 0"></i>`).join('')}</div>`:''}
-      <ul class="strat"><li><span></span><span class="th2">Line</span><span class="th2 fq">Frequency</span><span class="th2 ev" title="Expected chips compared with the highest-EV line. Differences inside the convergence gap show as about 0.">ΔEV</span></li>${v.choices.map(c=>`<li><span class="sw tone-${c.tone}"></span><span class="nm">${esc(c.label)}</span><span class="fq">${U.share(c.frequency)}</span><span class="ev">${U.evText(c,v,rootPot)}</span></li>`).join('')}</ul>
-      <p class="fine${v.converged?'':' warn'}" title="${esc(detail)}">${v.converged?'Converged':'Did not converge'} after ${num(v.iterations)} iterations.${v.converged?'':' Treat it as a rough guide.'}</p>
-      <details class="more" data-key="assumptions"><summary>${icon('next')}Assumptions</summary><div>${(m.ranges||[]).map(r=>`<div class="kv"><span>${esc(r.name)}, ${esc(r.position)}</span><b>${r.source==='Manual'?'Manual range':pct(r.fraction,0)+' of hands'}</b><small>${esc(U.rangeSource(r))}</small></div>`).join('')}<div class="kv"><span>Bet sizes</span><b>${esc(U.sizes(m.betSizes))}</b></div><div class="kv"><span>Raise sizes</span><b>${esc(U.sizes(m.raiseSizes))}</b></div><div class="kv"><span>Rake</span><b>${num((m.rake||0)*100)}%, cap ${num(m.rakeCap||0)}</b></div><div class="kv"><span>Pot at street start</span><b>${num(m.rootPot||0)}</b></div><div class="kv"><span>Effective stack</span><b>${num(m.effectiveStack||0)}</b></div>${detail?`<p class="fine">${esc(detail)}</p>`:''}<p class="fine">An approximate equilibrium for estimated ranges and a limited bet tree. Treat it as a study aid, not a verdict on the hand.</p></div></details>
-      <div class="actions">${goto}<button class="btn" type="button" data-act="analyze" title="Solve again with the current Settings">Solve again</button></div></div>`;
-  }
-  function detailsHTML(h,points){
-    let host=h.origin;try{host=new URL(h.origin).host;}catch{}
-    const end=!prefs.reviewShield||step>=lastStep(h),open=points.filter(p=>!prefs.reviewShield||p.step<=step);
-    // Random-hand equity lives here, away from the model output, and only for decisions already reached.
-    const equity=open.map(p=>{const s=h.snapshots[p.index];return s?.equity?`<div class="kv"><span>Random-hand equity, ${streetName(s.board?.length||0).toLowerCase()} decision</span><b>${pct(s.equity.equity,1)}</b></div>`:'';}).join('');
-    return `<section class="details"><details class="more" data-key="details-${esc(h.key)}"><summary>${icon('next')}Hand details</summary><div><div class="kv"><span>Game</span><b>${esc(h.variant||'PokerNow')}</b></div><div class="kv"><span>Players</span><b>${num(h.players.length)}</b></div><div class="kv"><span>You played as</span><b>${esc(h.heroName||'Spectator')}</b></div><div class="kv"><span>Table</span><b>${esc(title(h.gameId))}</b></div><div class="kv"><span>Table id</span><b>${esc(h.gameId)}</b></div><div class="kv"><span>Source</span><b>${esc(host)}</b></div>${end?`<div class="kv"><span>Original log lines</span><b>${num(h.rawEntries.length)}</b></div><div class="kv"><span>Captured table states</span><b>${num(h.snapshots.length)}</b></div>`:''}<div class="kv"><span>Status</span><b>${statusWord(h)}${h.interruptionReason?', '+esc(h.interruptionReason):''}</b></div>${equity}${equity?'<p class="fine">Equity against random hands was recorded live. It is not a range estimate and never a recommendation.</p>':''}<p class="fine">Separate recording perspectives stay separate. Private cards from other sessions are never merged.</p></div></details></section>`;
+  function detailsHTML(h){
+    const points=H.decisionPoints(h).filter(p=>!prefs.reviewShield||p.step<=step);
+    // Random-hand equity lives here, away from Atlas's play, and only for decisions already reached.
+    const equity=points.map(p=>{const s=h.snapshots[p.index];return s?.equity?`<div class="kv"><span>Random-hand equity, ${streetName(s.board?.length||0).toLowerCase()} decision</span><b>${pct(s.equity.equity,1)}</b></div>`:'';}).join('');
+    return `<section class="details"><details class="more" data-key="details-${esc(h.key)}"><summary>${icon('next')}Hand details</summary><div><div class="kv"><span>Game</span><b>${esc(h.variant||'PokerNow')}</b></div><div class="kv"><span>You played as</span><b>${esc(h.heroName||'Spectator')}</b></div><div class="kv"><span>PokerNow table</span><b>${esc(h.gameId)}</b></div><div class="kv"><span>Status</span><b>${statusWord(h)}${h.interruptionReason?', '+esc(h.interruptionReason):''}</b></div>${equity}${equity?'<p class="fine">Equity against random hands was recorded live. It is not a range estimate and never a recommendation.</p>':''}<p class="fine">Separate recording perspectives stay separate. Private cards from other sessions are never merged.</p><div class="actions"><button class="btn" type="button" data-act="export" title="Download this hand as JSON">Export this hand</button></div></div></details></section>`;
   }
   function emptyHTML(){
-    if(handError)return `<div class="empty"><h2>This hand could not be opened</h2><p>${esc(handError)}</p><button class="btn" type="button" data-act="retry">Reload the archive</button></div>`;
-    if(loadError&&!hands.length)return `<div class="empty"><h2>Archive unavailable</h2><p>Your saved hands could not be loaded.</p><button class="btn" type="button" data-act="retry">Try again</button></div>`;
-    if(!hands.length&&!loading)return `<div class="empty"><h2>No hands yet</h2><p>Atlas saves every hand it sees while a PokerNow table is open, and keeps it here after the tab closes.</p><ol><li>Open a PokerNow game with Atlas installed.</li><li>Play. Hands save on this device and back up to your archive.</li><li>Come back here to replay, analyze and take notes.</li></ol><button class="btn" type="button" data-dlg-open>Restore from your cloud archive</button></div>`;
-    return `<div class="empty"><h2>${loading?'Opening your archive…':'Pick a hand to review'}</h2><p>${loading?'Loading saved hands from this device.':'Choose a hand from the list. Later actions and the result stay hidden until you step to them.'}</p></div>`;
+    if(handError)return `<div class="empty"><h2>This hand could not be opened</h2><p>${esc(handError)} Pick another hand from the list.</p></div>`;
+    if(loadError&&!hands.length)return `<div class="empty"><h2>Opening your archive…</h2><p>Your saved hands could not be loaded yet. Atlas keeps trying on its own.</p></div>`;
+    if(!hands.length&&!loading)return `<div class="empty"><h2>No hands yet</h2><p>Atlas saves every hand it sees while a PokerNow table is open, and keeps it here after the tab closes.</p><ol><li>Open a PokerNow game with Atlas installed.</li><li>Play. Hands save on this device and back up to your archive.</li><li>Come back here to replay them and see Atlas’s play for your decisions.</li></ol><button class="btn" type="button" data-dlg-open>Restore from your cloud archive</button></div>`;
+    return `<div class="empty"><h2>${loading?'Opening your archive…':'Pick a hand to review'}</h2><p>${loading?'Loading saved hands from this device.':prefs.reviewShield?'Choose a hand from the list. Later actions and the result stay hidden until you step to them.':'Choose a hand from the list.'}</p></div>`;
   }
   function renderHand({reset=false}={}){
     if(!record){U.morph(handEl,emptyHTML());return;}
     const h=record,last=lastStep(h);step=snap(h,Math.min(Math.max(0,step),last));
-    const current=h.actions[step],rs=H.replayState(h,h.actions.length?step:-1),positions=H.seatPositions(h),points=H.decisionPoints(h),done=!prefs.reviewShield||step>=last;
-    const active=document.activeElement,focused=active&&active!==handEl&&handEl.contains(active)?active:null,act=focused?.dataset?.act;
+    const current=h.actions[step],rs=H.replayState(h,h.actions.length?step:-1),positions=H.seatPositions(h),items=shownItems(h);
+    const active=document.activeElement,focused=active&&active!==handEl&&handEl.contains(active)?active:null;
     // Switching hands jumps the scrubber into place instead of gliding across from the last hand's position:
     // the new position is committed with transitions off, then they are switched back on.
     instant=reset;
-    U.morph(handEl,`<div class="sheet">${headHTML(h)}<section class="replay" aria-label="Replay">${stageHTML(h,current,rs)}${transportHTML(h,points)}${seatsHTML(h,rs,positions,current)}${movesHTML(h)}</section><aside class="notebook" aria-label="Notebook">${noteHTML(h,done)}${modelHTML(h,points)}${detailsHTML(h,points)}</aside></div>`);
+    U.morph(handEl,`<div class="sheet">${headHTML(h)}<section class="replay" aria-label="Replay">${stageHTML(h,current,rs)}${transportHTML(h,items)}${seatsHTML(h,rs,positions,current)}${movesHTML(h)}</section><aside class="notebook" aria-label="Notebook">${decisionsHTML(h)}${noteHTML(h)}${detailsHTML(h)}</aside></div>`);
     if(reset){const el=$('scrubber');if(el){void el.offsetWidth;el.classList.remove('still');}instant=false;}
     autosize();
     if(reset)handEl.scrollTop=0;
     // Keep keyboard users in place when the control they were on is disabled or replaced.
-    if(focused&&(!focused.isConnected||focused.disabled))(act==='analyze'?handEl.querySelector('.analysis'):$('scrubber'))?.focus({preventScroll:true});
+    if(focused&&(!focused.isConnected||focused.disabled))(focused.dataset?.act==='analyze'?handEl.querySelector('.analysis'):$('scrubber'))?.focus({preventScroll:true});
+    queueMicrotask(autoAnalyze);
   }
   // Chrome sizes the notes to their content with field-sizing; older engines get the same result here.
   function autosize(){if(fieldSizing)return;const t=$('note');if(!t)return;t.style.height='auto';t.style.height=t.scrollHeight+'px';}
-  function go(n){if(!record)return;step=snap(record,Math.min(Math.max(0,n),Math.max(0,record.actions.length-1)));renderHand();}
+  // Moving through the replay lets the chosen decision follow it again.
+  function go(n){if(!record)return;point=null;step=snap(record,Math.min(Math.max(0,n),Math.max(0,record.actions.length-1)));renderHand();}
   function stop(){if(playing){clearInterval(playing);playing=null;return true;}return false;}
   function togglePlay(){
     if(!record||navOf(record).length<2)return;if(playing){stop();renderHand();return;}
@@ -306,10 +413,10 @@
     const el=$('scrubber');if(!el||!record)return;const nav=navOf(record);if(nav.length<2)return;
     const t=el.querySelector('.track').getBoundingClientRect(),f=Math.min(1,Math.max(0,(clientX-t.left)/Math.max(1,t.width)));
     const scale=pressed?.scale||Number(el.dataset.scale||nav.length-1);
-    const next=nav[Math.min(nav.length-1,Math.round(f*scale))];if(next!==step){step=next;renderHand();}
+    const next=nav[Math.min(nav.length-1,Math.round(f*scale))];if(next!==step){point=null;step=next;renderHand();}
   }
 
-  /* ---------- Notes and review flags ---------- */
+  /* ---------- Notes and stars ---------- */
   function scheduleNote(){note.text=$('note').value;note.status='editing';pendingNotes.set(note.key,note.text);setNoteStatus();autosize();clearTimeout(noteTimer);noteTimer=setTimeout(flushNote,450);}
   function flushNote(){clearTimeout(noteTimer);if(note.status==='editing'&&note.key)saveNote(note.key,note.text);}
   function applyReview(key,review){
@@ -343,18 +450,6 @@
     catch(error){banner(error.message);if(record?.key===key){record.review={...record.review,...Object.fromEntries(Object.entries(patch).map(([k,v])=>[k,!v]))};renderHand();}}
   }
   function toggleFlag(flag){if(!record)return;const value=!record.review?.[flag];record.review={...record.review,[flag]:value};renderHand();saveFlag(record.key,{[flag]:value});}
-  async function analyze(){
-    const h=record,p=H.decisionPoints(h).find(x=>x.id===point);if(!h||!p||solving)return;
-    solving=p.id;solveError=null;renderHand();
-    try{
-      const options=(await chrome.storage.local.get('atlas:preferences'))['atlas:preferences']||{};
-      const result=await api('archive:solve',{key:h.key,snapshotIndex:p.index,options});
-      if(record?.key!==h.key)return;
-      if(result?.supported){h.snapshots[p.index]={...h.snapshots[p.index],analysis:result};}
-      else solveError={id:p.id,reason:result?.reason||'No solution available'};
-    }catch(error){if(record?.key===h.key)solveError={id:p.id,reason:error.message};}
-    finally{if(solving===p.id)solving=null;if(record?.key===h.key){renderHand();say(solveError?.id===p.id?U.reason(solveError.reason).title:'Analysis ready');}}
-  }
   function download(name,content){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type:'application/json'}));a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);}
 
   /* ---------- Archive dialog ---------- */
@@ -390,46 +485,54 @@
   }
 
   /* ---------- Events ---------- */
+  function toggleGame(id,open){
+    const set=narrowing()?shut:opened,closed=narrowing();
+    // While searching, the set holds closed games; otherwise open ones.
+    const wantOpen=open??(closed?set.has(id):!set.has(id));
+    if(wantOpen===closed)set.delete(id);else set.add(id);
+    renderList();
+  }
   list.addEventListener('click',event=>{
     const row=event.target.closest('[data-hand]');if(row){select(row.dataset.hand,{focus:false}).catch(e=>banner(e.message));return;}
+    const game=event.target.closest('[data-game]');if(game){toggleGame(game.dataset.game);return;}
     const act=event.target.closest('[data-act]')?.dataset.act;
     if(act==='more'){limit+=300;renderList();}
-    if(act==='clear-filters'){$('search').value='';$('table-filter').value='';filter='all';limit=300;renderList();}
-    if(act==='retry'){loading=true;renderList();load();}
+    if(act==='clear-filters'){$('search').value='';filter='all';limit=300;shut.clear();renderList();}
   });
   list.addEventListener('keydown',event=>{
-    if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key)||!event.target.classList.contains('row'))return;
-    // On wide screens Home and End belong to the replay, as its buttons advertise.
+    const t=event.target;if(!t.matches?.('.row,.game-toggle'))return;
+    // A game's heading opens with → and closes with ←, like a tree.
+    if(t.classList.contains('game-toggle')&&(event.key==='ArrowRight'||event.key==='ArrowLeft')){event.preventDefault();toggleGame(t.dataset.game,event.key==='ArrowRight');return;}
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+    // On wide screens Home and End belong to the replay, as its keys advertise.
     if((event.key==='Home'||event.key==='End')&&!isNarrow())return;
-    event.preventDefault();const rows=[...list.querySelectorAll('.row')],i=rows.indexOf(event.target);
-    const next=rows[event.key==='Home'?0:event.key==='End'?rows.length-1:Math.min(rows.length-1,Math.max(0,i+(event.key==='ArrowDown'?1:-1)))];
+    event.preventDefault();const items=[...list.querySelectorAll('.row,.game-toggle')].filter(e=>e.getClientRects().length),i=items.indexOf(t);
+    const next=items[event.key==='Home'?0:event.key==='End'?items.length-1:Math.min(items.length-1,Math.max(0,i+(event.key==='ArrowDown'?1:-1)))];
     // On narrow screens the list and the hand are separate views, so arrows only move through the list; Enter opens.
-    if(next&&next!==event.target){rows.forEach(r=>r.setAttribute('tabindex','-1'));next.setAttribute('tabindex','0');next.focus();if(!isNarrow())select(next.dataset.hand);}
+    if(next&&next!==t){items.forEach(r=>r.setAttribute('tabindex','-1'));next.setAttribute('tabindex','0');next.focus();if(!isNarrow()&&next.classList.contains('row'))select(next.dataset.hand);}
   });
-  $('filters').addEventListener('click',event=>{const b=event.target.closest('[data-filter]');if(!b)return;filter=b.dataset.filter;limit=300;renderList();if(record)renderHand();});
-  $('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{limit=300;renderList();if(record)renderHand();},120);});
-  $('table-filter').addEventListener('change',()=>{limit=300;renderList();if(record)renderHand();});
+  $('filters').addEventListener('click',event=>{const b=event.target.closest('[data-filter]');if(!b)return;filter=b.dataset.filter;limit=300;shut.clear();renderList();if(record)renderHand();});
+  $('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{limit=300;shut.clear();renderList();if(record)renderHand();},120);});
   $('shield').addEventListener('click',()=>{savePref({reviewShield:!prefs.reviewShield});renderList();renderHand();});
-  $('theme').addEventListener('click',()=>savePref({theme:theme()==='night'?'paper':'night'}));
   $('open-archive').addEventListener('click',openArchive);
-  $('banner').addEventListener('click',event=>{const act=event.target.closest('[data-act]')?.dataset.act;if(act==='dismiss')banner('');if(act==='retry'){banner('');loading=!hands.length;renderList();load();}});
+  $('banner').addEventListener('click',event=>{if(event.target.closest('[data-act]')?.dataset.act==='dismiss')banner('');});
   handEl.addEventListener('click',event=>{
-    const t=event.target.closest('button,[data-step]');if(!t||!record&&!t.hasAttribute('data-dlg-open')&&t.dataset.act!=='retry')return;
+    const t=event.target.closest('button,[data-step]');if(!t||!record&&!t.hasAttribute('data-dlg-open'))return;
     if(t.hasAttribute('data-dlg-open')){openArchive();return;}
     if(t.dataset.step!==undefined){stop();go(Number(t.dataset.step));return;}
     if(t.dataset.street){stop();go(record.actions.findIndex(a=>a.street===t.dataset.street));return;}
-    if(t.dataset.point){point=t.dataset.point;solveError=solveError?.id===point?solveError:null;renderHand();return;}
+    // Choosing a decision takes the replay to that moment.
+    if(t.dataset.point){stop();const it=H.reviewItems(record).find(x=>x.point===t.dataset.point);if(it){step=snap(record,Math.max(0,it.step));point=it.point;renderHand();}return;}
     switch(t.dataset.act){
-      case 'first':stop();go(0);break;case 'prev':stop();stepBy(-1);break;case 'next':stop();stepBy(1);break;case 'last':stop();go(lastStep(record));break;
+      case 'prev':stop();stepBy(-1);break;case 'next':stop();stepBy(1);break;
       case 'play':togglePlay();break;
       case 'next-street':{stop();const s=record.actions.findIndex((a,i)=>i>step&&a.kind==='street');go(s>=0?s:lastStep(record));break;}
-      case 'star':toggleFlag('starred');break;case 'reviewed':toggleFlag('reviewed');break;
+      case 'end':stop();go(lastStep(record));break;
+      case 'star':toggleFlag('starred');break;
       case 'export':download(`Atlas-${record.gameId}-hand-${record.number}.json`,JSON.stringify(record,null,2));break;
       case 'newer':neighbor(-1);break;case 'older':neighbor(1);break;
-      case 'analyze':analyze();break;
-      case 'goto-point':{const p=H.decisionPoints(record).find(x=>x.id===point);if(p){stop();go(Math.max(0,p.step));}break;}
+      case 'analyze':{const items=shownItems(record),it=items.length?chosenOf(items):null;if(it)analyze(it);break;}
       case 'back':if(history.state?.pushed)history.back();else{app.dataset.view='library';const u=new URL(location.href);u.searchParams.delete('hand');history.replaceState({view:'library'},'',u);}requestAnimationFrame(()=>list.querySelector('.row[aria-current="true"]')?.focus({preventScroll:false}));break;
-      case 'retry':handError='';load();break;
     }
   });
   handEl.addEventListener('input',event=>{if(event.target.id==='note')scheduleNote();});
@@ -502,13 +605,13 @@
     else if(event.key==='k'||event.key==='K')neighbor(-1);
     else if(event.key===' '&&(t===document.body||t===handEl||t.classList?.contains('row'))){event.preventDefault();togglePlay();}
   });
-  addEventListener('popstate',()=>{if(isNarrow())app.dataset.view=history.state?.view==='hand'&&record?'hand':'library';});
+  addEventListener('popstate',()=>{if(isNarrow()){app.dataset.view=history.state?.view==='hand'&&record?'hand':'library';if(app.dataset.view==='hand')autoAnalyze();}});
   // Crossing into narrow (rotation, resize, zoom) shows whichever view the address names; going wide shows both.
   narrowQuery.addEventListener('change',()=>{renderChrome();if(isNarrow())app.dataset.view=record&&new URL(location.href).searchParams.has('hand')?'hand':'library';});
   darkQuery.addEventListener('change',()=>{if(prefs.theme==='system')applyPrefs();});
   addEventListener('resize',()=>{document.documentElement.style.setProperty('--mast',document.querySelector('.masthead').offsetHeight+'px');autosize();});
   addEventListener('pagehide',flushNote);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)flushNote();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)flushNote();else autoAnalyze();});
   chrome.storage.onChanged?.addListener((changes,area)=>{
     const next=area==='local'&&changes['atlas:preferences']?.newValue;if(!next)return;
     const theme=next.theme||'paper',suits=next.suits==='four'?'four':'two';
@@ -516,6 +619,6 @@
   });
 
   renderChrome();renderList();renderHand();
-  loadPrefs().then(load).catch(error=>{loading=false;loadError=error.message;banner(error.message,true);renderList();renderHand();});
+  loadPrefs().then(load).catch(error=>{loading=false;loadError=error.message;banner('Your saved hands could not be loaded yet. Atlas keeps trying.');renderList();renderHand();clearTimeout(retryTimer);retryTimer=setTimeout(load,retryDelay);});
   setInterval(()=>api('archive:status').then(s=>{status=s;renderChrome();if(dialog.open&&!dlgBusy)U.morph(dialog,archiveHTML());}).catch(()=>{}),8000);
 })();

@@ -62,6 +62,9 @@
     if(type==='atlas:log'){const e=message.entry||{};await AtlasLog.record({level:e.level,source:'table'+(e.source?' · '+e.source:''),message:e.message,detail:e.detail});return true;}
     if(type==='atlas:errors')return {entries:await AtlasLog.entries(),helperFile:false};
     if(type==='atlas:errors-clear'){await AtlasLog.clear();return {entries:[]};}
+    // The HUD's review of your decisions, as background.js answers it.
+    if(type==='atlas:decisions'){const items=[],recent=(await db.summary('atlas-preview')).filter(h=>h.heroId===heroId).slice(0,25).reverse();for(const h of recent){const record=(await db.get('hands',h.key))?.data;if(record)items.push(...AtlasHistory.reviewItems(record));}return {decisions:items.slice(-60)};}
+    if(type==='atlas:decision-review'){const record=(await db.get('hands',message.key))?.data;if(!record)throw new Error('Hand not found');return solveAtlasDecision(recorder,{record,snapshotIndex:Number(message.snapshotIndex),options:message.options||{},hud:true});}
     if(type==='atlas:simulate')return PokerAtlas.simulate(message.input);
     if(type==='atlas:observe'){tableUrl=message.frame.origin+'/games/'+message.frame.gameId;return recorder.observe(1,message.frame);}
     if(type==='atlas:solve')return solveAtlasDecision(recorder,{source:{origin,gameId:'atlas-preview'},tracker:recorder.trackers[1],state:message.state,options:message.options});

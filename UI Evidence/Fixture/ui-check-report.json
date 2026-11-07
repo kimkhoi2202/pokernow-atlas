@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-11-07T03:51:55.775Z",
+  "generatedAt": "2026-11-07T05:03:47.817Z",
   "surface": "Local fixture (tests/preview) in a throwaway headless Chrome for Testing profile. Not the installed extension; cloud transport is simulated.",
   "chrome": "/Users/khoilam/.cache/puppeteer/chrome/mac_arm-151.0.7922.47/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-  "durationSeconds": 351,
-  "passed": 688,
+  "durationSeconds": 393,
+  "passed": 718,
   "failed": 0,
   "results": [
     {
@@ -3911,7 +3911,7 @@
       "ok": true,
       "detail": {
         "ahead": "Call 30",
-        "seconds": 2.176,
+        "seconds": 1.877,
         "text": "Call 30Simple. Equity 41% against the estimated range; calling needs 30%."
       }
     },
@@ -3919,7 +3919,7 @@
       "name": "Seconds from the bet appearing to advice (table ahead of the log)",
       "ok": true,
       "info": true,
-      "detail": "2.2"
+      "detail": "1.9"
     },
     {
       "name": "River verdict",
@@ -3930,7 +3930,13 @@
     {
       "name": "Not your turn: waiting state, no stale advice",
       "ok": true,
-      "detail": "Waiting for your turn"
+      "detail": {
+        "status": "",
+        "live": [
+          "Waiting for your turn"
+        ],
+        "review": ""
+      }
     },
     {
       "name": "Your turn starting keeps betting buttons and hero cards clickable",
@@ -4342,7 +4348,7 @@
           "x": 1564,
           "y": 294,
           "w": 280,
-          "h": 212
+          "h": 307
         },
         "turn": {
           "x": 1564,
@@ -4405,7 +4411,7 @@
       "ok": true,
       "detail": [
         "Mac helperNot installedOptional. It adds flop strategies and faster solves; see helper/install.sh.",
-        "AtlasVersion 1.8.1This tab runs this version. After pressing Reload in chrome://extensions, reload the PokerNow tab to update it."
+        "AtlasVersion 1.9.0This tab runs this version. After pressing Reload in chrome://extensions, reload the PokerNow tab to update it."
       ]
     },
     {
@@ -4666,6 +4672,113 @@
     },
     {
       "name": "HUD 1.8: no page errors or Atlas warnings",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "After your turn, the card keeps the decision you just made: where it was, Atlas’s play and what you did",
+      "ok": true,
+      "detail": {
+        "after": {
+          "where": "#13 River, facing 30Q♥︎5♥︎",
+          "verdict": "Raise to 75",
+          "you": "You called 30. Atlas would raise to 75.",
+          "tone": "you v-differs",
+          "status": "Waiting for your turn",
+          "prev": true,
+          "next": false
+        },
+        "live": "Raise to 75"
+      }
+    },
+    {
+      "name": "…and says whether your play matched Atlas’s, in words",
+      "ok": true,
+      "detail": "You called 30. Atlas would raise to 75."
+    },
+    {
+      "name": "…on a readable line of its own",
+      "ok": true,
+      "detail": {
+        "h": 16,
+        "line": 15.925,
+        "overflow": "visible",
+        "cls": "you v-differs"
+      }
+    },
+    {
+      "name": "The pot and price shown are the reviewed decision’s",
+      "ok": true,
+      "detail": [
+        "70",
+        "30",
+        "30.0%"
+      ]
+    },
+    {
+      "name": "← steps back to your previous decision",
+      "ok": true,
+      "detail": {
+        "where": "#6 FlopQ♥︎5♥︎",
+        "verdict": "Not worked out yet",
+        "you": "Your action is not in PokerNow’s log yet.",
+        "tone": "you",
+        "status": "Waiting for your turn",
+        "prev": true,
+        "next": true
+      }
+    },
+    {
+      "name": "The oldest decisions come from earlier hands at this table",
+      "ok": true,
+      "detail": {
+        "where": "#5 TurnQ♥︎5♥︎",
+        "verdict": "Not worked out yet",
+        "you": "You checked.",
+        "tone": "you",
+        "status": "Waiting for your turn",
+        "prev": false,
+        "next": true
+      }
+    },
+    {
+      "name": "A decision made before Atlas had advice is worked out between turns",
+      "ok": true,
+      "detail": {
+        "where": "#5 TurnQ♥︎5♥︎",
+        "verdict": "Check53%",
+        "you": "You checked: part of Atlas’s mix (53.0%).",
+        "tone": "you v-mix",
+        "status": "Waiting for your turn",
+        "prev": false,
+        "next": true
+      }
+    },
+    {
+      "name": "→ returns to the latest decision",
+      "ok": true,
+      "detail": {
+        "where": "#13 River, facing 30Q♥︎5♥︎",
+        "verdict": "Raise to 75",
+        "you": "You called 30. Atlas would raise to 75.",
+        "tone": "you v-differs",
+        "status": "Waiting for your turn",
+        "prev": true,
+        "next": false
+      }
+    },
+    {
+      "name": "The Model tray explains the reviewed decision",
+      "ok": true,
+      "detail": "Hand #13, river: the decision shown above."
+    },
+    {
+      "name": "On your turn the live spot is shown and the arrows do nothing to Atlas",
+      "ok": true,
+      "detail": "Catching up with the hand logPokerNow’s log trails the table by a moment. Atlas "
+    },
+    {
+      "name": "HUD review: no page errors or Atlas warnings",
       "ok": true,
       "detail": []
     },
@@ -4977,7 +5090,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -4993,7 +5106,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5009,7 +5122,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5067,7 +5180,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5083,7 +5196,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5099,7 +5212,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5115,6 +5228,14 @@
       "detail": {
         "border": "0px 0px 0px",
         "resize": "none"
+      }
+    },
+    {
+      "name": "Journal desktop 1440×900: with results hidden, rows show no board and no result",
+      "ok": true,
+      "detail": {
+        "board": 0,
+        "result": 0
       }
     },
     {
@@ -5203,7 +5324,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5219,7 +5340,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5235,7 +5356,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5293,7 +5414,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5309,7 +5430,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5325,7 +5446,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5341,6 +5462,14 @@
       "detail": {
         "border": "0px 0px 0px",
         "resize": "none"
+      }
+    },
+    {
+      "name": "Journal intermediate 1024×768: with results hidden, rows show no board and no result",
+      "ok": true,
+      "detail": {
+        "board": 0,
+        "result": 0
       }
     },
     {
@@ -5429,7 +5558,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5442,7 +5571,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5455,7 +5584,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5518,6 +5647,14 @@
       "detail": {
         "border": "0px 0px 0px",
         "resize": "none"
+      }
+    },
+    {
+      "name": "Journal mobile 390×844: with results hidden, rows show no board and no result",
+      "ok": true,
+      "detail": {
+        "board": 0,
+        "result": 0
       }
     },
     {
@@ -5606,7 +5743,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5619,7 +5756,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5632,7 +5769,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5695,6 +5832,14 @@
       "detail": {
         "border": "0px 0px 0px",
         "resize": "none"
+      }
+    },
+    {
+      "name": "Journal 200% zoom (1280×800 window): with results hidden, rows show no board and no result",
+      "ok": true,
+      "detail": {
+        "board": 0,
+        "result": 0
       }
     },
     {
@@ -5783,7 +5928,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5799,7 +5944,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5815,7 +5960,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5873,7 +6018,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5889,7 +6034,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5905,7 +6050,7 @@
       "detail": {
         "brand": "Atlas",
         "logo": false,
-        "filters": 4,
+        "filters": 3,
         "filterRows": 1,
         "rows": 5,
         "misaligned": 0,
@@ -5921,6 +6066,14 @@
       "detail": {
         "border": "0px 0px 0px",
         "resize": "none"
+      }
+    },
+    {
+      "name": "Journal 24px default font (1280×800): with results hidden, rows show no board and no result",
+      "ok": true,
+      "detail": {
+        "board": 0,
+        "result": 0
       }
     },
     {
@@ -5983,10 +6136,10 @@
       "name": "Notes grow to fit what you type, with no inner scrollbar, and shrink back",
       "ok": true,
       "detail": {
-        "h0": 168,
+        "h0": 112,
         "h1": 448,
         "inner": 0,
-        "h2": 168
+        "h2": 112
       }
     },
     {
@@ -5994,7 +6147,7 @@
       "ok": true,
       "detail": {
         "stored": "Race check AB",
-        "status": "Saved 7:51 PM"
+        "status": "Saved 9:03 PM"
       }
     },
     {
@@ -6007,8 +6160,9 @@
           "fog": "Later actions are hidden.",
           "next": "Next street",
           "count": "Step 1",
-          "aside": "Saved 7:51 PM",
-          "details": "Hand detailsGameNo Limit Texas Hold'emPlayers2You played asAtlas TestTableatlas-previewTable idatlas-previewSource127.0.0.1:8766StatusCompleteSeparate recording perspectives stay separate. Private cards from other sessions are never merged."
+          "aside": "Saved 9:03 PM",
+          "details": "Hand detailsGameNo Limit Texas Hold'emYou played asAtlas TestPokerNow tableatlas-previewStatusCompleteSeparate recording perspectives stay separate. Private cards from other sessions are never merged.Export this hand",
+          "decisions": 0
         },
         "l4": {
           "max": "5",
@@ -6017,7 +6171,8 @@
           "next": "Next street",
           "count": "Step 1",
           "aside": "Saves as you type",
-          "details": "Hand detailsGameNo Limit Texas Hold'emPlayers2You played asAtlas TestTableatlas-previewTable idatlas-previewSource127.0.0.1:8766StatusCompleteSeparate recording perspectives stay separate. Private cards from other sessions are never merged."
+          "details": "Hand detailsGameNo Limit Texas Hold'emYou played asAtlas TestPokerNow tableatlas-previewStatusCompleteSeparate recording perspectives stay separate. Private cards from other sessions are never merged.Export this hand",
+          "decisions": 0
         }
       }
     },
@@ -6026,17 +6181,31 @@
       "ok": true,
       "detail": {
         "fog": "Later actions are hidden.",
-        "aside": "Saved 7:51 PM"
+        "aside": "Saved 9:03 PM",
+        "decisions": 0
       }
     },
     {
-      "name": "Notes, reviewed and saved flags persist across a reload",
+      "name": "Notes and stars persist across a reload",
       "ok": true,
       "detail": {
-        "note": "Fixture check: I checked back the river with a flush draw that got there — 1794023487469",
-        "reviewed": "true",
-        "starred": "true"
+        "note": "Fixture check: I checked back the river with a flush draw that got there — 1794027797373",
+        "starred": "true",
+        "tools": [
+          "Star",
+          "Newer hand (K)",
+          "Older hand (J)"
+        ]
       }
+    },
+    {
+      "name": "The hand’s toolbar is just Star and newer/older",
+      "ok": true,
+      "detail": [
+        "Star",
+        "Newer hand (K)",
+        "Older hand (J)"
+      ]
     },
     {
       "name": "“Starred” filter lists only starred hands",
@@ -6046,21 +6215,25 @@
       ]
     },
     {
-      "name": "“To review” filter excludes reviewed hands",
-      "ok": true,
-      "detail": [
-        "#4",
-        "#3",
-        "#2",
-        "#1"
-      ]
-    },
-    {
       "name": "Search finds a hand by number",
       "ok": true,
       "detail": [
         "#5"
       ]
+    },
+    {
+      "name": "While searching, a game’s heading still closes and opens it",
+      "ok": true,
+      "detail": {
+        "shutSearch": {
+          "open": "false",
+          "rows": 0
+        },
+        "openSearch": {
+          "open": "true",
+          "rows": 1
+        }
+      }
     },
     {
       "name": "Search finds a hand by its note",
@@ -6072,12 +6245,34 @@
     {
       "name": "Empty search shows a clear “no hands match” state",
       "ok": true,
-      "detail": "No hands matchTry another search, table or filter.Clear filters"
+      "detail": "No hands matchTry another search or filter.Clear filters"
     },
     {
-      "name": "Model check returns a solver strategy for a captured river decision",
+      "name": "Your river decision is worked out on its own, with a solver strategy",
       "ok": true,
-      "detail": "Check31%"
+      "detail": {
+        "verdict": "Check31%",
+        "you": "",
+        "state": "Complex"
+      }
+    },
+    {
+      "name": "With results hidden, choosing a decision rewinds to it and keeps what you did hidden",
+      "ok": true,
+      "detail": {
+        "verdict": "Check31%",
+        "you": "",
+        "state": "Complex"
+      }
+    },
+    {
+      "name": "…and stepping past your action shows it next to Atlas’s play, in words",
+      "ok": true,
+      "detail": {
+        "verdict": "Check31%",
+        "you": "You checked: part of Atlas’s mix (30.9%).",
+        "state": "In Atlas’s mix"
+      }
     },
     {
       "name": "Arrow keys step the replay",
@@ -6088,10 +6283,10 @@
       "name": "Hide results: pressing the scrubber keeps the thumb under the pointer, and wiggling never runs ahead",
       "ok": true,
       "detail": {
-        "x": 826.321875,
+        "x": 913.321875,
         "held": {
           "step": "4",
-          "thumb": 797.203125
+          "thumb": 866.203125
         },
         "after": "4"
       }
@@ -6108,7 +6303,7 @@
       "name": "Decision marks sit exactly under the thumb",
       "ok": true,
       "detail": {
-        "worst": 0.059375000000045475,
+        "worst": 0.049999999999954525,
         "marks": 2
       }
     },
@@ -6141,6 +6336,26 @@
       "name": "Street buttons jump to that street",
       "ok": true,
       "detail": "Turn"
+    },
+    {
+      "name": "With results showing, a hand opens at its end with the whole board",
+      "ok": true,
+      "detail": {
+        "board": 5,
+        "result": "You won 20 chips",
+        "row": "8♥︎9♦︎8♠︎J♦︎A♥︎",
+        "net": "+20"
+      }
+    },
+    {
+      "name": "With results showing, each row shows its board and the game its total",
+      "ok": true,
+      "detail": {
+        "board": 5,
+        "result": "You won 20 chips",
+        "row": "8♥︎9♦︎8♠︎J♦︎A♥︎",
+        "net": "+20"
+      }
     },
     {
       "name": "J opens the next (older) hand",
@@ -6202,6 +6417,44 @@
       "detail": "400"
     },
     {
+      "name": "Stress desktop 1440×900: the three tables are three games, each with its hand count",
+      "ok": true,
+      "detail": [
+        {
+          "open": "true",
+          "name": "Thursday Night Home Game — Deep-Stacked Practice Table With An Unusually Long Name That Keeps On Going",
+          "sub": "Today, 10:30 AM, 58 hands",
+          "rows": 58
+        },
+        {
+          "open": "false",
+          "name": "Owner: Atlas Test",
+          "sub": "Today, 10:31 AM, 274 hands",
+          "rows": 0
+        },
+        {
+          "open": "false",
+          "name": "Owner: Maximilian-Alexander Featherstonehaugh",
+          "sub": "Today, 10:38 AM, 68 hands",
+          "rows": 0
+        }
+      ]
+    },
+    {
+      "name": "Stress desktop 1440×900: only the newest game starts open",
+      "ok": true,
+      "detail": [
+        "true 58",
+        "false 0",
+        "false 0"
+      ]
+    },
+    {
+      "name": "Stress desktop 1440×900: a game’s heading opens it",
+      "ok": true,
+      "detail": true
+    },
+    {
       "name": "Stress desktop 1440×900 at scroll 0: 300 hand rows, none overlapping",
       "ok": true,
       "detail": {
@@ -6210,7 +6463,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -6222,7 +6475,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -6234,7 +6487,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -6246,7 +6499,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -6258,7 +6511,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -6270,7 +6523,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -6282,7 +6535,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -6294,7 +6547,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -6303,28 +6556,41 @@
       "detail": 400
     },
     {
-      "name": "Stress desktop 1440×900 after show more: 400 hand rows, none overlapping",
+      "name": "Stress desktop 1440×900: a game’s heading closes it again",
       "ok": true,
       "detail": {
-        "rows": 400,
+        "open": "false",
+        "rows": 0
+      }
+    },
+    {
+      "name": "Stress desktop 1440×900 after show more: 126 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 126,
         "overlaps": 0,
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
       "name": "Stress desktop 1440×900 after show more: row content fits inside each row",
       "ok": true,
       "detail": {
-        "rows": 400,
+        "rows": 126,
         "overlaps": 0,
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
+    },
+    {
+      "name": "Night theme from Archive → Display",
+      "ok": true,
+      "detail": "night"
     },
     {
       "name": "Stress desktop night: no horizontal page overflow",
@@ -6369,6 +6635,44 @@
       "name": "Stress mobile 390×844: library loaded",
       "ok": true,
       "detail": "400"
+    },
+    {
+      "name": "Stress mobile 390×844: the three tables are three games, each with its hand count",
+      "ok": true,
+      "detail": [
+        {
+          "open": "true",
+          "name": "Thursday Night Home Game — Deep-Stacked Practice Table With An Unusually Long Name That Keeps On Going",
+          "sub": "Today, 10:30 AM, 58 hands",
+          "rows": 58
+        },
+        {
+          "open": "false",
+          "name": "Owner: Atlas Test",
+          "sub": "Today, 10:31 AM, 274 hands",
+          "rows": 0
+        },
+        {
+          "open": "false",
+          "name": "Owner: Maximilian-Alexander Featherstonehaugh",
+          "sub": "Today, 10:38 AM, 68 hands",
+          "rows": 0
+        }
+      ]
+    },
+    {
+      "name": "Stress mobile 390×844: only the newest game starts open",
+      "ok": true,
+      "detail": [
+        "true 58",
+        "false 0",
+        "false 0"
+      ]
+    },
+    {
+      "name": "Stress mobile 390×844: a game’s heading opens it",
+      "ok": true,
+      "detail": true
     },
     {
       "name": "Stress mobile 390×844 at scroll 0: 300 hand rows, none overlapping",
@@ -6472,10 +6776,18 @@
       "detail": 400
     },
     {
-      "name": "Stress mobile 390×844 after show more: 400 hand rows, none overlapping",
+      "name": "Stress mobile 390×844: a game’s heading closes it again",
       "ok": true,
       "detail": {
-        "rows": 400,
+        "open": "false",
+        "rows": 0
+      }
+    },
+    {
+      "name": "Stress mobile 390×844 after show more: 126 hand rows, none overlapping",
+      "ok": true,
+      "detail": {
+        "rows": 126,
         "overlaps": 0,
         "clipped": 0,
         "escaping": 0,
@@ -6487,7 +6799,7 @@
       "name": "Stress mobile 390×844 after show more: row content fits inside each row",
       "ok": true,
       "detail": {
-        "rows": 400,
+        "rows": 126,
         "overlaps": 0,
         "clipped": 0,
         "escaping": 0,
@@ -6676,6 +6988,10 @@
     {
       "file": "HUD advice 3 raise panel.png",
       "caption": "HUD, 2000×977: with PokerNow’s raise panel open, the card stays above it."
+    },
+    {
+      "file": "HUD review 1 after your turn.png",
+      "caption": "HUD, 2000×977: after you call, the card keeps the decision you just made: Atlas’s play, what you did and whether it matched. ← and → step through your earlier decisions."
     },
     {
       "file": "HUD dock 1 card on the button.png",

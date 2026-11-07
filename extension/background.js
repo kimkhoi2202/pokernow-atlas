@@ -17,6 +17,20 @@ async function handle(message,sender){
   if(message.type==='atlas:sync-table'&&source){await r.ready;await r.poll({urgent:!!message.urgent});const t=r.trackers[sender.tab.id];const entries=[];if(t)for(const n of [Math.max(1,t.handNumber-1),t.handNumber]){const row=await r.db.get('hands',AtlasHistory.key(source.origin,source.gameId,n,t.heroId));if(row)entries.push(...row.data.rawEntries);}return {entries,status:await r.status(source.gameId)};}
   if(message.type==='atlas:history-list'&&source){await r.ready;const t=r.trackers[sender.tab.id];return {hands:(await r.db.summary(source.gameId)).filter(h=>h.origin===source.origin&&h.heroId===(t?.heroId||null)).slice(0,30),status:await r.status(source.gameId)};}
   if(message.type==='atlas:helper'&&(source||own))return {info:await helperStatus(),problem:helperProblem};
+  // Your decisions at this table (the last 25 hands), oldest first, for the HUD's review between turns.
+  if(message.type==='atlas:decisions'&&source){
+    await r.ready;const hero=r.trackers[sender.tab.id]?.heroId||null,items=[];
+    const recent=(await r.db.summary(source.gameId)).filter(h=>h.origin===source.origin&&h.heroId===hero).slice(0,25).reverse();
+    for(const h of recent){const record=(await r.db.get('hands',h.key))?.data;if(record)items.push(...AtlasHistory.reviewItems(record));}
+    return {decisions:items.slice(-60)};
+  }
+  // Finish the advice for a decision you made before Atlas had it, from what was known at that moment only.
+  if(message.type==='atlas:decision-review'&&source){
+    await r.ready;const key=String(message.key||'');
+    if(!key.startsWith(source.origin+'|'+source.gameId+'|'))throw new Error('That hand is not from this table');
+    const record=(await r.db.get('hands',key))?.data;if(!record)throw new Error('Hand not found');
+    return solveAtlasDecision(r,{record,snapshotIndex:Number(message.snapshotIndex),options:message.options||{},hud:true});
+  }
   if(message.type==='atlas:log'&&(source||own)){const e=message.entry||{};await globalThis.AtlasLog?.record({level:e.level,source:(source?'table':'journal')+(e.source?' · '+e.source:''),message:e.message,detail:e.detail});return true;}
   if(message.type==='atlas:errors'&&(source||own))return {entries:await globalThis.AtlasLog?.entries()||[],helperFile:helperLogs()};
   if(message.type==='atlas:errors-clear'&&(source||own)){await globalThis.AtlasLog?.clear();return {entries:[]};}

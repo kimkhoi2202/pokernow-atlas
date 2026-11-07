@@ -105,6 +105,24 @@
     });
     return [...points.values()].sort((a,b)=>a.at-b.at);
   }
-  const api={parse,derive,merge,fromObservation,key,gameKey,cards,sortEntries,reviewPrompts,replayState,seatPositions,decisionPoints};
+  /* The HUD's review of your decisions: one entry per distinct spot you faced, with the advice saved for it (if any)
+   * and what you actually did there. Your action is the one you took on that street when the pot stood where it
+   * stood at your turn, which does not depend on PokerNow's clock agreeing with this computer's. */
+  const STREET_OF=['preflop','preflop','preflop','flop','turn','river'],ACTED=['folds','checks','calls','bets','raises to'];
+  function reviewItems(record){
+    const actions=record?.actions||[];
+    return decisionPoints(record).map(p=>{
+      const s=record.snapshots[p.index],solved=p.analysisIndex>=0?record.snapshots[p.analysisIndex]:null,street=STREET_OF[s.board?.length||0]||'preflop';
+      let pot=0,did=null;
+      for(let i=0;i<actions.length;i++){const x=actions[i];
+        if(x.heroAction&&x.street===street&&ACTED.includes(x.kind)&&Math.abs(pot-s.pot)<.011){did={kind:x.kind,amount:x.amount,allin:/all in/i.test(x.msg||''),step:i};break;}
+        pot=x.pot;
+      }
+      // point and step tie the entry to the journal's replay: the decision's id and the last action before it.
+      return {id:record.key+'#'+p.id,key:record.key,number:record.number,point:p.id,step:p.step,index:solved?p.analysisIndex:p.index,street,position:s.position||'',
+        hole:s.hole,board:s.board||[],pot:s.pot,toCall:s.toCall||0,at:s.at,analysis:solved?.analysis||null,did};
+    });
+  }
+  const api={parse,derive,merge,fromObservation,key,gameKey,cards,sortEntries,reviewPrompts,replayState,seatPositions,decisionPoints,reviewItems};
   if(typeof module!=='undefined')module.exports=api;else root.AtlasHistory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
