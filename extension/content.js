@@ -1,9 +1,9 @@
 /* PokerNow Atlas: in-game HUD. Reads your visible cards and the public table, records
  * every observed hand, and shows the local solver's strategy. It never acts for you.
  * Surfaces: a card (wide windows), a one-line ticker (narrow/portrait) and a pill (minimised).
- * Placement measures PokerNow's own board, seats and betting area. The card stands in the
- * bottom-right corner, right above PokerNow's betting buttons, and moves only when that corner
- * would cover the table. The page itself is never zoomed or transformed. */
+ * Placement measures PokerNow's own board, seats and betting area. The card grows out of Atlas's
+ * button at every table size, and never covers PokerNow's controls, the board, your seat or the
+ * betting buttons. The page itself is never zoomed or transformed. */
 (() => {
   'use strict';
   // PokerNow opens a new game without a page load (/start-game → /games/…), and Chrome only injects
@@ -35,6 +35,7 @@
   const announcedScope=new Set();
   // The Mac helper (native app) unlocks flop solves and bigger trees; checked at start and every minute.
   let helper=null,errorLog=null;
+  const version=(()=>{try{return chrome.runtime.getManifest().version;}catch{return '';}})();
   // Failures go to Atlas's error log in the background (Settings → Error log). The same message is sent at most
   // once a minute from this tab; the log counts repeats.
   const reported=new Map();
@@ -46,7 +47,7 @@
   const ownScript=()=>{try{return chrome.runtime.getURL('');}catch{return 'chrome-extension://';}};
   addEventListener('error',e=>{if(String(e.filename||'').startsWith(ownScript()))report('error','script',`${e.message} (${String(e.filename).split('/').pop()}:${e.lineno})`);});
   addEventListener('unhandledrejection',e=>{const r=e.reason;if(String(r?.stack||'').includes(ownScript()))report('error','script',String(r?.message||r));});
-  let prefs={open:true,badges:false,iterations:10000,opponents:'auto',minimalVersion:2,betSizes:'33%, 75%, 125%, a',raiseSizes:'2.5x, a',oopRange:'',ipRange:'',rake:0,rakeCap:0,theme:'paper',hudStyle:'pokernow',suits:'two',scale:1,placement:'auto',pin:null,uiVersion:5};
+  let prefs={open:true,badges:false,iterations:10000,opponents:'auto',minimalVersion:2,betSizes:'33%, 75%, 125%, a',raiseSizes:'2.5x, a',oopRange:'',ipRange:'',rake:0,rakeCap:0,theme:'paper',hudStyle:'pokernow',suits:'two',scale:1,placement:'auto',pin:null,uiVersion:7};
   const savePrefs=async()=>{try{await chrome.storage.local.set({[prefsKey]:prefs});}catch{}};
   const darkQuery=matchMedia('(prefers-color-scheme: dark)');
   const theme=()=>prefs.theme==='system'?(darkQuery.matches?'night':'paper'):prefs.theme==='night'?'night':'paper';
@@ -253,8 +254,8 @@
   }
   // The last day of Atlas's error log, so a problem at the table can be looked at afterwards.
   function errorRow(){
-    const list=errorLog?.entries||[],day=list.filter(e=>Date.now()-e.lastAt<864e5),errors=day.filter(e=>e.level==='error').reduce((n,e)=>n+e.count,0),warns=day.filter(e=>e.level!=='error').reduce((n,e)=>n+e.count,0),last=list.at(-1);
-    const title=!errorLog?'Checking…':!day.length?'Nothing in the last day':[errors?`${num(errors)} ${errors===1?'error':'errors'}`:'',warns?`${num(warns)} ${warns===1?'warning':'warnings'}`:''].filter(Boolean).join(', ')+' in the last day';
+    const list=errorLog?.entries||[],day=list.filter(e=>Date.now()-e.lastAt<864e5),count=level=>day.filter(e=>e.level===level).reduce((n,e)=>n+e.count,0),errors=count('error'),warns=count('warn'),last=list.at(-1);
+    const title=!errorLog?'Checking…':!errors&&!warns?'No errors in the last day':[errors?`${num(errors)} ${errors===1?'error':'errors'}`:'',warns?`${num(warns)} ${warns===1?'warning':'warnings'}`:''].filter(Boolean).join(', ')+' in the last day';
     const where=errorLog?.helperFile?' Also written to ~/Library/Logs/Atlas Helper/atlas.log on this Mac.':'';
     return `<div class="kv"><span>Error log</span><b>${esc(title)}</b><small>${last?`Latest ${U.timeOnly(last.lastAt)}: ${esc(last.message)}.`:'Atlas logs every failure here, with no cards in it.'}${where}</small></div>
       <div class="links"><button class="textbtn" data-act="errors-export" ${list.length?'':'disabled'}>Export error log (JSON)</button><button class="textbtn" data-act="errors-clear" ${list.length?'':'disabled'}>Clear error log</button></div>`;
@@ -270,13 +271,14 @@
       <div class="pair"><div class="field"><label for="a-bet">Bet sizes</label><input id="a-bet" type="text" data-setting="betSizes" value="${esc(prefs.betSizes)}" spellcheck="false" autocomplete="off"></div><div class="field"><label for="a-raise">Raise sizes</label><input id="a-raise" type="text" data-setting="raiseSizes" value="${esc(prefs.raiseSizes)}" spellcheck="false" autocomplete="off"></div></div>
       <div class="pair"><div class="field"><label for="a-rake">Rake %</label><input id="a-rake" type="number" min="0" max="20" step="0.5" data-setting="rake" value="${esc(prefs.rake)}"></div><div class="field"><label for="a-cap">Rake cap</label><input id="a-cap" type="number" min="0" step="1" data-setting="rakeCap" value="${esc(prefs.rakeCap)}"></div></div>
       <p class="note">Bets like 33%, 75% or a for all-in. Raises like 2.5x. More sizes mean slower solves.</p>
-      <div class="kv"><span>Mac helper</span><b>${helper?'Connected':helperProblem?'Needs attention':'Not installed'}</b><small>${helper?`${num(helper.threads)} threads, up to ${num(helper.memoryGb)} GB.${helper.threads>=8?' Flop strategies and four bet sizes on the turn.':' Four bet sizes on the river; the flop uses the Simple guide.'}`:esc(helperProblem||'Optional. It adds flop strategies and faster solves; see helper/install.sh.')}</small></div>
+      <div class="kv"><span>Mac helper</span><b>${helper?'Connected':helperProblem?'Needs attention':'Not installed'}</b><small>${helper?`Version ${esc(String(helper.version||'?'))}, ${num(helper.threads)} threads, up to ${num(helper.memoryGb)} GB.${helper.threads>=8?' Flop strategies and four bet sizes on the turn.':' Four bet sizes on the river; the flop uses the Simple guide.'} Chrome starts it for each solve; it does not stay open.`:esc(helperProblem||'Optional. It adds flop strategies and faster solves; see helper/install.sh.')}</small></div>
+      <div class="kv"><span>Atlas</span><b>Version ${esc(version)}</b><small>This tab runs this version. After pressing Reload in chrome://extensions, reload the PokerNow tab to update it.</small></div>
       ${errorRow()}
       <h3>Display</h3>
       <div class="field"><span class="lbl">Look</span>${seg('look','Look',[['pokernow','PokerNow'],['paper','Paper'],['night','Night'],['system','System']])}<small>PokerNow matches the table. Paper, Night and System are the journal’s themes.</small></div>
       <div class="field"><span class="lbl">Suits</span>${seg('suits','Suits',[['two','Two-colour'],['four','Four-colour']])}</div>
       <div class="field"><span class="lbl">Text size</span>${seg('scale','Text size',[[.92,'S'],[1,'M'],[1.12,'L'],[1.25,'XL']])}</div>
-      <div class="field"><span class="lbl">Placement</span>${seg('placement','Placement',[['auto','Auto'],['pinned','Pinned']])}<small>${prefs.placement==='pinned'?'Drag the header, or use its arrow keys, to move. It never covers PokerNow’s betting buttons. Auto returns it to the corner.':'Auto keeps the card in the bottom-right corner, just above PokerNow’s buttons, unless a seat is in the way. Drag the header to pin.'}</small></div>
+      <div class="field"><span class="lbl">Placement</span>${seg('placement','Placement',[['auto','Auto'],['pinned','Pinned']])}<small>${prefs.placement==='pinned'?'Drag the header, or use its arrow keys, to move. It never covers PokerNow’s betting buttons. Auto returns it to the Atlas button.':'Auto grows the card out of the Atlas button at every table size. It never covers PokerNow’s controls, the board, your cards or the betting buttons. Drag the header to pin.'}</small></div>
       <label class="toggle"><span>Seat tags<small>VPIP and PFR under each opponent on wide windows.</small></span><input type="checkbox" data-setting="badges" ${prefs.badges?'checked':''}></label>
       <details class="more" data-detail="equity"><summary>${icon('next')}Recorded equity</summary><p class="note">Captured decisions store equity against random hands for later review. It is never used as advice.</p><div class="pair"><div class="field"><label for="a-iter">Simulations</label><select id="a-iter" data-setting="iterations">${[5000,10000,20000].map(n=>opt('iterations',n,num(n))).join('')}</select></div><div class="field"><label for="a-opp">Opponents</label><select id="a-opp" data-setting="opponents">${opt('opponents','auto','Auto')}${Array.from({length:9},(_,i)=>opt('opponents',i+1,String(i+1))).join('')}</select></div></div></details>
       <h3>Table data</h3><p class="note">${data.firstHand?`Live stats cover hands ${data.firstHand} to ${data.lastHand}. `:''}${num(entries.length)} public log entries are cached for this table. Saved hands are never cleared here.</p>
@@ -429,21 +431,6 @@
   const BET_ZONES=['.game-decisions-ctn','.raise-controller-form','memo','guess'];
   // The top of PokerNow's betting area across the columns x..x+W, or the window's bottom margin where it does not reach.
   const betFloor=(x,W,list,vh,m)=>list.filter(z=>BET_ZONES.includes(z.selector)&&z.x<x+W&&z.x+z.w>x).reduce((n,z)=>Math.min(n,z.y),vh-m);
-  /* Auto's first choice: the bottom-right corner, standing on PokerNow's betting area so the play sits right above the
-   * buttons it refers to. The card may rise until it would reach your seat, the board, the pot, PokerNow's controls,
-   * Atlas's button or another player's stack, cards or bet; a seat's empty end or the tail of a long name may sit under
-   * it. Returns the column and the clear height above the betting area. */
-  function corner(W,list,vw,vh){
-    const m=8,x=Math.max(m,vw-W-m),floor=betFloor(x,W,list,vh,m),inCol=r=>r.x<x+W&&r.x+r.w>x&&r.y<floor;
-    const hard=list.filter(z=>!BET_ZONES.includes(z.selector)&&(z.weight>=9||/pot-size|game-infos/.test(z.selector))&&inCol(z));
-    // A stack or a row of cards counts as far as its number and cards reach: PokerNow's boxes run wider than that.
-    const seats=[...document.querySelectorAll('.table-player:not(.you-player) :is(.table-player-stack,.table-player-cards,.table-player-bet-value)')].map(e=>{
-      let b=e.getBoundingClientRect();if(!e.matches('.table-player-bet-value')){const g=document.createRange();g.selectNodeContents(e);b=g.getBoundingClientRect();}
-      return {x:b.left-4,y:b.top-4,w:b.width+8,h:b.height+8,big:b.width>=2&&b.height>=2};
-    }).filter(r=>r.big&&inCol(r));
-    const hardTop=hard.reduce((n,r)=>Math.max(n,r.y+r.h),m),top=seats.reduce((n,r)=>Math.max(n,r.y+r.h),hardTop);
-    return {x,floor,top,space:floor-top,hard:floor-hardTop};
-  }
   const overlap=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
   function pick(cands,list,prefer){
     let best=null;
@@ -473,7 +460,7 @@
     if(!el){placed.docked=false;atlas.removeAttribute('data-docked');atlas.setAttribute('data-placed','');return;}
     // A card leaving Atlas's button may still be narrowed for the dock; it lands at its natural width, so that is the width to place.
     const free=kind==='panel'&&placed.docked?Math.max(W,Math.min((tray?24:20)*emPx(),vw-16)):W;
-    const pos=kind==='pill'?placePill(W,H,list,vw,vh):isNarrow()?placeNarrow(kind,W,H,list,vw,vh):kind==='panel'&&(placeCorner(W,list,vw,vh)||dock(list,vw,vh))||placeWide(free,H,list,vw,vh);
+    const pos=kind==='pill'?placePill(W,H,list,vw,vh):isNarrow()?placeNarrow(kind,W,H,list,vw,vh):kind==='panel'&&dock(list,vw,vh)||placeWide(free,H,list,vw,vh);
     placed.docked=!!pos.docked;atlas.toggleAttribute('data-docked',placed.docked);if(pos.docked)atlas.style.setProperty('--dw',pos.w+'px');
     // Pins are stored against the compact card, so pinning or nudging with a tray open never saves the tall column.
     if(kind==='panel'&&!tray&&!isNarrow())placed.compact={x:pos.x,y:pos.top??Math.max(8,vh-pos.bottom-H),w:W,h:H};
@@ -484,51 +471,27 @@
     atlas.style.setProperty('--mh',Math.max(160,Math.round(pos.mh))+'px');
     atlas.setAttribute('data-placed','');
   }
-  /* The open card grows out of Atlas's button: the card's top-right corner sits on the button's, so the button
-   * reads as expanding into the card. It docks only where the card clears every seat, the pot, the board, your
-   * seat and the betting buttons; otherwise it opens in the nearest clear spot and the button stays in view. */
+  /* Auto: the open card grows out of Atlas's button at every table size. Its top-right corner sits on the button's,
+   * so the button reads as expanding into the card. Beside a full table it may cover the end of a seat near the button;
+   * it never covers PokerNow's controls above it, the board, your seat or the betting area (anything of weight 9 or
+   * more), and taller content scrolls inside the card. */
   function dock(list,vw,vh){
     const c=placed.col,m=8;
     if(!c||prefs.placement==='pinned'&&prefs.pin)return null;
     // Measured from the button as drawn, in whole pixels, so the two corners meet exactly.
     const R=Math.round(c.x)+Math.round(c.w),y=Math.round(c.y),em=emPx();
     // The card starts under PokerNow's column, so only the column's margin would touch it, and it covers Atlas's own button by design.
-    const near=(z,x,w)=>z.weight>=w&&z.selector!=='atlas-launch'&&z.selector!=='.top-right-buttons'&&z.x<R&&z.x+z.w>x&&z.y+z.h>y;
-    // The card may narrow, down to 18em, so its left edge clears the board or a seat beside it.
+    const near=z=>z.weight>=9&&z.selector!=='atlas-launch'&&z.selector!=='.top-right-buttons'&&z.x<R&&z.x+z.w>x&&z.y+z.h>y;
+    // The card may narrow, down to 18em, so its left edge clears the board beside it.
     let x=R-Math.min((tray?24:20)*em,vw-16);
-    const edge=list.filter(z=>near(z,x,5)&&z.y<y+200).reduce((n,z)=>Math.max(n,z.x+z.w),x);
+    const edge=list.filter(z=>near(z)&&z.y<y+200).reduce((n,z)=>Math.max(n,z.x+z.w),x);
     if(edge>x&&edge<=R-18*em)x=edge;
     if(x<m)return null;
-    const room=w=>list.filter(z=>near(z,x,w)).reduce((n,z)=>Math.min(n,z.y),vh-m)-y;
-    // About 200px holds the header, the play and the section buttons; anything taller scrolls inside the card.
-    // The room depends only on the table, never on this street's card, so the card does not dock and undock between streets.
-    const soft=room(5);
-    if(!tray)return soft>=200?{x,top:y,mh:soft,w:R-x,docked:true}:null;
-    // A tray lengthens the docked card downwards. It stops above the seats when that leaves room to read,
-    // and never reaches the board, your seat or the betting buttons.
-    if(!placed.docked)return null;
-    const mh=soft>=260?soft:Math.max(soft,room(9));
+    // A card that opened elsewhere (pinned, or no room here) keeps its place when a tray opens instead of jumping over.
+    if(tray&&!placed.docked)return null;
+    // The room below the button, down to the first of those; about 200px holds the header, the play and the section buttons.
+    const mh=list.filter(near).reduce((n,z)=>Math.min(n,z.y),vh-m)-y;
     return mh>=200?{x,top:y,mh,w:R-x,docked:true}:null;
-  }
-  /* The corner is taken whenever it leaves room for the header, the play and the section buttons (about 14em, as
-   * when docked); anything taller scrolls inside the card, so the card does not cross the table between streets. */
-  function placeCorner(W,list,vw,vh){
-    if(prefs.placement==='pinned'&&prefs.pin)return null;
-    // Measured at the card's own width: a docked card is narrowed to its button's column, and judging the corner by
-    // that width would let the card flip between the corner and the button.
-    W=Math.min((tray?24:20)*emPx(),vw-16);
-    const c=corner(W,list,vw,vh);
-    if(tray){
-      if(!placed.wide?.corner||placed.docked)return null;
-      // A tray lengthens the card upwards from the betting area. It stops below the seats above when that leaves room
-      // to read, and never reaches the board, your seat, PokerNow's controls or Atlas's button; failing that it becomes a column.
-      const mh=c.space>=260?c.space:Math.max(c.space,c.hard);
-      return mh>=200?{x:c.x,bottom:vh-c.floor,mh}:trayColumn(W,list,vw,vh,'right');
-    }
-    // Without room in the corner the fallback chooses afresh rather than favouring the corner it just left.
-    if(c.space<Math.max(200,14*emPx())){if(placed.wide?.corner)placed.wide=null;return null;}
-    placed.wide={key:'br',corner:true,y:c.top,ref:c.space,vw,vh};
-    return {x:c.x,bottom:vh-c.floor,mh:c.space};
   }
   function placeWide(W,H,list,vw,vh){
     const m=8,clampX=x=>Math.min(Math.max(m,x),Math.max(m,vw-W-m)),clear=r=>list.every(z=>z.weight<9||overlap(r,z)===0);
@@ -880,10 +843,10 @@
       const saved=await chrome.storage.local.get([storageKey,prefsKey]),stored=saved[prefsKey]||{};
       prefs={...prefs,...stored};
       if(stored.minimalVersion!==2){prefs.badges=false;prefs.minimalVersion=2;}
-      // 1.5 joined PokerNow's control column and matched PokerNow's look; 1.7.3 moves Auto to the bottom-right corner,
-      // above PokerNow's buttons. Pins set against an earlier layout are cleared once so the card takes the corner.
+      // 1.5 joined PokerNow's control column and matched PokerNow's look; 1.8.1 makes Auto grow the card out of Atlas's
+      // button at every table size. Pins set against an earlier layout are cleared once so the card takes the button.
       // A look chosen since 1.5, and the open or minimised state chosen since 1.5.1, are kept.
-      if(stored.uiVersion!==6){const v=stored.uiVersion;if(v!==4&&v!==5)prefs.hudStyle='pokernow';if(v!==5)prefs.open=true;prefs.placement='auto';prefs.pin=null;prefs.uiVersion=6;savePrefs();}
+      if(stored.uiVersion!==7){const v=stored.uiVersion;if(![4,5,6].includes(v))prefs.hudStyle='pokernow';if(![5,6].includes(v))prefs.open=true;prefs.placement='auto';prefs.pin=null;prefs.uiVersion=7;savePrefs();}
       // 1.7 makes the four-size menu official; untouched old defaults move to it once, custom sizes stay.
       if(stored.sizesVersion!==1){if((stored.betSizes??'50%, a')==='50%, a'&&(stored.raiseSizes??'2.5x')==='2.5x'){prefs.betSizes='33%, 75%, 125%, a';prefs.raiseSizes='2.5x, a';}prefs.sizesVersion=1;savePrefs();}
       if(saved[storageKey]?.entries)merge(saved[storageKey].entries);

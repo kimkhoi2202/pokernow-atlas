@@ -1,3 +1,50 @@
+# Atlas 1.8.1: the card grows out of the Atlas button at every table size — November 6, 2026
+
+After 1.8.0, the user asked why the card was not at the bottom right of a full-table window. They then reversed 1.7.3's corner: "It doesn't matter if there are more people at the table, Atlas should be expanding from the icon for me like the normal UI that we've been having for the heads up games." They also asked whether a loaded Atlas updates inside a live game, how to tell that the Mac helper runs, and that the error log really be written.
+
+## What the screenshot showed
+
+At 7:31 PM the card stood at x 1542–1847 in a 2000-px-wide window, its right edge on PokerNow's betting area (21 px inside the game area). Auto in 1.8.0 would have put it at x 1686–1992. So the card was pinned by an earlier drag, and it stood on the betting area, which was empty because the user had folded. The tab was on 1.8.0: it asked the helper for a turn and a river solve at 7:36 and 7:37 PM, which a copy cut off by the extension's Reload cannot do.
+
+## What changed
+
+- **Placement.**
+  - Auto docks on the Atlas button at every wide size: the card's top-right corner on the button's, growing out of it.
+  - Only zones of weight 9 or more limit the dock: the board, your seat, the betting area including the raise panel, and the control columns. Seats no longer do, so beside a full table the card may cover the end of a seat near the button.
+  - The card ends above the betting area and scrolls inside, so it never moves when your turn starts.
+  - It narrows to no less than 18em only to clear the board.
+  - Trays lengthen it downwards.
+  - It falls back to clear space only when the column leaves under 200 px.
+  - 1.7.3's corner placement (`corner()`, `placeCorner()`) is removed.
+- **Pins.** Pins from earlier versions are cleared once (`uiVersion` 7). The chosen look and the open or minimised state are kept.
+- **Settings.** Settings shows the Atlas version the tab runs and the Mac helper's version. It also says the helper is started by Chrome for each solve and does not stay open.
+- **Error log.** It writes one info line per new version ("Atlas 1.8.1 started; failures are logged here"). Its copy at `~/Library/Logs/Atlas Helper/atlas.log` therefore appears as soon as a PokerNow tab pings the helper, instead of waiting for the first failure. The Settings count shows errors and warnings only.
+- **All-in fix.** An all-in larger than the shorter stack is now passed to the solver as an all-in of that stack. The user's live log at 7:45 PM showed a river refused twice with "Invalid all-in amount: 30000 (expected: 28500)": a 300-chip shove against 285 behind. The Simple guide answered both times, as 1.8.0's fallback intends.
+- **Test table.** Its simulated Chrome reports the manifest version.
+
+## Validation
+
+- `npm test`: 74 tests pass, including the all-in regression against the real WASM solver. `npm run check` passes.
+- `scripts/ui-check.mjs`: 688 checks pass, 0 fail.
+  - Every wide size expects the card on the Atlas button (top-right corners within a pixel, the button hidden under it), with its trays.
+  - The *full table (2000×977)* scenario checks:
+    - the card docked whatever seats sit beside it;
+    - no betting button, board card, hero card or control covered;
+    - no move when the turn starts;
+    - players and settings trays;
+    - the version row in Settings;
+    - text size L;
+    - a drop onto the buttons standing on top of them;
+    - Auto returning to the button;
+    - a 1.8.0 pin cleared once.
+  - The docking scenario checks the 1024×768 and 1440×900 full tables on the button.
+- `scripts/extension-check.mjs`: 14 checks pass, including the real extension's card growing out of the Atlas button.
+
+## Not validated in this session
+
+- **The user's own Chrome.** The user needs to press Reload, then reload the PokerNow tab.
+- **Seats covered at the user's full table.** At their window the docked card covers the right end of the seat beside the button (name and stack) and the top of the seat below it. The user accepted that.
+
 # Atlas 1.8.0: automatic catch-up, an error log, chart ranges, a multiway model and grids — November 6, 2026
 
 At the table the user asked for four things:

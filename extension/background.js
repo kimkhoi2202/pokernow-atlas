@@ -3,6 +3,8 @@ importScripts('error-log.js','engine.js','history-core.js','history-db.js','reco
 const log=entry=>{try{globalThis.AtlasLog?.record(entry);}catch{}};
 globalThis.addEventListener?.('error',e=>log({source:'background',message:e.message,detail:`${String(e.filename||'').split('/').pop()}:${e.lineno||0}`}));
 globalThis.addEventListener?.('unhandledrejection',e=>log({source:'background',message:String(e.reason?.message||e.reason||'Unhandled rejection')}));
+// Once per version, a first line in the error log, so the log (and the helper's copy on disk) shows it is being written.
+(async()=>{try{const v=chrome.runtime.getManifest?.().version||'',k='atlas:errors-started',seen=(await chrome.storage.local.get(k))[k];if(v&&seen!==v){await chrome.storage.local.set({[k]:v});log({level:'info',source:'atlas',message:`Atlas ${v} started; failures are logged here`});}}catch{}})();
 let recorder;
 const getRecorder=()=>recorder||=Object.assign(new AtlasRecorder({db:new AtlasArchiveDB(),chrome}),{onError:log});
 function pokerSource(sender){try{const u=new URL(sender.tab?.url);return /^https:$/.test(u.protocol)&&/^(www\.)?pokernow\.(com|club)$/.test(u.hostname)&&u.pathname.match(/^\/games\/([\w-]+)/)?{origin:u.origin,gameId:u.pathname.match(/^\/games\/([\w-]+)/)[1]}:null;}catch{return null;}}

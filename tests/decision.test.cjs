@@ -171,3 +171,20 @@ test('your actual hand joins your estimated range at a small weight when the est
   const {state,entries}=fixture(),hand=D.prepare(state,entries,{players:[]},{oopRange:'AA',ipRange:'AA'});
   assert.equal(hand.input.ranges[hand.input.hero],'AA,Qh5h:0.050');assert.equal(hand.input.ranges[1-hand.input.hero],'AA');
 });
+
+test('a shove bigger than your stack is an all-in of your stack, which the solver accepts',async()=>{
+  const players=[{id:'h1',name:'Hero',stack:1000},{id:'v1',name:'Vil',stack:2000}];
+  let t=179350105600000;const at=()=>String(t+=100),tag=id=>`"${players.find(p=>p.id===id).name} @ ${id}"`;
+  const entries=[{createdAt:at(),msg:`-- starting hand #5 (id: t5) No Limit Texas Hold'em (dealer: ${tag('h1')}) --`},{createdAt:at(),msg:`Player stacks: #1 ${tag('h1')} (1000) | #2 ${tag('v1')} (2000)`},
+    ...[['h1','posts a small blind of 10'],['v1','posts a big blind of 20'],['h1','calls 20'],['v1','checks'],[null,'Flop:  [8♥, 9♦, 2♠]'],['v1','checks'],['h1','checks'],[null,'Turn: 8♥, 9♦, 2♠ [K♣]'],['v1','checks'],['h1','checks'],[null,'River: 8♥, 9♦, 2♠, K♣ [4♦]'],['v1','bets 1500']]
+      .map(([id,text])=>({createdAt:at(),msg:id?`${tag(id)} ${text}`:text}))];
+  const ps=[{id:'h1',name:'Hero',active:true,folded:false,bet:0,stack:980,cards:[]},{id:'v1',name:'Vil',active:true,folded:false,bet:1500,stack:480,cards:[]}];
+  const state={handNumber:5,variant:"No Limit Texas Hold'em",supported:true,yourTurn:true,board:['8h','9d','2s','Kc','4d'],players:ps,hero:{...ps[0],cards:['Kd','Qd']},pot:1540,toCall:980};
+  const p=D.prepare(state,entries,{players:[]},{betSizes:'33%, 75%, 125%, a',raiseSizes:'2.5x, a'});
+  assert.equal(p.supported,true);assert.equal(p.input.stack,98000);assert.deepEqual(p.input.line,[{kind:'allin',amount:98000}]);
+  const mod=await import('../extension/solver/atlas_solver.js');
+  await mod.default({module_or_path:readFileSync(require('node:path').join(__dirname,'../extension/solver/atlas_solver_bg.wasm'))});
+  const s=new mod.Solver(JSON.stringify(p.input));s.allocate();for(let i=0;i<30;i++)s.step(i);
+  const kinds=JSON.parse(s.finish()).map(c=>c.kind).sort();s.free();
+  assert.deepEqual(kinds,['call','fold']);
+});

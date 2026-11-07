@@ -16,7 +16,7 @@
       set:async values=>{const changes={};for(const [k,v] of Object.entries(values)){changes[k]={newValue:v};store[storageKey(k)]=v;try{localStorage.setItem(storageKey(k),JSON.stringify(v));}catch{}}changeListeners.forEach(f=>f(changes,'local'));},
       remove:async keys=>{for(const k of [].concat(keys)){delete store[storageKey(k)];localStorage.removeItem(storageKey(k));}}},
       onChanged:{addListener:f=>changeListeners.push(f)}},
-    runtime:{id:'atlas-preview',getURL:path=>location.origin+'/extension/'+path,onMessage:{addListener:f=>listeners.push(f)}},
+    runtime:{id:'atlas-preview',getURL:path=>location.origin+'/extension/'+path,getManifest:()=>({version:window.__atlasVersion||''}),onMessage:{addListener:f=>listeners.push(f)}},
     tabs:{get:async()=>({url:tableUrl}),sendMessage:async(id,msg)=>{for(const f of listeners)f(msg);}}};
   async function transport(url,options={}){
     if(String(url).includes('.private/'))return new Response(null,{status:404});

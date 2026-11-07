@@ -73,10 +73,10 @@ try{
   await hudClick(p,'.tab[data-tray="model"]');
   const bet=await presetAndWait(p,'bet','River',9);
   check('Facing a bet: solver returns a strategy with exact call sizing',/Call|Raise|Fold|All-in/.test(bet),bet);
-  await sleep(600);await shot(p,'Extension 3 HUD facing a bet','Real extension: facing a 30-chip river bet. The card stands in the bottom-right corner, right above PokerNow’s betting buttons.');
-  // The open card stands in the bottom-right corner, its bottom edge on PokerNow's betting area (buttons, "Your turn", extra time).
-  const corner=await p.eval(`(()=>{const r=${HUD},c=r.querySelector('.panel').getBoundingClientRect(),parts=[...document.querySelectorAll('.game-decisions-ctn,.game-decisions-ctn .action-signal,.game-decisions-ctn .suspended-action,.game-decisions-ctn button')].map(e=>e.getBoundingClientRect()).filter(b=>b.width>2&&b.height>2),top=Math.min(...parts.map(b=>b.top));return {docked:r.querySelector('.atlas').hasAttribute('data-docked'),right:+(document.documentElement.clientWidth-c.right).toFixed(2),gap:+(top-c.bottom).toFixed(2)};})()`);
-  check('The open card stands in the bottom-right corner, right above PokerNow’s betting area',!corner.docked&&Math.abs(corner.right-8)<=1.5&&corner.gap>=-.5&&corner.gap<=14,corner);
+  await sleep(600);await shot(p,'Extension 3 HUD facing a bet','Real extension: facing a 30-chip river bet. The card grows out of the Atlas button, top-right corners together.');
+  // The open card grows out of the Atlas button: its top-right corner on the button's, the button hidden under it.
+  const dock=await p.eval(`(()=>{const r=${HUD},c=r.querySelector('.panel').getBoundingClientRect(),b=r.querySelector('.lb').getBoundingClientRect();return {docked:r.querySelector('.atlas').hasAttribute('data-docked'),dx:Math.round(c.right-b.right),dy:Math.round(c.top-b.top),hidden:getComputedStyle(r.querySelector('.launch')).visibility==='hidden'};})()`);
+  check('The open card grows out of the Atlas button, top-right corners together',dock.docked&&Math.abs(dock.dx)<=1&&Math.abs(dock.dy)<=1&&dock.hidden,dock);
   const flop=await presetAndWait(p,'flop','Flop',6);
   const flopText=await p.eval(`${HUD}.querySelector('.live')?.textContent||''`);
   check('Without the Mac helper the flop gets the labelled Simple guide',/Simple\./.test(flopText)&&!/Complex/.test(flopText),flopText.slice(0,200));

@@ -122,8 +122,10 @@
       if(order[turn]?.id!==a.playerId)return fail('Action order is incomplete');
       const kind={checks:'check',calls:'call',folds:'fold',bets:'bet','raises to':'raise'}[a.kind];
       if(kind==='fold'||kind==='call')return fail('Waiting for a new decision');
+      // An all-in is as big as the shorter stack: a bigger stack's shove only puts that much at risk, and the solver
+      // reads it that way (a 300 shove against 285 behind is an all-in of 285).
       const allin=a.amount>=stack-.01&&['bet','raise'].includes(kind);
-      line.push({kind:allin?'allin':kind,amount:chip(a.amount)});turn^=1;
+      line.push({kind:allin?'allin':kind,amount:chip(allin?stack:a.amount)});turn^=1;
     }
     if(turn!==hero)return fail('Waiting for the action log to match your turn');
     const ranges=order.map(p=>estimatedRange(p,stats?.players?.find(q=>q.id===p.id),before,parsed.players.length,parsed));

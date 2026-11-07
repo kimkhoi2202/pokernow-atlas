@@ -188,15 +188,13 @@ async function pickHand(p,n){
 const atlasWarnings=p=>p.logs.filter(l=>/^warning: Atlas/.test(l));
 // The open card sits on the Atlas button: top-right corners within a pixel, and the button hidden under the card.
 const meets=d=>!!d?.docked&&d.hidden&&Math.abs(d.card.x+d.card.w-d.button.x-d.button.w)<=1&&Math.abs(d.card.y-d.button.y)<=1;
-// The card stands in the bottom-right corner: its right edge at the window's 8px margin, its bottom edge right on PokerNow's betting area.
-const inCorner=r=>!!r?.bet&&!r.dock?.docked&&Math.abs(r.rect.x+r.rect.w-(r.vw-8))<=1.5&&r.rect.y+r.rect.h<=r.bet.top+.5&&r.rect.y+r.rect.h>=r.bet.top-14;
 const where=r=>({rect:r?.rect,bet:r?.bet,vw:r?.vw,docked:r?.dock?.docked});
 const clickJ=(p,sel)=>p.eval(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;e.click();return true;})()`);
 
 /* ---------- Scenarios ---------- */
 const SIZES=[
-  {name:'desktop 1440×900',file:'desktop-1440x900',w:1440,h:900,spot:'corner'},
-  {name:'laptop 1280×800',file:'laptop-1280x800',w:1280,h:800,spot:'corner'},
+  {name:'desktop 1440×900',file:'desktop-1440x900',w:1440,h:900,spot:'dock'},
+  {name:'laptop 1280×800',file:'laptop-1280x800',w:1280,h:800,spot:'dock'},
   {name:'intermediate 1024×768',file:'intermediate-1024x768',w:1024,h:768,spot:'dock'},
   {name:'mobile 390×844',file:'mobile-390x844',w:390,h:844,narrow:true},
   {name:'landscape phone 844×390',file:'landscape-844x390',w:844,h:390,narrow:true,short:true},
@@ -213,10 +211,8 @@ async function hudScenarios(b){
       const first=await hudAsserts(p,`HUD ${size.name} compact`);
       await shot(p,`HUD ${size.file} 1 facing a bet`,`HUD, ${size.name}: river, facing a 30-chip bet. Real WASM solver output.`);
       if(!size.narrow){
-        // Auto stands the card in the bottom-right corner, right above the betting buttons. Where the board or a seat
-        // leaves too little room there (a 4:3 window), it grows out of the Atlas button instead.
-        if(size.spot==='corner')check(`HUD ${size.name}: the open card stands in the bottom-right corner, right above PokerNow's betting area`,inCorner(first),where(first));
-        else check(`HUD ${size.name}: the corner is too tight here, so the open card grows out of the Atlas button, top-right corners together`,meets(first.dock),first.dock);
+        // Auto grows the card out of the Atlas button at every wide size: top-right corners together.
+        check(`HUD ${size.name}: the open card grows out of the Atlas button, top-right corners together`,meets(first.dock),first.dock);
         check(`HUD ${size.name}: the card covers no player's stack, cards or bet`,!first.stacksCovered.length,first.stacksCovered);
         // A taller card (mixed strategy, not converged) must still clear the table, and the card should not hop sides between streets.
         await preset(p,'turn');const tall=await hudAsserts(p,`HUD ${size.name} taller turn card`);
@@ -227,8 +223,7 @@ async function hudScenarios(b){
       for(const id of ['model','players','hands','settings']){
         await hudClick(p,`.tab[data-tray="${id}"]`);
         const tr=await hudAsserts(p,`HUD ${size.name} ${id} tray`,{trayOpen:true,allowCover:!!size.short});
-        if(size.spot==='corner')check(`HUD ${size.name} ${id} tray: the card stays in the corner and grows upwards`,inCorner(tr),where(tr));
-        else if(!size.narrow)check(`HUD ${size.name} ${id} tray: the card stays on the Atlas button and grows downwards`,meets(tr.dock),tr.dock);
+        if(!size.narrow)check(`HUD ${size.name} ${id} tray: the card stays on the Atlas button and grows downwards`,meets(tr.dock),tr.dock);
         if(['desktop-1440x900','mobile-390x844'].includes(size.file)||id==='model')await shot(p,`HUD ${size.file} 3 ${id} tray`,`HUD, ${size.name}: ${id} tray open.`);
       }
       await p.key('Escape');await sleep(300);if(size.narrow){await p.key('Escape');await sleep(300);}
@@ -295,7 +290,7 @@ async function hudStates(b){
     const moved=await p.eval(HUD_PROBE);
     check('Dragging the HUD header moves and pins the card',Math.abs(moved.rect.x-before.rect.x)>200&&moved.inViewport,{before:before.rect,after:moved.rect});
     await hudClick(p,'.tab[data-tray="settings"]');await hudClick(p,'[data-pref="placement"][data-value="auto"]');await p.key('Escape');await sleep(500);
-    const back=await p.eval(HUD_PROBE);check('Auto placement returns the card to clear space',Math.abs(back.rect.x-before.rect.x)<40&&!back.overlaps.length,{before:before.rect,after:back.rect});
+    const back=await p.eval(HUD_PROBE);check('Auto placement returns the card to the Atlas button',meets(back.dock)&&Math.abs(back.rect.x-before.rect.x)<40&&!back.overlaps.length,{before:before.rect,after:back.rect,dock:back.dock});
     // Night theme, XL text and long names.
     await hudClick(p,'.tab[data-tray="settings"]');await hudClick(p,'[data-pref="look"][data-value="night"]');await hudClick(p,'[data-pref="scale"][data-value="1.25"]');
     const applied=await p.eval(`({theme:${HUD}.querySelector('.atlas').dataset.theme,scale:${HUD}.querySelector('.atlas').style.getPropertyValue('--scale')})`);
@@ -376,53 +371,51 @@ const OPEN_PROBE=`(()=>{const r=${HUD};r.querySelector('.lb').click();const pane
   return {panel:true,running:!!a,from:k[0]?.transform||'',to:k.at(-1)?.transform||'',sx:m?+m[1]:null,sy:m?+m[2]:null,expect:{sx:b.width/c.width,sy:b.height/c.height},topRight:Math.abs(o[0]-c.width)<1&&Math.abs(o[1])<1};})()`;
 const CLOSE_PROBE=`(()=>{const r=${HUD};r.querySelector('.panel [data-act="minimize"]').click();const a=r.querySelector('.panel')?.getAnimations()[0],k=a?.effect.getKeyframes()||[];return {running:!!a,to:k.at(-1)?.transform||''};})()`;
 /* The user's own window: 2000×977 with a full ring, where a seat sits right above the betting buttons. */
-async function hudCorner(b){
-  if(only&&!'hud corner'.includes(only))return;
-  console.log('\nHUD · the bottom-right corner on a full table (2000×977)');
+async function hudFullTable(b){
+  if(only&&!'hud full table'.includes(only))return;
+  console.log('\nHUD · a full table (2000×977): the card still grows out of the Atlas button');
   const p=await hudPage(b,{w:2000,h:977});
-  const bottom=r=>r.rect.y+r.rect.h,right=r=>r.rect.x+r.rect.w;
+  const bottom=r=>r.rect.y+r.rect.h;
   try{
     await p.eval(`window.__qa.set({full:true,turn:false})`);await sleep(2600);
     const wait=await p.eval(HUD_PROBE);
     const turn=await preset(p,'bet').then(()=>p.eval(`window.__qa.set({full:true})`)).then(()=>sleep(2600)).then(()=>p.eval(HUD_PROBE));
-    check('Full table: the card stands in the bottom-right corner, right above "Your turn", extra time and the buttons',inCorner(turn),where(turn));
-    check('Full table: the corner card covers no button, card or PokerNow control',!turn.overlaps.length&&!turn.covered.length,{overlaps:turn.overlaps,covered:turn.covered});
-    check('Full table: the corner card covers no player’s stack, cards or bet',!turn.stacksCovered.length,turn.stacksCovered);
-    check('The card does not move when your turn starts: same right edge, same bottom edge',Math.abs(right(wait)-right(turn))<=1&&Math.abs(bottom(wait)-bottom(turn))<=1,{wait:wait.rect,turn:turn.rect});
-    await shot(p,'HUD corner 1 full table','HUD, 2000×977, full table: the card stands in the bottom-right corner, right above PokerNow’s “Your turn”, extra time and betting buttons. The seat above keeps its stack and cards in view.');
-    // Before the first turn at a window size, the betting area is estimated from PokerNow's own anchor and units.
-    await p.eval(`window.__qa.set({turn:false})`);await p.viewport(1990,970);await sleep(2600);
-    const guess=await p.eval(HUD_PROBE);await p.eval(`window.__qa.set({turn:true})`);await sleep(2600);const real=await p.eval(HUD_PROBE);
-    check('Before the first turn at a new window size, the estimate puts the card within 12px of where it stands on your turn',Math.abs(bottom(guess)-bottom(real))<=12&&inCorner(real),{guess:guess.rect,real:real.rect,bet:real.bet});
-    await p.viewport(2000,977);await sleep(2600);
-    // Trays lengthen the card upwards from the betting area.
+    check('Full table: the open card grows out of the Atlas button, top-right corners together, whatever seats sit beside it',meets(turn.dock),{dock:turn.dock,seats:turn.seatsCovered});
+    check('Full table: the card covers no betting button, board card, your cards or PokerNow control',!turn.overlaps.length&&!turn.covered.length&&bottom(turn)<=turn.bet.top+.5,{overlaps:turn.overlaps,covered:turn.covered,rect:turn.rect,bet:turn.bet});
+    check('The card does not move when your turn starts',meets(wait.dock)&&Math.abs(wait.rect.x-turn.rect.x)<=1&&Math.abs(wait.rect.y-turn.rect.y)<=1,{wait:wait.rect,turn:turn.rect});
+    await shot(p,'HUD full table 1 card on the button','HUD, 2000×977, full table: the card grows out of the Atlas button as at a heads-up table. It may cover the end of a seat beside the button, never PokerNow’s controls, the board, your cards or the betting buttons.');
+    // Trays lengthen the card downwards, down to the betting area at most.
     for(const id of ['players','settings']){
       await hudClick(p,`.tab[data-tray="${id}"]`);const tr=await p.eval(HUD_PROBE);
-      check(`Full table, ${id} tray: the card stays in the corner and grows upwards, clear of the buttons`,inCorner(tr)&&!tr.covered.length,where(tr));
-      if(id==='players')await shot(p,'HUD corner 2 players tray','HUD, 2000×977, full table: the players tray lengthens the card upwards from the betting area.');
+      check(`Full table, ${id} tray: the card stays on the Atlas button and grows downwards, clear of the buttons`,meets(tr.dock)&&!tr.covered.length&&!tr.overlaps.length,{dock:tr.dock,covered:tr.covered,overlaps:tr.overlaps});
+      if(id==='settings'){
+        const rows=await p.eval(`[...${HUD}.querySelectorAll('.kv')].map(k=>k.textContent.replace(/\\s+/g,' ').trim()).filter(t=>/^(Atlas|Mac helper)/.test(t))`);
+        check('Settings says which Atlas version this tab runs',rows.some(t=>/^Atlas\s*Version \d+\.\d+\.\d+/.test(t)),rows);
+      }
+      if(id==='players')await shot(p,'HUD full table 2 players tray','HUD, 2000×977, full table: the players tray lengthens the card downwards from the Atlas button.');
     }
-    // Larger text: the card is wider and still clears the seat above.
+    // Larger text: the card is wider and still sits on the button.
     await hudClick(p,'[data-pref="scale"][data-value="1.12"]');await p.key('Escape');await sleep(900);
     const large=await p.eval(HUD_PROBE);
-    check('Text size L: the wider card still stands in the corner and covers no stack, cards or bet',inCorner(large)&&!large.stacksCovered.length,{...where(large),stacks:large.stacksCovered});
+    check('Text size L: the wider card still grows out of the Atlas button and covers no button or control',meets(large.dock)&&!large.overlaps.length&&!large.covered.length,{dock:large.dock,overlaps:large.overlaps});
     // Dropping the card on the betting buttons pins it standing on top of them instead.
     const grab=await p.eval(`(()=>{const r=${HUD}.querySelector('.ctx[data-drag]').getBoundingClientRect();return {x:r.left+12,y:r.top+r.height/2};})()`);
     await p.mouse('mouseMoved',grab.x,grab.y);await p.mouse('mousePressed',grab.x,grab.y);
-    await p.mouse('mouseMoved',grab.x-200,grab.y+150,{buttons:1});await p.mouse('mouseMoved',grab.x-400,grab.y+300,{buttons:1});await p.mouse('mouseReleased',grab.x-400,grab.y+300);await sleep(700);
+    await p.mouse('mouseMoved',grab.x-30,grab.y+250,{buttons:1});await p.mouse('mouseMoved',grab.x-60,grab.y+500,{buttons:1});await p.mouse('mouseReleased',grab.x-60,grab.y+500);await sleep(700);
     const dropped=await p.eval(HUD_PROBE);
-    check('A card pinned onto the betting buttons stands on top of them and covers none',!dropped.covered.length&&!dropped.overlaps.length&&bottom(dropped)<=dropped.bet.top+.5&&dropped.rect.x<large.rect.x-300,{rect:dropped.rect,bet:dropped.bet,covered:dropped.covered});
+    check('A card pinned onto the betting buttons stands on top of them and covers none',!dropped.covered.length&&!dropped.overlaps.length&&!dropped.dock?.docked&&bottom(dropped)<=dropped.bet.top+.5&&bottom(dropped)>=dropped.bet.top-14&&dropped.rect.y>large.rect.y+100,{rect:dropped.rect,bet:dropped.bet,covered:dropped.covered});
     await hudClick(p,'.tab[data-tray="settings"]');await hudClick(p,'[data-pref="placement"][data-value="auto"]');await p.key('Escape');await sleep(700);
-    check('Auto returns the pinned card to the corner',inCorner(await p.eval(HUD_PROBE)),null);
-  }catch(e){check('HUD corner scenario completed',false,e.message);await shot(p,'HUD corner FAILED','failure state').catch(()=>{});}
-  check('HUD corner: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));await p.close();
-  // A pin saved by an earlier version (1.7.2 and before) is cleared once, so that card takes the corner too.
+    check('Auto returns the pinned card to the Atlas button',meets((await p.eval(HUD_PROBE)).dock),null);
+  }catch(e){check('HUD full-table scenario completed',false,e.message);await shot(p,'HUD full table FAILED','failure state').catch(()=>{});}
+  check('HUD full table: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));await p.close();
+  // A pin saved by an earlier version (1.8.0 and before) is cleared once, so that card goes back to the button too.
   const q=await b.page();await q.viewport(2000,977);
   try{
-    await q.goto(BASE+'/tests/preview/hand5.json');await q.eval(`localStorage.setItem('atlas:preferences',JSON.stringify({minimalVersion:2,sizesVersion:1,hudStyle:'pokernow',open:true,uiVersion:5,placement:'pinned',pin:{fx:.99,fy:.99}}))`);
+    await q.goto(BASE+'/tests/preview/hand5.json');await q.eval(`localStorage.setItem('atlas:preferences',JSON.stringify({minimalVersion:2,sizesVersion:1,hudStyle:'pokernow',open:true,uiVersion:6,placement:'pinned',pin:{fx:.85,fy:.7}}))`);
     await q.goto(BASE+'/games/atlas-preview?clean');await q.waitFor(`!!${HUD.replace('.shadowRoot','')}?.shadowRoot?.querySelector('.atlas[data-placed] .panel')`);await sleep(1500);
     const moved=await q.eval(HUD_PROBE),saved=await q.eval(`JSON.parse(localStorage.getItem('atlas:preferences'))`);
-    check('An earlier pin in the corner is cleared once: Auto, standing on the betting area',inCorner(moved)&&saved.placement==='auto'&&!saved.pin&&saved.uiVersion===6&&saved.open===true,{...where(moved),placement:saved.placement,pin:saved.pin,ui:saved.uiVersion});
-  }catch(e){check('HUD corner migration completed',false,e.message);}
+    check('A pin from 1.8.0 is cleared once: Auto, growing out of the Atlas button',meets(moved.dock)&&saved.placement==='auto'&&!saved.pin&&saved.uiVersion===7&&saved.open===true,{dock:moved.dock,placement:saved.placement,pin:saved.pin,ui:saved.uiVersion});
+  }catch(e){check('HUD pin migration completed',false,e.message);}
   await q.close();
 }
 async function hudAdvice(b){
@@ -486,7 +479,7 @@ async function hudAdvice(b){
 }
 async function hudDock(b){
   if(only&&!'hud dock'.includes(only))return;
-  console.log('\nHUD · where the corner is too tight, the card grows out of the Atlas button (1024×768)');
+  console.log('\nHUD · the card grows out of the Atlas button and folds back into it (1024×768)');
   const p=await hudPage(b,{w:1024,h:768});
   try{
     await preset(p,'bet');
@@ -505,31 +498,30 @@ async function hudDock(b){
     const calm=await p.eval(OPEN_PROBE);
     check('With reduced motion the card opens without the unfold',calm.panel&&!calm.running,calm);
     await p.media([]);await sleep(500);
-    await shot(p,'HUD dock 1 card on the button','HUD, 1024×768: the board leaves too little room in the bottom-right corner, so the open card sits on the Atlas button, top-right corners together; PokerNow’s sound, pause and stop stay uncovered above it.');
-    // A full table at this size: the card moves to clear space and covers no board card, seat or control.
-    await p.eval(`window.__qa.set({full:true})`);await p.waitFor(`(()=>{const r=${HUD}.querySelector('.panel')?.getBoundingClientRect();return !!r&&r.right<innerWidth/2;})()`,{timeout:8000}).catch(()=>{});await sleep(400);
+    await shot(p,'HUD dock 1 card on the button','HUD, 1024×768: the open card sits on the Atlas button, top-right corners together; PokerNow’s sound, pause and stop stay uncovered above it.');
+    // A full table at this size: the card stays on the button and covers no board card, button or control.
+    await p.eval(`window.__qa.set({full:true})`);await sleep(2600);
     const small=await p.eval(HUD_PROBE);
-    check('1024×768, full table: the card opens in clear space and covers no board card, seat, button or control',!small.overlaps.length&&!small.covered.length&&!small.seatsCovered.length&&small.inViewport,{overlaps:small.overlaps,covered:small.covered,seats:small.seatsCovered,rect:small.rect});
+    check('1024×768, full table: the card stays on the Atlas button and covers no board card, button or control',meets(small.dock)&&!small.overlaps.length&&!small.covered.length&&small.inViewport,{dock:small.dock,overlaps:small.overlaps,covered:small.covered,rect:small.rect});
     await p.eval(`window.__qa.set({full:false})`);
   }catch(e){check('HUD dock scenario completed',false,e.message);await shot(p,'HUD dock FAILED','failure state').catch(()=>{});}
   check('HUD dock: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));await p.close();
-  // At 1440×900 a full ring puts a seat right above the betting buttons and another under the Atlas button,
-  // so neither the corner nor the button has room and the card must open in clear space.
+  // At 1440×900 a full ring puts a seat beside the Atlas button and another under it; the card still grows out of the button.
   const q=await hudPage(b,{w:1440,h:900});
   try{
     await preset(q,'bet');
-    // The fixture shows seats with a style change, which Atlas notices on its next two-second check; wait for the move.
-    const settle=cond=>q.waitFor(`(()=>{const r=${HUD}.querySelector('.panel')?.getBoundingClientRect();return !!r&&(${cond});})()`,{timeout:8000}).catch(()=>{}).then(()=>sleep(400));
-    await q.eval(`window.__qa.set({full:true})`);await settle('r.right<innerWidth/2');
+    // The fixture shows seats with a style change, which Atlas notices on its next two-second check.
+    const before=await q.eval(HUD_PROBE);
+    await q.eval(`window.__qa.set({full:true})`);await sleep(2600);
     const full=await q.eval(HUD_PROBE);
-    check('With seats above the buttons and under the Atlas button, the card opens in clear space instead',!full.dock?.docked&&!full.dock?.hidden&&!inCorner(full)&&!full.seatsCovered.length,{dock:full.dock,rect:full.rect,seats:full.seatsCovered});
-    check('That card still leaves PokerNow’s controls, the board and your cards uncovered',!full.overlaps.length&&!full.covered.length,{overlaps:full.overlaps,covered:full.covered});
-    await shot(q,'HUD dock 2 full table','HUD, 1440×900, full table: a seat sits right above the betting buttons and another under the Atlas button, so the card opens in clear space and the button stays visible (pressed).');
-    await q.eval(`window.__qa.set({full:false})`);await settle('r.right>innerWidth-12');
+    check('With seats beside and under the Atlas button, the card still grows out of the button and stays put',meets(full.dock)&&Math.abs(full.rect.x-before.rect.x)<=1&&Math.abs(full.rect.y-before.rect.y)<=1,{dock:full.dock,before:before.rect,rect:full.rect,seats:full.seatsCovered});
+    check('That card still leaves PokerNow’s controls, the board, your cards and the betting buttons uncovered',!full.overlaps.length&&!full.covered.length,{overlaps:full.overlaps,covered:full.covered});
+    await shot(q,'HUD dock 2 full table','HUD, 1440×900, full table: the card grows out of the Atlas button as at a heads-up table, covering the end of the seat beside it but none of PokerNow’s controls, the board, your cards or the betting buttons.');
+    await q.eval(`window.__qa.set({full:false})`);await sleep(2600);
     const back=await q.eval(HUD_PROBE);
-    check('When those seats empty, the card returns to the bottom-right corner',inCorner(back),where(back));
-  }catch(e){check('HUD full-table fallback completed',false,e.message);await shot(q,'HUD dock 2 FAILED','failure state').catch(()=>{});}
-  check('HUD full-table fallback: no page errors or Atlas warnings',!q.errors.length&&!atlasWarnings(q).length,[...q.errors,...atlasWarnings(q)].slice(0,3));await q.close();
+    check('When those seats empty, the card is still on the button',meets(back.dock),back.dock);
+  }catch(e){check('HUD full-table dock completed',false,e.message);await shot(q,'HUD dock 2 FAILED','failure state').catch(()=>{});}
+  check('HUD full-table dock: no page errors or Atlas warnings',!q.errors.length&&!atlasWarnings(q).length,[...q.errors,...atlasWarnings(q)].slice(0,3));await q.close();
 }
 async function hudNarrowLong(b){
   if(only&&!'hud narrow long'.includes(only))return;
@@ -687,7 +679,7 @@ if(captureDir)await mkdir(captureDir,{recursive:true});
 const started=Date.now();let chromePath='';
 // Each group gets its own throwaway profile so fixture state from one group never affects another.
 try{
-  for(const group of [hudScenarios,hudStates,hudLargeText,hudDealing,hudLifecycle,hudCorner,hudAdvice,hudDock,hudNarrowLong,journalScenarios,journalFeatures,journalStress]){
+  for(const group of [hudScenarios,hudStates,hudLargeText,hudDealing,hudLifecycle,hudFullTable,hudAdvice,hudDock,hudNarrowLong,journalScenarios,journalFeatures,journalStress]){
     const browser=await launch();chromePath=browser.chrome;
     try{await group(browser);}catch(e){check(`${group.name}: group completed`,false,e.message);}finally{await browser.close();}
   }

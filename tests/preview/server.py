@@ -29,7 +29,8 @@ def content_scripts():
             tags += FIXTURE_RUNTIME
             inserted = True
         tags.append('/extension/' + name)
-    return ''.join(f'<script src="{src}"></script>' for src in tags)
+    version = json.dumps(manifest['version'])
+    return f'<script>window.__atlasVersion={version}</script>' + ''.join(f'<script src="{src}"></script>' for src in tags)
 
 
 def hand_log(number):
