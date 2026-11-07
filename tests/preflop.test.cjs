@@ -83,8 +83,13 @@ test('full-table chart: opens by seat, limpers, an open, a 3-bet and an all-in p
 test('waits for the public log instead of guessing, and leaves uncovered spots to the Simple guide',()=>{
   const behind=P.advise(table(HU,'v1',['Ac','Kd'],{h1:50,v1:20}),log(HU,'h1',[['h1','posts a small blind of 10'],['v1','posts a big blind of 20']]));
   assert.equal(behind.supported,false);assert.match(behind.reason,/latest bet/);
+  // A raise after your limp is priced against the big blind's raising range.
   const limpRaise=P.advise(table(HU,'h1',['9c','8c'],{h1:20,v1:80}),log(HU,'h1',[['h1','posts a small blind of 10'],['v1','posts a big blind of 20'],['h1','calls 20'],['v1','raises to 80']]));
-  assert.equal(limpRaise,null);
+  assert.equal(limpRaise.method,'chart');assert.match(limpRaise.chart,/Range and price/);assert(limpRaise.equity>.3&&limpRaise.needed>.2);
+  assert.equal(top(limpRaise).kind,limpRaise.equity>=limpRaise.needed?'call':'fold');
+  // A re-raise over your raise of a limp is not on the charts: the Simple guide answers.
+  const limpRaiseRaise=P.advise(table(HU,'v1',['9c','8c'],{h1:240,v1:80}),log(HU,'h1',[['h1','posts a small blind of 10'],['v1','posts a big blind of 20'],['h1','calls 20'],['v1','raises to 80'],['h1','raises to 240']]));
+  assert.equal(limpRaiseRaise,null);
 });
 
 test('range equity handles several opponents; the Simple guide compares equity with the price',()=>{
@@ -127,4 +132,80 @@ test('whichever comes first: actions the table shows fill the log gap, only when
   assert.equal(D.fill(table(HU,'h1',['Qh','5h'],{},{board:[...board,'Ah']}),flopLog).added,0);
   assert.equal(D.fill(table(HU,'v1',['Ac','Kd'],{h1:15,v1:20}),log(HU,'h1',blinds)).added,0);
   assert.equal(D.fill(table(HU,'h1',['Kd','7c'],{h1:10,v1:20}),log(HU,'h1',blinds)).added,0);
+});
+
+/* ---------- 1.8: the table closes a street the log has not, seat ranges, shove charts, grids ---------- */
+// The table as the adapter reads it, with chips already in the pot from earlier streets.
+function tableAt(players,hero,cards,bets,{folded=[],board=[],invested={}}={}){
+  const ps=players.map(p=>({id:p.id,name:p.name,active:!folded.includes(p.id),folded:folded.includes(p.id),bet:bets[p.id]||0,stack:p.stack-(invested[p.id]||0)-(bets[p.id]||0)}));
+  const me=ps.find(p=>p.id===hero),high=Math.max(...ps.map(p=>p.bet));
+  return {handNumber:5,variant:"No Limit Texas Hold'em",supported:true,yourTurn:true,board,players:ps,hero:{...me,cards},
+    pot:Object.values(invested).reduce((a,b)=>a+b,0)+ps.reduce((n,p)=>n+p.bet,0),toCall:Math.min(high-me.bet,me.stack)};
+}
+const SIX=['u','h','c','b','s','g'].map((id,i)=>({id,name:'P'+i,stack:2000}));          // dealer b: u, h, c (CO), b, s, g
+const BLINDS=[['s','posts a small blind of 10'],['g','posts a big blind of 20']],EARLY=[['u','folds'],['h','folds'],['c','folds']];
+test('a street the log has not closed is closed from the table, only when the pot and every stack agree',()=>{
+  // The log stops at the button's open; the table shows the big blind's call, the flop and its check.
+  const pre=log(SIX,'b',[...BLINDS,...EARLY,['b','raises to 50'],['s','folds']]),board=['8h','9d','2s'];
+  const flop=tableAt(SIX,'b',['Ah','Kd'],{},{folded:['u','h','c','s'],board,invested:{b:50,s:10,g:50}});
+  const f=D.fill(flop,pre);
+  assert.deepEqual(f.entries.slice(-3).map(e=>e.msg),['"P5 @ g" calls 50','Flop:  [8♥, 9♦, 2♠]','"P5 @ g" checks']);
+  assert(f.entries.slice(-3).every(e=>e.provisional));
+  const prepared=D.prepare(flop,f.entries,{players:[]});assert.equal(prepared.supported,true);assert.equal(prepared.model.rootPot,110);
+  // A raise the log has not seen leaves a bigger pot than calls can explain: wait for the log.
+  assert.equal(D.fill(tableAt(SIX,'b',['Ah','Kd'],{},{folded:['u','h','c','s'],board,invested:{b:150,s:10,g:150}}),pre).added,0);
+  // So does a stack that disagrees, and a flop the log already shows with other cards.
+  const off=tableAt(SIX,'b',['Ah','Kd'],{},{folded:['u','h','c','s'],board,invested:{b:50,s:10,g:50}});off.players.find(p=>p.id==='g').stack-=5;
+  assert.equal(D.fill(off,pre).added,0);
+  const flopLog=log(SIX,'b',[...BLINDS,...EARLY,['b','raises to 50'],['s','folds'],['g','calls 50'],[null,'Flop:  [8♥, 9♦, 2♠]'],['g','checks'],['b','checks']]);
+  assert.equal(D.fill(tableAt(SIX,'g',['Ah','Kd'],{},{folded:['u','h','c','s'],board:['8h','9d','3s','Kc'],invested:{b:50,s:10,g:50}}),flopLog).added,0);
+  // The turn after a checked flop: both checks are closed from the table, then the turn card.
+  const turn=D.fill(tableAt(SIX,'g',['Ah','Kd'],{},{folded:['u','h','c','s'],board:[...board,'Kc'],invested:{b:50,s:10,g:50}}),log(SIX,'b',[...BLINDS,...EARLY,['b','raises to 50'],['s','folds'],['g','calls 50'],[null,'Flop:  [8♥, 9♦, 2♠]']]));
+  assert.deepEqual(turn.entries.slice(-3).map(e=>e.msg),['"P5 @ g" checks','"P3 @ b" checks','Turn: 8♥, 9♦, 2♠ [K♣]']);
+});
+test('each range starts from the chart for the seat and the preflop line',()=>{
+  const H=require('../extension/history-core.js');
+  const parse=lines=>H.parse({origin:'',gameId:'',entries:log(SIX,'b',lines),heroId:'b'})[0];
+  const open=parse([...BLINDS,...EARLY,['b','raises to 50'],['s','folds'],['g','calls 50']]);
+  const btn=P.lineRange(open,'b');assert.equal(btn.label,'button open');assert(Math.abs(btn.width-P.share(P.parse(P.charts.FULL.open.button)))<1e-9);
+  const bb=P.lineRange(open,'g');assert.match(bb.label,/big-blind call against a late open/);assert(!bb.classes.has('AA')&&bb.classes.has('76s'));
+  assert.equal(P.lineRange(open,'s'),null);                                             // folded
+  const three=parse([...BLINDS,['u','folds'],['h','folds'],['c','raises to 50'],['b','folds'],['s','raises to 200'],['g','folds'],['c','calls 200']]);
+  assert.match(P.lineRange(three,'s').label,/3-bet against a late open/);assert.match(P.lineRange(three,'c').label,/cutoff open, then called a 3-bet/);
+  const limp=parse([...BLINDS,['u','calls 20'],['h','folds'],['c','folds'],['b','folds'],['s','folds'],['g','checks']]);
+  assert.equal(P.lineRange(limp,'u').label,'limp');assert(!P.lineRange(limp,'u').classes.has('AA'));assert.equal(P.lineRange(limp,'g').label,'big-blind check');
+  const hu=H.parse({origin:'',gameId:'',entries:log(HU,'h1',[['h1','posts a small blind of 10'],['v1','posts a big blind of 20'],['h1','raises to 50'],['v1','calls 50']]),heroId:'h1'})[0];
+  assert.equal(P.lineRange(hu,'h1').label,'small-blind open');assert.match(P.lineRange(hu,'v1').label,/big-blind call against an open/);
+});
+test('play at this table widens or narrows a chart range, shrunk over the first 40 hands',()=>{
+  const H=require('../extension/history-core.js');
+  const hand=H.parse({origin:'',gameId:'',entries:log(SIX,'b',[...BLINDS,...EARLY,['b','raises to 50'],['s','folds'],['g','calls 50']]),heroId:'b'})[0];
+  const width=stats=>D.estimatedRange({id:'b'},stats,hand.actions,6,hand);
+  const none=width(undefined),loose=width({hands:100,pfr:40,vpip:50}),tight=width({hands:100,pfr:5,vpip:8});
+  assert.equal(none.basis,'chart');assert.equal(none.label,'button open');assert(Math.abs(none.fraction-.409)<.01);
+  assert.equal(loose.basis,'chart-history');assert(loose.ratio>1.6&&loose.fraction>.6);
+  assert(tight.ratio===.5&&tight.fraction<.25);
+  // The same raise rate over a handful of hands moves it far less than over a hundred.
+  const few=width({hands:5,pfr:2,vpip:2}).ratio,many=width({hands:100,pfr:40,vpip:40}).ratio;
+  assert(few>1&&few<1.15&&many>few+.4);
+});
+test('first-in at 15 big blinds or fewer: the shove-or-fold equilibrium for the players behind',()=>{
+  const short=SIX.map(p=>({...p,stack:200}));                                            // 10 big blinds
+  const at=(seat,cards,lines)=>P.advise(table(short,seat,cards,{s:10,g:20},{folded:lines.filter(l=>l[1]==='folds').map(l=>l[0])}),log(short,'b',[...BLINDS,...lines]));
+  const btnA2=at('b',['Ah','2c'],EARLY);assert.match(btnA2.chart,/Shove-or-fold equilibrium, 10 big blinds, 2 players behind/);assert.equal(top(btnA2).kind,'allin');
+  assert.equal(top(at('b',['7h','2c'],EARLY)).kind,'fold');
+  const utg=at('u',['Kh','9c'],[]),btnK9=at('b',['Kh','9c'],EARLY);
+  const share=r=>r.choices.find(c=>c.kind==='allin')?.frequency||0;
+  assert(share(btnK9)>=share(utg));assert.equal(utg.grid.actions.map(a=>a.kind).join(),'allin,fold');assert.equal(utg.grid.strategy.length,169);
+  // In the big blind against that shove: equity against the button's equilibrium range, with its grid.
+  const vs=P.advise(table(short,'g',['Ah','Tc'],{b:200,s:10,g:20},{folded:['u','h','c','s']}),log(short,'b',[...BLINDS,...EARLY,['b','raises to 200 and go all in'],['s','folds']]));
+  assert.match(vs.chart,/Shove-or-fold equilibrium/);assert(vs.equity>.5);assert.equal(top(vs).kind,'call');assert.equal(vs.range.weights.length,169);
+});
+test('opens shrink with the stack, and every chart answer carries its grid',()=>{
+  const at=depth=>{const ps=SIX.map(p=>({...p,stack:depth*20}));return P.advise(table(ps,'c',['Kh','Qh'],{s:10,g:20},{folded:['u','h']}),log(ps,'b',[...BLINDS,['u','folds'],['h','folds']]));};
+  assert.equal(chips(top(at(20))),40);assert.equal(chips(top(at(30))),44);assert.equal(chips(top(at(100))),50);
+  const open=at(100);assert.equal(open.grid.actions.map(a=>a.kind).join(),'raise,fold');
+  const kq=P.classOf(['Kh','Qh']),i=require('../extension/preflop-data.js').classes.indexOf(kq);assert.deepEqual(open.grid.strategy[i],[1,0]);
+  const facing=P.advise(table(SIX,'g',['9s','8s'],{b:50,s:0,g:20},{folded:['u','h','c','s']}),log(SIX,'b',[...BLINDS,...EARLY,['b','raises to 50'],['s','folds']]));
+  assert.equal(facing.grid.actions.map(a=>a.kind).join(),'raise,call,fold');
 });

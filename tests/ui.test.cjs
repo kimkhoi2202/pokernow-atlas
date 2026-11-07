@@ -45,10 +45,10 @@ test('captured decisions collapse into one entry per spot and keep the latest so
 test('every solver reason is phrased as wait, scope, limit or error',()=>{
   const tone=r=>U.reason(r).tone;
   for(const r of ['Waiting for the public action log','Waiting for the board in the public log','Waiting for the latest bet in the public log','Waiting for the pot in the public log','Waiting for the action log to match your turn','Waiting for a new decision','Waiting for the recorded hand'])assert.equal(tone(r),'wait',r);
-  for(const r of ['Atlas recommends from the turn','No preflop solution installed','Multiway solver unavailable','A multiway street needs a different solver','No-limit Hold’em only','Solver supports no-limit Hold’em','Multiple boards are not supported','Exposed opponent cards need a different model','Stack or pot is outside solver limits','This hand has ended'])assert.equal(tone(r),'scope',r);
+  for(const r of ['No preflop solution installed','Multiway solver unavailable','A multiway street needs a different solver','No-limit Hold’em only','Solver supports no-limit Hold’em','Multiple boards are not supported','Exposed opponent cards need a different model','Stack or pot is outside solver limits','This hand has ended'])assert.equal(tone(r),'scope',r);
   for(const r of ['This tree exceeds 256 MB. Use fewer bet sizes or narrower ranges.','Solve exceeded 25 seconds. Narrow the ranges or tree.','Another solve is running. Try again shortly.'])assert.equal(tone(r),'limit',r);
   assert.equal(tone('Solver worker failed'),'error');assert.equal(U.reason('').tone,'error');
-  assert.match(U.reason('Atlas recommends from the turn').detail,/table math only/i);
+  assert.match(U.reason('Multiway solver unavailable').detail,/multiway model answers/);assert.equal(tone('Waiting for the solver: another spot took the Mac helper'),'wait');
   assert.equal(U.sizes('50%, a'),'50% pot, all-in');
   assert.equal(U.rangeSource({basis:'unopened',sample:5}),'Default for a player who did not call or raise preflop');assert.match(U.rangeSource({basis:'history',sample:5}),/5 earlier hands/);
 });

@@ -3,7 +3,22 @@
   const H=root.AtlasHistory;
   const ENDPOINT='https://frugal-mongoose-110.convex.site';
   class Recorder{
-    constructor({db,chrome,fetch:fetcher=globalThis.fetch,now=()=>Date.now()}){this.db=db;this.chrome=chrome;this.fetch=fetcher.bind(globalThis);this.now=now;this.trackers={};this.closedJobs={};this.polling=false;this.syncing=false;this.lastCloud=0;this.cloudError='';this.backoff=0;this.controllers=new Map();this.flushTimer=null;this.ready=this.init();}
+    constructor({db,chrome,fetch:fetcher=globalThis.fetch,now=()=>Date.now()}){this.db=db;this.chrome=chrome;this.fetch=fetcher.bind(globalThis);this.now=now;this.trackers={};this.closedJobs={};this.polling=false;this.syncing=false;this.lastCloud=0;this.cloudError='';this.backoff=0;this.limited=0;this.limitedAt=0;this.urgentTimes=[];this.controllers=new Map();this.flushTimer=null;this.ready=this.init();}
+    // onError({level,source,message}) is set by the background worker, which keeps Atlas's error log.
+    report(level,source,message){try{this.onError?.({level,source,message});}catch{}}
+    /* PokerNow rate-limits its log. A 429 waits for its Retry-After, or 10, 20, 40 then 60 seconds as refusals repeat;
+       other failures wait 5, 10, then 15 seconds. Any success clears the wait, and nothing ever needs a click. */
+    refused(status,retryAfter){
+      if(status===429){this.limited++;this.limitedAt=this.now();const told=Number(retryAfter);this.backoff=this.now()+(told>0&&told<=300?told*1000:Math.min(60000,10000*2**(this.limited-1)));}
+      else{this.failures=(this.failures||0)+1;this.backoff=this.now()+Math.min(15000,5000*this.failures);}
+      this.report('warn','pokernow-log',status===429?`PokerNow refused a log request as too frequent (429); retrying in ${Math.round((this.backoff-this.now())/1000)} s`:`PokerNow log unavailable (${status||'network'}); retrying in ${Math.round((this.backoff-this.now())/1000)} s`);
+    }
+    // Urgent fetches (your turn) are spaced 1.2 s apart, at most five in 15 s, and 3 s apart for ten minutes after a 429.
+    urgentWait(t){
+      const now=this.now(),gap=now-this.limitedAt<600000?3000:1200;this.urgentTimes=this.urgentTimes.filter(x=>now-x<15000);
+      const burst=this.urgentTimes.length>=5?this.urgentTimes[0]+15000-now:0;
+      return Math.max(gap-(now-t.lastPoll),burst);
+    }
     async init(){const saved=await this.chrome.storage.local.get(['atlas:recorders','atlas:closed-jobs','atlas:lastCloud']);this.trackers=saved['atlas:recorders']||{};this.closedJobs=saved['atlas:closed-jobs']||{};this.lastCloud=saved['atlas:lastCloud']||0;await this.db.open();}
     async connection(){const saved=await this.chrome.storage.local.get('atlas:cloud');if(saved['atlas:cloud']?.token)return saved['atlas:cloud'];try{const r=await this.fetch(this.chrome.runtime.getURL('.private/connection.json'));if(!r.ok)return null;const c=await r.json();if(c.endpoint!==ENDPOINT||c.deployment!=='frugal-mongoose-110'||!/^atlas_[A-Za-z0-9_-]{40,100}$/.test(c.token))return null;await this.chrome.storage.local.set({'atlas:cloud':c});return c;}catch{return null;}}
     async configure(c){if(c.endpoint!==ENDPOINT||c.deployment!=='frugal-mongoose-110'||!/^atlas_[A-Za-z0-9_-]{40,100}$/.test(c.token))throw new Error('Choose the recording connection for frugal-mongoose-110');const prior=(await this.chrome.storage.local.get('atlas:cloud'))['atlas:cloud'];await this.chrome.storage.local.set({'atlas:cloud':{version:1,endpoint:ENDPOINT,deployment:'frugal-mongoose-110',token:c.token,name:String(c.name||prior?.name||'').trim().slice(0,40)}});await this.flush();return this.status();}
@@ -50,28 +65,29 @@
         for(const [tabId,t] of Object.entries(this.trackers)){
           let tab;try{tab=await this.chrome.tabs.get(Number(tabId));}catch{await this.close(Number(tabId),'tab closed');continue;}
           if(!tab.url?.startsWith(t.origin+'/games/'+t.gameId)){await this.close(Number(tabId),'table changed');continue;}
-          const source=`${t.origin}|${t.gameId}|${t.heroId}`,wait=(urgent?1200:5500)-(this.now()-t.lastPoll);
+          const source=`${t.origin}|${t.gameId}|${t.heroId}`,wait=urgent?this.urgentWait(t):5500-(this.now()-t.lastPoll);
           if(seen.has(source))continue;
           if(wait>0){if(urgent)this.deferUrgent(wait);continue;}  // too soon: an urgent fetch runs once spacing allows
-          seen.add(source);t.lastPoll=this.now();
+          seen.add(source);t.lastPoll=this.now();if(urgent)this.urgentTimes.push(t.lastPoll);
           const numbers=[t.handNumber,...(urgent?[]:t.pending.slice(0,3))];if(!urgent&&t.cursor<t.handNumber&&!numbers.includes(t.cursor))numbers.push(t.cursor);
           for(const n of [...new Set(numbers)]){
             if(!this.trackers[tabId])break;const controller=new AbortController();this.controllers.set(Number(tabId),controller);const timeout=setTimeout(()=>controller.abort(),10000);
             try{
               const r=await this.fetch(`${t.origin}/api/games/${encodeURIComponent(t.gameId)}/log_v3?hand_number=${n}`,{credentials:'include',cache:'no-store',signal:controller.signal});
-              if(!r.ok){this.backoff=this.now()+(r.status===429?60000:15000);throw new Error(`PokerNow log unavailable (${r.status})`);}
+              if(!r.ok){this.refused(r.status,r.headers?.get?.('retry-after'));throw new Error(`PokerNow log unavailable (${r.status})`);}
+              this.limited=0;this.failures=0;
               const entries=await r.json();if(!Array.isArray(entries))throw new Error('PokerNow log format changed');
               if(controller.signal.aborted||!this.trackers[tabId])break;
               const found=await this.capture(t,n,entries);if(found&&n<t.handNumber)t.pending=t.pending.filter(p=>p!==n);if(n===t.cursor&&n<t.handNumber)t.cursor++;
               t.logError=found?'':`Hand #${n} was not available from PokerNow`;
-            }catch(error){if(error.name!=='AbortError')t.logError=error.message;break;}finally{clearTimeout(timeout);this.controllers.delete(Number(tabId));}
+            }catch(error){if(error.name==='AbortError'){if(this.trackers[tabId])this.report('warn','pokernow-log','A PokerNow log request timed out after 10 s');}else{t.logError=error.message;if(!/^PokerNow log unavailable \(\d+\)$/.test(error.message)){if(error instanceof TypeError&&!/format/.test(error.message))this.refused(0);else this.report('warn','pokernow-log',error.message);}}break;}finally{clearTimeout(timeout);this.controllers.delete(Number(tabId));}
           }
         }
         // A closed tab fixes the recording cutoff. Finish copying only those past
         // hands; later actions and new hands are never added to a closed job.
         for(const [jobId,t] of Object.entries(this.closedJobs)){
           const numbers=[...t.pending.slice(0,3)];if(t.cursor<t.handNumber&&!numbers.includes(t.cursor))numbers.push(t.cursor);
-          for(const n of numbers){const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);try{const r=await this.fetch(`${t.origin}/api/games/${encodeURIComponent(t.gameId)}/log_v3?hand_number=${n}`,{credentials:'include',cache:'no-store',signal:controller.signal});if(!r.ok){this.backoff=this.now()+30000;break;}const list=await r.json();if(!Array.isArray(list))break;await this.capture(t,n,list.filter(e=>Math.floor(Number(e.createdAt)/100)<=t.closedAt));t.pending=t.pending.filter(p=>p!==n);if(n===t.cursor)t.cursor++;}catch{break;}finally{clearTimeout(timeout);}}
+          for(const n of numbers){const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);try{const r=await this.fetch(`${t.origin}/api/games/${encodeURIComponent(t.gameId)}/log_v3?hand_number=${n}`,{credentials:'include',cache:'no-store',signal:controller.signal});if(!r.ok){this.refused(r.status,r.headers?.get?.('retry-after'));break;}const list=await r.json();if(!Array.isArray(list))break;await this.capture(t,n,list.filter(e=>Math.floor(Number(e.createdAt)/100)<=t.closedAt));t.pending=t.pending.filter(p=>p!==n);if(n===t.cursor)t.cursor++;}catch{break;}finally{clearTimeout(timeout);}}
           if(!t.pending.length&&t.cursor>=t.handNumber)delete this.closedJobs[jobId];
           break;
         }
@@ -86,7 +102,7 @@
       if(!Object.values(this.trackers).some(other=>other.origin===t.origin&&other.gameId===t.gameId)){const gkey=H.gameKey(t.origin,t.gameId);await this.db.mutate('games',gkey,prior=>prior?{...prior,data:{...prior.data,status:'closed',closedAt:this.now(),updatedAt:this.now()},dirty:true,version:(prior.version||0)+1}:prior);}
       this.poll().catch(()=>{});await this.flush();
     }
-    async status(gameId){await this.ready;const counts=await this.db.counts(),connection=await this.connection();return {...counts,connected:!!connection,name:connection?.name||'',lastCloud:this.lastCloud,error:this.cloudError,recording:Object.values(this.trackers).some(t=>!gameId||t.gameId===gameId),backfilling:[...Object.values(this.trackers),...Object.values(this.closedJobs)].filter(t=>!gameId||t.gameId===gameId).reduce((n,t)=>n+Math.max(0,t.handNumber-t.cursor)+t.pending.filter(p=>p<t.cursor||p>=t.handNumber).length,0),logError:Object.values(this.trackers).find(t=>(!gameId||t.gameId===gameId)&&t.logError)?.logError||''};}
+    async status(gameId){await this.ready;const counts=await this.db.counts(),connection=await this.connection();return {...counts,connected:!!connection,name:connection?.name||'',lastCloud:this.lastCloud,error:this.cloudError,recording:Object.values(this.trackers).some(t=>!gameId||t.gameId===gameId),backfilling:[...Object.values(this.trackers),...Object.values(this.closedJobs)].filter(t=>!gameId||t.gameId===gameId).reduce((n,t)=>n+Math.max(0,t.handNumber-t.cursor)+t.pending.filter(p=>p<t.cursor||p>=t.handNumber).length,0),logError:Object.values(this.trackers).find(t=>(!gameId||t.gameId===gameId)&&t.logError)?.logError||'',retryIn:Math.max(0,Math.ceil((this.backoff-this.now())/1000))};}
     async flush(){
       await this.ready;if(this.syncing)return;this.syncing=true;
       try{
@@ -100,7 +116,7 @@
           for(const [store,rows,keys] of [['hands',hands,saved.acknowledged],['games',games,saved.games]])for(const row of rows)if(keys?.includes(row.key))await this.db.mutate(store,row.key,current=>current?.version===row.version?{...current,dirty:false,syncedAt:this.now()}:current);
           this.lastCloud=this.now();this.cloudError='';await this.chrome.storage.local.set({'atlas:lastCloud':this.lastCloud});
         }
-      }catch(error){this.cloudError=error.name==='AbortError'?'Cloud timed out; saved locally':error.message;}finally{this.syncing=false;}
+      }catch(error){this.cloudError=error.name==='AbortError'?'Cloud timed out; saved locally':error.message;this.report('warn','cloud',this.cloudError);}finally{this.syncing=false;}
     }
     async restore(){
       await this.ready;const c=await this.connection();if(!c)throw new Error('Connect your recording key first');let cursor=null,count=0;

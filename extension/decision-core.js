@@ -3,6 +3,9 @@
   'use strict';
   const H=typeof module!=='undefined'?require('./history-core.js'):root.AtlasHistory;
   const A=typeof module!=='undefined'?require('./engine.js'):root.PokerAtlas;
+  // Chart ranges by seat and preflop line (preflop.js), looked up when used: the background worker loads preflop.js,
+  // the table's own scripts do not need it and keep the statistics-only estimate.
+  const charts=()=>typeof module!=='undefined'?require('./preflop.js'):root.AtlasPreflop;
   const rounds={3:'flop',4:'turn',5:'river'},rank='23456789TJQKA';
   const fail=reason=>({supported:false,reason});
   const chip=n=>Math.round(n*100);
@@ -15,21 +18,37 @@
   const combos=[];
   for(let a=0;a<52;a++)for(let b=a+1;b<52;b++)combos.push({cards:[deck[a],deck[b]],score:strength(deck[a],deck[b])});
   combos.sort((a,b)=>b.score-a.score);
-  function estimatedRange(player,stats,priorActions,dealt=0){
+  /* How often a player who follows the charts enters the pot (VPIP) and raises first or re-raises (PFR), by the
+   * number of players dealt in. A player's ratio to these says how much wider or tighter than the charts they play. */
+  const EXPECTED={vpip:[0,0,.72,.42,.33,.28,.25,.23,.21,.19,.18],pfr:[0,0,.45,.32,.26,.22,.2,.18,.17,.15,.14]};
+  function estimatedRange(player,stats,priorActions,dealt=0,parsed=null){
     const n=stats?.hands||0, vpip=A.metric(stats,'vpip'),pfr=A.metric(stats,'pfr');
     const voluntary=priorActions.filter(a=>a.playerId===player.id&&a.street==='preflop'&&['calls','raises to'].includes(a.kind));
     const raises=priorActions.filter(a=>a.street==='preflop'&&a.kind==='raises to');
     const raised=voluntary.some(a=>a.kind==='raises to'),reraised=raises.length>1&&raised;
-    // Heads-up, the small blind opens most hands and the big blind defends most, so the priors are far wider
-    // than at a full table. History still takes over as hands accumulate.
-    const headsUp=dealt===2,prior=raised?(headsUp?.8:.22):(headsUp?.65:.45),measure=raised?pfr:vpip;
-    let fraction=(prior*40+(measure.n||0))/(40+(measure.d||n));
-    // Heads-up, a player who 3-bets or 4-bets is much tighter than an opener who just calls the re-raise.
-    if(reraised)fraction*=headsUp&&(raises[0].playerId!==player.id||raises.filter(a=>a.playerId===player.id).length>1)?.3:.6;
-    if(!voluntary.length)fraction=.8; // e.g. a checked big blind
-    fraction=Math.max(.08,Math.min(.9,fraction));
-    const cutoff=combos[Math.min(1325,Math.floor(fraction*1326))].score;
-    let selected=combos.filter(c=>c.score>=cutoff);
+    const headsUp=dealt===2,measure=raised?pfr:vpip;
+    // 1. The chart range for this seat and line, widened or narrowed to how this player has played here. The ratio to
+    //    a chart player's VPIP or PFR is shrunk toward 1 over the first 40 hands, and held between half and double.
+    const P=charts(),chart=parsed&&P?.lineRange?.(parsed,player.id);
+    let selected,fraction,basis,ratio=1,label='';
+    if(chart){
+      const expect=EXPECTED[raised?'pfr':'vpip'][Math.min(10,Math.max(2,dealt||2))],d=measure.d||0,seen=d?(measure.n||0)/d:expect;
+      ratio=Math.max(.5,Math.min(2,(40+d*seen/expect)/(40+d)));
+      const classes=P.resize(chart.classes,Math.min(.95,chart.width*ratio),chart.exclude);
+      selected=combos.filter(c=>classes.has(P.classOf(c.cards)));
+      fraction=selected.length/1326;basis=d?'chart-history':'chart';label=chart.label;
+    }else{
+      // 2. Otherwise the statistics alone, over a transparent ordering of starting hands.
+      const prior=raised?(headsUp?.8:.22):(headsUp?.65:.45);
+      fraction=(prior*40+(measure.n||0))/(40+(measure.d||n));
+      // Heads-up, a player who 3-bets or 4-bets is much tighter than an opener who just calls the re-raise.
+      if(reraised)fraction*=headsUp&&(raises[0].playerId!==player.id||raises.filter(a=>a.playerId===player.id).length>1)?.3:.6;
+      if(!voluntary.length)fraction=.8; // e.g. a checked big blind
+      fraction=Math.max(.08,Math.min(.9,fraction));
+      const cutoff=combos[Math.min(1325,Math.floor(fraction*1326))].score;
+      selected=combos.filter(c=>c.score>=cutoff);
+      basis=!voluntary.length?'unopened':n?'history':'prior';
+    }
     // Condition prior streets on visible actions, without reading future cards/reveals.
     const earlier=priorActions.filter(a=>a.playerId===player.id&&a.board.length>=3&&['bets','raises to','calls'].includes(a.kind));
     const items=selected.map(c=>{
@@ -43,11 +62,12 @@
       return {cards:c.cards,weight:Math.max(.01,w)};
     });
     // basis says where the width came from, so the interface can describe it honestly.
-    return {text:items.map(c=>[...c.cards].sort((a,b)=>rank.indexOf(b[0])-rank.indexOf(a[0])).join('')+':'+c.weight.toFixed(3)).join(','),items,fraction,sample:n,combos:items.length,basis:!voluntary.length?'unopened':n?'history':'prior',headsUp};
+    return {text:items.map(c=>[...c.cards].sort((a,b)=>rank.indexOf(b[0])-rank.indexOf(a[0])).join('')+':'+c.weight.toFixed(3)).join(','),items,fraction,sample:n,combos:items.length,basis,label,ratio,headsUp};
   }
-  // The solver only gives a strategy to hands in your range. An estimate built from your earlier play can leave out
-  // the hand you actually hold; it is added at a small weight, which barely changes the range. Ranges typed in
-  // Settings are left as they are.
+  // The solver only gives a strategy to hands in your range. An estimate, or a range typed in Settings, can leave out
+  // the hand you actually hold; it is added at a small weight, which barely changes the range. A typed range that
+  // already covers the hand (AKs covers AhKh) keeps its own weight: the solver reads the groups last to first, so the
+  // typed group decides.
   function withHand(text,cards){
     const key=c=>[...c].sort((a,b)=>rank.indexOf(b[0])-rank.indexOf(a[0])||'cdhs'.indexOf(a[1])-'cdhs'.indexOf(b[1])).join('');
     const mine=key(cards);
@@ -106,57 +126,94 @@
       line.push({kind:allin?'allin':kind,amount:chip(a.amount)});turn^=1;
     }
     if(turn!==hero)return fail('Waiting for the action log to match your turn');
-    const ranges=order.map(p=>estimatedRange(p,stats?.players?.find(q=>q.id===p.id),before,parsed.players.length));
-    const text=ranges.map((r,i)=>String(options[i===0?'oopRange':'ipRange']||'').trim()||(i===hero?withHand(r.text,state.hero.cards):r.text));
+    const ranges=order.map(p=>estimatedRange(p,stats?.players?.find(q=>q.id===p.id),before,parsed.players.length,parsed));
+    const text=ranges.map((r,i)=>{const typed=String(options[i===0?'oopRange':'ipRange']||'').trim(),t=typed||r.text;return i===hero?withHand(t,state.hero.cards):t;});
     const bb=parsed.actions.find(a=>a.kind==='posts a big blind of')?.amount||0;
     const input={board:state.board,ranges:text,pot:chip(rootPot),stack:chip(stack),hero,hole:state.hero.cards,line,
-      betSizes:legalBets(options.betSizes||'50%, a',rootPot,bb),raiseSizes:options.raiseSizes||'2.5x',rake:Number(options.rake||0)/100,rakeCap:chip(Number(options.rakeCap||0))};
-    return {supported:true,input,model:{street,hero:hero?'IP':'OOP',ranges:order.map((p,i)=>({id:p.id,name:p.name,position:i?'IP':'OOP',source:options[i?'ipRange':'oopRange']?'Manual':'History estimate',fraction:ranges[i].fraction,sample:ranges[i].sample,combos:ranges[i].combos,basis:ranges[i].basis,headsUp:ranges[i].headsUp})),betSizes:input.betSizes,raiseSizes:input.raiseSizes,rake:input.rake,rakeCap:input.rakeCap/100,rootPot,effectiveStack:stack}};
+      betSizes:legalBets(options.betSizes||'50%, a',rootPot,bb),raiseSizes:options.raiseSizes||'2.5x',rake:Number(options.rake||0)/100,rakeCap:chip(Number(options.rakeCap||0)),
+      // A flop solve builds the turn and river with a smaller menu of their own.
+      ...(options.streets?{turnSizes:options.streets.turn,riverSizes:options.streets.river}:{})};
+    return {supported:true,input,model:{street,hero:hero?'IP':'OOP',ranges:order.map((p,i)=>({id:p.id,name:p.name,position:i?'IP':'OOP',source:options[i?'ipRange':'oopRange']?'Manual':'History estimate',fraction:ranges[i].fraction,sample:ranges[i].sample,combos:ranges[i].combos,basis:ranges[i].basis,label:ranges[i].label,ratio:ranges[i].ratio,headsUp:ranges[i].headsUp})),betSizes:input.betSizes,raiseSizes:input.raiseSizes,laterSizes:options.streets?{turn:options.streets.turn,river:options.streets.river}:null,rake:input.rake,rakeCap:input.rakeCap/100,rootPot,effectiveStack:stack}};
   }
   /* ---------- Whichever comes first: the table or PokerNow's log ----------
    * When it is your turn, the log usually has everything except the last action or two, which the table already
    * shows as chips in front of a player or folded cards. fill() adds those as provisional log lines, walking the
    * acting order from the last logged action, and keeps them only if they reproduce the table exactly (every bet
-   * and fold). A street change the log has not reached is left to the log. The real log replaces them on arrival. */
+   * and fold). When the table has already dealt the next street, the street the log has not closed is closed too:
+   * everyone still in must have matched the last bet, so the missing actions are calls, checks or folds in order,
+   * then the new board. Those lines are kept only if the pot and every stack also match the table; a missing raise
+   * would not, and then Atlas waits for the log. The real log replaces all of them on arrival. */
+  const ACTS=['checks','bets','raises to','calls','folds'],ORDER=['preflop','flop','turn','river'],BOARD={flop:3,turn:4,river:5};
+  const SYMBOL={c:'♣',d:'♦',h:'♥',s:'♠'},cardsText=list=>list.map(c=>(c[0]==='T'?'10':c[0])+SYMBOL[c[1]]).join(', ');
+  function streetLine(street,board){
+    if(street==='flop')return `Flop:  [${cardsText(board.slice(0,3))}]`;
+    if(street==='turn')return `Turn: ${cardsText(board.slice(0,3))} [${cardsText(board.slice(3,4))}]`;
+    return `River: ${cardsText(board.slice(0,4))} [${cardsText(board.slice(4,5))}]`;
+  }
   function fill(state,entries){
     const none={entries,added:0},hand=state?.hero?.id&&H.parse({origin:'',gameId:'',entries,heroId:state.hero.id}).find(h=>h.number===state.handNumber);
     if(!hand||hand.status==='complete'||!state.yourTurn)return none;
-    const street=rounds[state.board?.length]||'preflop',marks=hand.actions.filter(a=>a.kind==='street');
-    if((marks.at(-1)?.street||'preflop')!==street)return none;
+    const street=rounds[state.board?.length]||'preflop',marks=hand.actions.filter(a=>a.kind==='street'),logged=marks.at(-1)?.street||'preflop';
+    const behind=ORDER.indexOf(street)-ORDER.indexOf(logged);
+    if(behind<0||behind>1||!(state.board?.length===(BOARD[street]||0)))return none;
+    // The street the log is on must show the table's cards so far.
+    if(behind===1&&logged!=='preflop'&&marks.at(-1).board.join('')!==state.board.slice(0,BOARD[logged]).join(''))return none;
     const dealer=hand.rawEntries[0]?.msg.match(/dealer: ".*? @ ([^"]+)"/)?.[1],seats=[...hand.players].sort((a,b)=>a.seat-b.seat),d=seats.findIndex(p=>p.id===dealer);
     if(d<0)return none;
     const ring=[...seats.slice(d),...seats.slice(0,d)],n=ring.length;
-    const order=street==='preflop'?(n===2?ring:[...ring.slice(3),...ring.slice(0,3)]):(n===2?[ring[1],ring[0]]:[...ring.slice(1),ring[0]]);
-    const acted=hand.actions.filter(a=>a.street===street&&['checks','bets','raises to','calls','folds'].includes(a.kind));
+    const orderOf=st=>st==='preflop'?(n===2?ring:[...ring.slice(3),...ring.slice(0,3)]):(n===2?[ring[1],ring[0]]:[...ring.slice(1),ring[0]]);
     const folded=new Set(hand.actions.filter(a=>a.kind==='folds').map(a=>a.playerId)),bets=new Map(hand.players.map(p=>[p.id,p.streetBet]));
-    const left=p=>p.startStack-p.invested;  // chips behind before this street's missing actions
+    const spent=new Map(hand.players.map(p=>[p.id,p.invested])),left=p=>p.startStack-spent.get(p.id);
+    const tag=p=>`"${p.name} @ ${p.id}"`,lines=[];
+    if(behind===1){
+      const order=orderOf(logged),acts=hand.actions.filter(a=>a.street===logged&&ACTS.includes(a.kind));
+      const lastBet=acts.map(a=>a.kind==='bets'||a.kind==='raises to').lastIndexOf(true),aggressor=lastBet>=0?acts[lastBet].playerId:null;
+      const since=new Set(acts.slice(lastBet+1).map(a=>a.playerId)),max=Math.max(0,...bets.values());
+      // Everyone still in who has not answered the last bet (or, with none, has not acted) owes an action.
+      const owes=new Set(hand.players.filter(p=>!folded.has(p.id)&&left(p)>0&&p.id!==aggressor&&!since.has(p.id)).map(p=>p.id));
+      let i=acts.length?order.findIndex(p=>p.id===acts.at(-1).playerId)+1:0;
+      for(let step=0;step<n&&owes.size;step++){
+        const p=order[(i+step)%n];if(!owes.has(p.id))continue;owes.delete(p.id);
+        const live=state.players.find(q=>q.id===p.id),was=bets.get(p.id)||0;
+        if(!live)return none;
+        if(live.folded){lines.push(`${tag(p)} folds`);folded.add(p.id);continue;}
+        if(was<max){const allin=left(p)<=max-was,to=allin?was+left(p):max;lines.push(`${tag(p)} calls ${to}${allin?' and go all in':''}`);spent.set(p.id,spent.get(p.id)+to-was);bets.set(p.id,to);}
+        else lines.push(`${tag(p)} checks`);
+      }
+      if(owes.size)return none;
+      lines.push(streetLine(street,state.board));
+      for(const k of bets.keys())bets.set(k,0);
+    }
+    const order=orderOf(street),acted=behind?[]:hand.actions.filter(a=>a.street===street&&ACTS.includes(a.kind));
     let max=Math.max(0,...bets.values()),i=acted.length?order.findIndex(p=>p.id===acted.at(-1).playerId)+1:0;
-    const lines=[];
     for(let step=0;step<n*3;step++){
       const p=order[i%n];i++;
       if(folded.has(p.id))continue;
       const live=state.players.find(q=>q.id===p.id),was=bets.get(p.id)||0;
       if(!live)return none;
-      if(live.folded){lines.push(`"${p.name} @ ${p.id}" folds`);folded.add(p.id);continue;}
+      if(live.folded){lines.push(`${tag(p)} folds`);folded.add(p.id);continue;}
       const bet=live.bet||0,allin=(live.stack||0)<=0&&bet>was?' and go all in':'';
       if(p.id===state.hero.id&&bet===was)break;          // your turn, and you have not acted since the log
       if(left(p)<=0&&bet===was)continue;                  // already all-in
-      if(bet>max){lines.push(`"${p.name} @ ${p.id}" ${max>0?'raises to':'bets'} ${bet}${allin}`);max=bet;}
-      else if(bet===max&&bet>was)lines.push(`"${p.name} @ ${p.id}" calls ${bet}${allin}`);
-      else if(bet===max&&bet===was)lines.push(`"${p.name} @ ${p.id}" checks`);
-      else if(bet<max&&bet>was&&allin)lines.push(`"${p.name} @ ${p.id}" calls ${bet}${allin}`);  // all-in for less
+      if(bet>max){lines.push(`${tag(p)} ${max>0?'raises to':'bets'} ${bet}${allin}`);max=bet;}
+      else if(bet===max&&bet>was)lines.push(`${tag(p)} calls ${bet}${allin}`);
+      else if(bet===max&&bet===was)lines.push(`${tag(p)} checks`);
+      else if(bet<max&&bet>was&&allin)lines.push(`${tag(p)} calls ${bet}${allin}`);  // all-in for less
       else return none;                                   // the table is mid-update; wait for it or the log
-      bets.set(p.id,bet);
+      spent.set(p.id,spent.get(p.id)+bet-was);bets.set(p.id,bet);
     }
     if(!lines.length)return none;
     let t=Math.max(...entries.map(e=>Number(e.createdAt)||0));
     const added=[...entries,...lines.map(msg=>({createdAt:String(++t),msg,provisional:true}))];
-    // Keep the guess only if it reproduces the table: the same bets, folds and turn.
+    // Keep the guess only if it reproduces the table: the same bets, folds and turn, and after a street the log has
+    // not closed, the same pot and stacks.
     const check=H.parse({origin:'',gameId:'',entries:added,heroId:state.hero.id}).find(h=>h.number===state.handNumber);
     for(const p of state.players.filter(q=>check.players.some(x=>x.id===q.id))){
       const q=check.players.find(x=>x.id===p.id);
       if(!!p.folded!==!!q.folded||!p.folded&&Math.abs((p.bet||0)-q.streetBet)>.011)return none;
+      if(behind&&!p.folded&&Math.abs((p.stack||0)-(q.startStack-q.invested))>.011)return none;
     }
+    if(behind&&Math.abs((state.pot||0)-(check.actions.at(-1)?.pot||0))>.011)return none;
     return {entries:added,added:lines.length};
   }
   /* ---------- Simple guide: equity against estimated ranges, compared with the price ----------
@@ -174,7 +231,7 @@
     const opponents=state.players.filter(p=>p.active&&!p.folded&&p.id!==state.hero.id);
     if(!opponents.length)return fail('Waiting for a new decision');
     // Every action so far shapes the ranges, including bets on this street.
-    const ranges=opponents.map(p=>({p,r:estimatedRange(p,stats?.players?.find(q=>q.id===p.id),parsed.actions,parsed.players.length)}));
+    const ranges=opponents.map(p=>({p,r:estimatedRange(p,stats?.players?.find(q=>q.id===p.id),parsed.actions,parsed.players.length,parsed)}));
     const sim=A.rangeEquity({hole:state.hero.cards,board:state.board,ranges:ranges.map(x=>x.r.items),iterations:6000});
     const e=sim.equity,n=opponents.length,toCall=state.toCall||0,pot=state.pot||0,need=toCall>0?toCall/(pot+toCall):0;
     const bb=parsed.actions.find(a=>a.kind==='posts a big blind of')?.amount||0,total=state.hero.stack+(state.hero.bet||0);
@@ -194,11 +251,26 @@
       why=`Equity ${pct(e)} against ${vs} is ahead of the ${pct(value)} a value ${street==='preflop'?'raise':'bet'} wants${street==='preflop'?'':e>=value+.15?', so bet three quarters of the pot':', so bet a third of the pot'}.`;
     }else{action={kind:'check',amount:0};why=`Equity ${pct(e)} against ${vs} is below the ${pct(value)} a value ${street==='preflop'?'raise':'bet'} wants, so check.`;}
     return {supported:true,method:'simple',street,why,note,equity:e,needed:need,iterations:sim.iterations,standardError:sim.standardError,converged:true,
-      opponents:ranges.map(({p,r})=>({id:p.id,name:p.name,fraction:r.fraction,combos:r.combos,sample:r.sample,basis:r.basis,headsUp:r.headsUp})),
+      opponents:ranges.map(({p,r})=>({id:p.id,name:p.name,fraction:r.fraction,combos:r.combos,sample:r.sample,basis:r.basis,label:r.label,ratio:r.ratio,headsUp:r.headsUp,grid:gridOf(r.items,state.board)})),
       choices:[{...action,amount:chip(action.amount),frequency:1,ev:0}]};
+  }
+  /* Starting-hand grid (13×13, row-major, A first; pairs on the diagonal, suited above, offsuit below). gridOf gives,
+     for a weighted range, the share of each class's live combos (not on the board) that the range holds, 0 to 1. */
+  const GRID='AKQJT98765432';
+  function gridIndex([a,b]){
+    const x=GRID.indexOf(a[0]),y=GRID.indexOf(b[0]),[hi,lo]=x<=y?[x,y]:[y,x];
+    return hi===lo?hi*14:a[1]===b[1]?hi*13+lo:lo*13+hi;
+  }
+  function gridOf(items,board=[]){
+    const sum=new Array(169).fill(0),n=new Array(169).fill(0),dead=new Set(board),S='cdhs';
+    for(let x=0;x<13;x++)for(let y=0;y<13;y++)for(let s=0;s<4;s++)for(let t=0;t<4;t++){
+      const a=GRID[x]+S[s],b=GRID[y]+S[t];if(a>=b||dead.has(a)||dead.has(b))continue;n[gridIndex([a,b])]++;
+    }
+    for(const it of items){if(it.cards.some(c=>dead.has(c)))continue;sum[gridIndex(it.cards)]+=it.weight;}
+    return sum.map((v,i)=>n[i]?Math.round(Math.min(1,v/n[i])*1000)/1000:0);
   }
   function choices(result,toCall){
     return [...result.choices].map(c=>({...c,amount:c.amount/100,ev:c.ev/100,label:c.kind==='call'?'Call '+toCall:c.kind==='fold'?'Fold':c.kind==='check'?'Check':c.kind==='allin'?'All-in to '+c.amount/100:(c.kind==='raise'?'Raise to ':'Bet ')+c.amount/100})).sort((a,b)=>b.frequency-a.frequency);
   }
-  const api={prepare,estimatedRange,choices,legalBets,simple,fill,withHand};if(typeof module!=='undefined')module.exports=api;else root.AtlasDecision=api;
+  const api={prepare,estimatedRange,choices,legalBets,simple,fill,withHand,gridIndex,gridOf};if(typeof module!=='undefined')module.exports=api;else root.AtlasDecision=api;
 })(globalThis);

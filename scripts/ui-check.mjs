@@ -261,7 +261,7 @@ async function hudStates(b){
     check('Preflop shows the labelled chart play with an exact size',/Raise to 50/.test(pre)&&/Chart\./.test(preText),preText.slice(0,200));
     await shot(p,'HUD state 2 preflop chart','HUD: preflop advice comes from the chart, labelled as a chart, with the exact raise size.');
     const multi=await preset(p,'multi'),multiText=await live();
-    check('Three players get the labelled Simple guide, never a solver strategy',/Simple\./.test(multiText)&&!/Complex/.test(multiText),multiText.slice(0,200));
+    check('Three players get the labelled multiway model, never a solver strategy',/Multiway\./.test(multiText)&&!/Complex/.test(multiText),multiText.slice(0,200));
     await p.eval(`window.__qa.set({three:false})`);
     // The table is ahead of the log (the villain's bet is not logged yet): advice starts from the table at once.
     const started=Date.now(),ahead=await preset(p,'ahead'),aheadText=await live(),seconds=(Date.now()-started)/1000;
@@ -425,6 +425,65 @@ async function hudCorner(b){
   }catch(e){check('HUD corner migration completed',false,e.message);}
   await q.close();
 }
+async function hudAdvice(b){
+  if(only&&!'hud advice'.includes(only))return;
+  console.log('\nHUD · 1.8: grids, the multiway model, automatic catch-up, the raise panel and the error log (2000×977)');
+  const p=await hudPage(b,{w:2000,h:977});
+  const noRetry=()=>p.eval(`(()=>{const r=${HUD};return !r.querySelector('[data-act="solve"],[data-act="refresh"]')&&![...r.querySelectorAll('button')].some(e=>/try again|sync now/i.test(e.textContent));})()`);
+  try{
+    // The header is a drag handle, not a button: no fill on hover, a grab cursor.
+    const ctx=await p.eval(`(()=>{const e=${HUD}.querySelector('.ctx'),r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,bg:getComputedStyle(e).backgroundColor};})()`);
+    await p.mouse('mouseMoved',ctx.x,ctx.y);await sleep(300);
+    const hovered=await p.eval(`(()=>{const e=${HUD}.querySelector('.ctx');return {bg:getComputedStyle(e).backgroundColor,cursor:getComputedStyle(e).cursor};})()`);
+    check('Hovering the header leaves it as it was: no fill, so it never reads as a button; the cursor says it drags',hovered.bg===ctx.bg&&/rgba\(0, 0, 0, 0\)|transparent/.test(hovered.bg)&&hovered.cursor==='grab',{before:ctx.bg,after:hovered});
+    await p.mouse('mouseMoved',5,5);
+    await hudClick(p,'[data-tray="model"]');
+    // A solve: the strategy grid for every hand, your hand outlined, and both ranges one click away.
+    await preset(p,'river');await sleep(400);
+    const solved=await p.eval(`(()=>{const r=${HUD},g=r.querySelectorAll('.grid13 i');return {cells:g.length,me:r.querySelector('.grid13 i.me')?.textContent,switch:[...r.querySelectorAll('[data-grid]')].map(e=>e.textContent),painted:[...g].filter(e=>/gradient|var\\(--t-/.test(e.getAttribute('style')||'')).length,key:r.querySelectorAll('.gkey .sw').length};})()`);
+    check('A solve shows the strategy for every hand on the 13×13 grid, with your hand (Q5s) outlined and a key for each play',solved.cells===169&&solved.me==='Q5s'&&solved.painted>20&&solved.key>=2,solved);
+    check('The grid switches between your strategy, your range and their range',solved.switch.join('|')==='Your strategy|Your range|Their range',solved.switch);
+    // The tab bar is pinned over the tray's bottom edge, so bring the switch to the middle before clicking it.
+    await p.eval(`${HUD}.querySelector('[data-grid="theirs"]').scrollIntoView({block:'center'})`);await hudClick(p,'[data-grid="theirs"]');
+    const theirs=await p.eval(`(()=>{const r=${HUD};return {pressed:r.querySelector('[data-grid="theirs"]').getAttribute('aria-pressed'),shaded:[...r.querySelectorAll('.grid13 i')].filter(e=>/color-mix/.test(e.getAttribute('style')||'')).length};})()`);
+    check('Their range shades each hand by how much of it is still in their range',theirs.pressed==='true'&&theirs.shaded>10,theirs);
+    await shot(p,'HUD advice 1 strategy grid','HUD, 2000×977: the Model tray on a river solve, with the strategy for every hand on the 13×13 grid (your hand outlined) and a switch to either range.');
+    const tray=await p.eval(HUD_PROBE);
+    check('With the grid open the card stays clear of the buttons, the board and your cards',!tray.overlaps.length&&!tray.covered.length&&tray.inViewport,{overlaps:tray.overlaps,covered:tray.covered});
+    // Preflop: the chart's play for every hand.
+    await preset(p,'preflop');await sleep(400);
+    const chart=await p.eval(`(()=>{const r=${HUD};return {cells:r.querySelectorAll('.grid13 i').length,me:r.querySelector('.grid13 i.me')?.textContent,key:[...r.querySelectorAll('.gkey>span')].map(e=>e.textContent.trim()),h:r.querySelector('.tray h3')?.textContent};})()`);
+    check('Preflop shows the chart’s play for every starting hand, with yours outlined',chart.cells===169&&chart.me==='Q5s'&&chart.key.join(',')==='Raise,Fold',chart);
+    // Three players: the multiway model, its values, and each opponent's range.
+    await p.eval(`window.__qa.set({three:true})`);await preset(p,'multi');await sleep(500);
+    const multi=await p.eval(`(()=>{const r=${HUD};return {detail:r.querySelector('.live .detail')?.textContent.trim(),h:r.querySelector('.tray h3')?.textContent,plays:[...r.querySelectorAll('.strat li:not(.head) .nm')].map(e=>e.textContent),pick:r.querySelector('.strat .pick .nm')?.textContent,people:[...r.querySelectorAll('[data-grid]')].map(e=>e.textContent),cells:r.querySelectorAll('.grid13 i').length};})()`);
+    check('Three players get the multiway model, labelled as such on the card',/^Multiway\./.test(multi.detail||'')&&multi.h==='Multiway model',multi);
+    check('The Model tray lists every play’s average chips, marks the one shown, and has each opponent’s range',multi.plays.length>=2&&!!multi.pick&&multi.people.length===2&&multi.cells===169,multi);
+    await shot(p,'HUD advice 2 multiway','HUD, 2000×977, three players: the multiway model’s average chips for each play, and an opponent’s estimated range on the grid.');
+    await p.eval(`window.__qa.set({three:false})`);
+    // Catching up needs no click: no Try again or Sync now anywhere, even while the log trails the table.
+    await p.eval(`window.__qa.preset('ahead')`);await p.eval(`window.__atlasPreview.forcePoll()`);await sleep(1200);
+    check('While PokerNow’s log trails the table there is nothing to press: Atlas rechecks on its own',await noRetry(),await p.eval(`${HUD}.querySelector('.live')?.textContent.trim().slice(0,120)`));
+    await p.waitFor(verdictReady,{timeout:60000,interval:300});
+    check('…and the advice arrives on its own',await noRetry()&&!!(await p.eval(verdictReady)),await p.eval(verdictReady));
+    await hudClick(p,'[data-tray="hands"]');
+    check('The Hands tray has no Sync now button; catching up is automatic',await noRetry(),await p.eval(`[...${HUD}.querySelectorAll('.tray button')].map(e=>e.textContent.trim())`));
+    // Settings: the error log, with export and clear.
+    await hudClick(p,'[data-tray="settings"]');await sleep(300);
+    const log=await p.eval(`(()=>{const r=${HUD},row=[...r.querySelectorAll('.kv')].find(k=>/Error log/.test(k.textContent));return {row:row?.textContent.replace(/\\s+/g,' ').trim(),actions:[...r.querySelectorAll('[data-act^="errors-"]')].map(e=>e.textContent)};})()`);
+    check('Settings shows the error log with export and clear',!!log.row&&log.actions.join('|')==='Export error log (JSON)|Clear error log',log);
+    await hudClick(p,'[data-tray="settings"]');
+    // The raise panel: the card stays above it.
+    for(const [w,h] of [[2000,977],[1440,900]]){
+      await p.viewport(w,h);await preset(p,'bet');await p.eval(`window.__qa.set({raise:true})`);await sleep(2800);
+      const r=await p.eval(`(()=>{const c=${HUD}.querySelector('.panel').getBoundingClientRect(),f=document.querySelector('.raise-controller-form').getBoundingClientRect();return {card:[c.left,c.top,c.right,c.bottom].map(Math.round),form:[f.left,f.top,f.right,f.bottom].map(Math.round),overlap:!(c.right<=f.left||c.left>=f.right||c.bottom<=f.top||c.top>=f.bottom)};})()`);
+      check(`${w}×${h}: with PokerNow’s raise panel open (40 × 4.7 rem), the card never covers it`,!r.overlap,r);
+      if(w===2000)await shot(p,'HUD advice 3 raise panel','HUD, 2000×977: with PokerNow’s raise panel open, the card stays above it.');
+      await p.eval(`window.__qa.set({raise:false})`);
+    }
+  }catch(e){check('HUD 1.8 scenario completed',false,e.message);await shot(p,'HUD advice FAILED','failure state').catch(()=>{});}
+  check('HUD 1.8: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));await p.close();
+}
 async function hudDock(b){
   if(only&&!'hud dock'.includes(only))return;
   console.log('\nHUD · where the corner is too tight, the card grows out of the Atlas button (1024×768)');
@@ -447,6 +506,11 @@ async function hudDock(b){
     check('With reduced motion the card opens without the unfold',calm.panel&&!calm.running,calm);
     await p.media([]);await sleep(500);
     await shot(p,'HUD dock 1 card on the button','HUD, 1024×768: the board leaves too little room in the bottom-right corner, so the open card sits on the Atlas button, top-right corners together; PokerNow’s sound, pause and stop stay uncovered above it.');
+    // A full table at this size: the card moves to clear space and covers no board card, seat or control.
+    await p.eval(`window.__qa.set({full:true})`);await p.waitFor(`(()=>{const r=${HUD}.querySelector('.panel')?.getBoundingClientRect();return !!r&&r.right<innerWidth/2;})()`,{timeout:8000}).catch(()=>{});await sleep(400);
+    const small=await p.eval(HUD_PROBE);
+    check('1024×768, full table: the card opens in clear space and covers no board card, seat, button or control',!small.overlaps.length&&!small.covered.length&&!small.seatsCovered.length&&small.inViewport,{overlaps:small.overlaps,covered:small.covered,seats:small.seatsCovered,rect:small.rect});
+    await p.eval(`window.__qa.set({full:false})`);
   }catch(e){check('HUD dock scenario completed',false,e.message);await shot(p,'HUD dock FAILED','failure state').catch(()=>{});}
   check('HUD dock: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));await p.close();
   // At 1440×900 a full ring puts a seat right above the betting buttons and another under the Atlas button,
@@ -623,7 +687,7 @@ if(captureDir)await mkdir(captureDir,{recursive:true});
 const started=Date.now();let chromePath='';
 // Each group gets its own throwaway profile so fixture state from one group never affects another.
 try{
-  for(const group of [hudScenarios,hudStates,hudLargeText,hudDealing,hudLifecycle,hudCorner,hudDock,hudNarrowLong,journalScenarios,journalFeatures,journalStress]){
+  for(const group of [hudScenarios,hudStates,hudLargeText,hudDealing,hudLifecycle,hudCorner,hudAdvice,hudDock,hudNarrowLong,journalScenarios,journalFeatures,journalStress]){
     const browser=await launch();chromePath=browser.chrome;
     try{await group(browser);}catch(e){check(`${group.name}: group completed`,false,e.message);}finally{await browser.close();}
   }

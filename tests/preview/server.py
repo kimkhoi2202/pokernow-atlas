@@ -12,7 +12,7 @@ import os
 
 project = Path(__file__).resolve().parents[2]
 os.chdir(project)
-FIXTURE_RUNTIME = ['/extension/history-db.js', '/extension/recorder.js', '/extension/preflop-data.js', '/extension/preflop.js', '/extension/solver-service.js', '/tests/preview/runtime.js']
+FIXTURE_RUNTIME = ['/extension/error-log.js', '/extension/history-db.js', '/extension/recorder.js', '/extension/preflop-data.js', '/extension/pushfold-data.js', '/extension/preflop.js', '/extension/multiway.js', '/extension/solver-service.js', '/tests/preview/runtime.js']
 HERO, VILLAIN = '"Atlas Test @ yBVkcZtgdn"', '"River Test @ lYoq2R_pgH"'
 STREETS = {6: 'flop', 7: 'turn', 8: 'river', 9: 'bet', 10: 'preflop', 11: 'multi', 12: 'ahead'}
 THIRD = '"Third Seat @ t3rdPlayer"'

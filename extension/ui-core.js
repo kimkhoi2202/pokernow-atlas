@@ -79,11 +79,51 @@
       return {...c,label:choiceLabel(c,toCall),tone,dEv:c.ev-best,potShare:c.kind==='bet'&&pot>0?c.amount/pot:null};
     });
     const top=choices[0],shown=choices.filter(c=>c.frequency>=.005);
-    // method: 'solver' (Complex), 'simple' (equity against estimated ranges) or 'chart' (preflop).
+    // method: 'solver' (Complex), 'multiway' (expected value of each play against every range), 'simple' (equity
+    // against estimated ranges) or 'chart' (preflop).
     return {choices,shown,top,mixed:top.frequency<.9&&shown.length>1,converged:!!result.converged,gapPercent:Number(result.gapPercent),
       iterations:result.iterations,elapsedMs:result.elapsedMs,memory:result.memory,model:result.model,solvedAt:result.solvedAt,
-      method:result.method||'solver',chart:result.chart||'',why:result.why||'',note:result.note||'',equity:result.equity,needed:result.needed};
+      method:result.method||'solver',chart:result.chart||'',why:result.why||'',note:result.note||'',equity:result.equity,needed:result.needed,grid:result.grid||null,range:result.range||null};
   }
+  /* ---------- Starting-hand grid ----------
+   * 13×13 classes, row-major with A first: pairs on the diagonal, suited above it, offsuit below (the order of
+   * preflop-data.js and the solver's grid). */
+  const GRID='AKQJT98765432';
+  const gridName=i=>{const r=Math.floor(i/13),c=i%13;return r===c?GRID[r]+GRID[c]:r<c?GRID[r]+GRID[c]+'s':GRID[c]+GRID[r]+'o';};
+  function gridIndex(cards){
+    if(!Array.isArray(cards)||cards.length!==2||!cards.every(valid))return -1;
+    const [a,b]=cards.map(c=>String(c).replace('10','T')),x=GRID.indexOf(a[0].toUpperCase()),y=GRID.indexOf(b[0].toUpperCase()),[hi,lo]=x<=y?[x,y]:[y,x];
+    return hi===lo?hi*14:a[1].toLowerCase()===b[1].toLowerCase()?hi*13+lo:lo*13+hi;
+  }
+  // Tones for a grid's plays, as on the strategy bar: bets and raises by size, smallest first.
+  function gridTones(actions){
+    const sizes=[...new Set(actions.filter(a=>a.kind==='bet'||a.kind==='raise').map(a=>a.amount))].sort((a,b)=>a-b);
+    return actions.map(a=>a.kind==='bet'||a.kind==='raise'?`size${sizes.length<2?2:Math.min(3,1+Math.round(sizes.indexOf(a.amount)*2/(sizes.length-1)))}`:a.kind);
+  }
+  // A grid play's name. Solver amounts are in hundredths of a chip; chart plays carry no amount.
+  const gridAction=a=>a.kind==='fold'?'Fold':a.kind==='check'?'Check':a.kind==='call'?'Call':a.kind==='allin'?'All-in':(a.kind==='raise'?'Raise':'Bet')+(a.amount?(a.kind==='raise'?' to ':' ')+num(a.amount/100):'');
+  /* strategy: a mix per class (null where the range has none); weights: a share per class (0 to 1). In a strategy
+     grid each class shows its plays side by side, paler where little of the range reaches this point; a range grid
+     shades each class by how much of it the range holds. Your hand is outlined; every cell names its class. */
+  function handGrid({strategy=null,weights=null,reach=null,actions=[],mark=-1,label=''}){
+    const tones=gridTones(actions);
+    const cells=Array.from({length:169},(_,i)=>{
+      const name=gridName(i),me=i===mark?' me':'';
+      if(strategy){
+        const mix=strategy[i];
+        if(!mix)return `<i class="off${me}" title="${name}: not in this range">${name}</i>`;
+        let at=0;const stops=mix.map((f,j)=>{const from=at;at+=f*100;return f>.001?`var(--t-${tones[j]}) ${from.toFixed(1)}% ${Math.min(100,at).toFixed(1)}%`:'';}).filter(Boolean);
+        const w=reach?Math.min(1,reach[i]||0):1,title=`${name}: ${mix.map((f,j)=>f>=.005?`${gridAction(actions[j])} ${Math.round(f*100)}%`:'').filter(Boolean).join(', ')}`;
+        return `<i class="${me.trim()}" style="background:${stops.length>1?`linear-gradient(90deg,${stops.join(',')})`:`var(--t-${tones[mix.findIndex(f=>f>.001)]})`};opacity:${(.4+.6*w).toFixed(2)}" title="${esc(title)}">${name}</i>`;
+      }
+      const w=Math.min(1,weights?.[i]||0);
+      return w>.004?`<i class="${me.trim()}" style="background:color-mix(in srgb,var(--t-call) ${Math.round(25+w*75)}%,var(--cell))" title="${name}: ${Math.round(w*100)}% of its combos">${name}</i>`:`<i class="off${me}" title="${name}: not in this range">${name}</i>`;
+    });
+    return `<div class="grid13" role="img" aria-label="${esc(label)}">${cells.join('')}</div>`;
+  }
+  // The grid's key: each play with its tone.
+  const gridKey=actions=>{const tones=gridTones(actions);return `<p class="gkey">${actions.map((a,j)=>`<span><span class="sw tone-${tones[j]}"></span>${esc(gridAction(a))}</span>`).join('')}</p>`;};
+
   /* A line's share of the strategy at a glance: whole percentages, with a decimal near either end, so it never
    * rounds up to 100% or down to 0%. Only a truly pure line (exactly 100%) shows no number. */
   const freq=f=>!Number.isFinite(f)||f>=1?'':f>=.995||f<.0095?share(f):Math.round(f*100)+'%';
@@ -97,6 +137,13 @@
   /* Where an estimated range came from, without overstating how data-driven it is. */
   function rangeSource(r){
     if(r.source==='Manual')return 'Entered in Settings';
+    // Chart ranges: the seat and line, then how this player's play here moved it.
+    if(r.basis==='chart'||r.basis==='chart-history'){
+      const line=String(r.label||'chart range');const what=line[0].toUpperCase()+line.slice(1)+' on the chart';
+      if(r.basis==='chart'||!r.sample)return `${what}; no earlier hands here yet`;
+      const moved=r.ratio>1.05?'widened':r.ratio<.95?'narrowed':'kept as is';
+      return `${what}, ${moved} for ${r.sample} earlier ${r.sample===1?'hand':'hands'} here`;
+    }
     if(r.basis==='unopened')return 'Default for a player who did not call or raise preflop';
     if(r.basis==='prior'||!r.sample)return `No earlier hands here, so a ${r.headsUp?'heads-up ':''}default range`;
     return `From ${r.sample} earlier ${r.sample===1?'hand':'hands'} at this table`;
@@ -105,11 +152,11 @@
   function reason(text=''){
     const t=String(text||'');
     const r=(tone,title,detail,extra={})=>({tone,title,detail,raw:t,...extra});
+    if(/^Waiting for the solver/i.test(t))return r('wait','Waiting for the solver','Another spot is using the solver.');
     if(/^Waiting for (the public action log|the board|the latest bet|the pot|the action log|the recorded hand|a new decision|your)/i.test(t))
       return r('wait','Catching up with the hand log','PokerNow’s log trails the table by a moment.');
-    if(/from the flop/i.test(t))return r('scope','No preflop strategy','The Mac helper solves from the flop. Preflop shows table math only.');
-    if(/from the turn|preflop/i.test(t))return r('scope','Turn and river only','Preflop and flop trees are too large to solve in the browser. Atlas recommends from the turn. Table math only.');
-    if(/multiway/i.test(t))return r('scope','Multiway pot','The solver needs exactly two players in the pot. Table math only.');
+    if(/preflop/i.test(t))return r('scope','Preflop uses the chart','The solver starts on the flop; preflop advice comes from the charts.');
+    if(/multiway/i.test(t))return r('scope','Multiway pot','The solver needs exactly two players in the pot; the multiway model answers instead.');
     if(/no-limit Hold|Solver supports/i.test(t))return r('scope','Game type not covered','The solver covers no-limit Texas Hold’em on a single board.');
     if(/Multiple boards/i.test(t))return r('scope','Multiple boards','Run-it-twice and multi-board deals are not covered.');
     if(/Exposed opponent/i.test(t))return r('scope','Opponent cards exposed','A revealed opponent hand needs a different model than estimated ranges.');
@@ -118,9 +165,9 @@
       const size=t.match(/about ([\d.]+) ([MG]B)/),mb=size?Number(size[1])*(size[2]==='GB'?1024:1):0;
       return r('limit','Too large to solve live',`${size?`It needs about ${size[1]} ${size[2]}; `:''}Atlas can use 256 MB in the browser.${mb&&mb<=512?' Fewer bet sizes in Settings may make it fit.':' Turn and river spots usually fit.'}`);
     }
-    if(/25 seconds|exceeded/i.test(t))return r('limit','Solve timed out','It stopped at the 25-second limit. A smaller tree in Settings may finish.',{retry:true});
+    if(/25 seconds|exceeded/i.test(t))return r('limit','Solve timed out','It stopped at the 25-second limit; Atlas tries again on its own. A smaller tree in Settings may finish.',{retry:true});
     if(/Failed to parse range|parse range/i.test(t))return r('scope','Range not understood','Check the ranges in Settings, for example AA,KK,AKs.');
-    if(/Another solve/i.test(t))return r('limit','Solver busy','Another spot is still solving. Try again in a moment.',{retry:true});
+    if(/Another solve/i.test(t))return r('limit','Solver busy','Another spot is still solving; Atlas tries again in a moment.',{retry:true});
     if(/outside solver limits/i.test(t))return r('scope','Stacks outside limits','The stack or pot size is outside what the solver supports.');
     if(/hand has ended/i.test(t))return r('scope','Hand finished','The hand ended before a strategy was needed.');
     if(/Dealer position|position is unknown|Action order/i.test(t))return r('wait','Reading positions','Waiting for the log to confirm the dealer and action order.');
@@ -203,7 +250,7 @@
   }
 
   // How each recommendation was made, in the words the HUD and journal use.
-  const METHOD={solver:'Complex',simple:'Simple',chart:'Chart'};
-  const api={METHOD,esc,num,signed,pct,share,NA,freq,evText,sizes,rangeSource,longNumber,MINUS,SUIT,valid,cardText,cardName,card,cards,cardsInline,icon,choiceLabel,strategy,reason,metricView,sampleNote,dateTime,timeOnly,dayLabel,ago,morph};
+  const METHOD={solver:'Complex',simple:'Simple',chart:'Chart',multiway:'Multiway'};
+  const api={METHOD,esc,num,signed,pct,share,NA,freq,evText,sizes,rangeSource,longNumber,MINUS,SUIT,valid,cardText,cardName,card,cards,cardsInline,icon,choiceLabel,strategy,reason,metricView,sampleNote,dateTime,timeOnly,dayLabel,ago,morph,handGrid,gridKey,gridIndex,gridName,gridTones,gridAction};
   if(typeof module!=='undefined')module.exports=api;else root.AtlasUI=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

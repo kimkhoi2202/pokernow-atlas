@@ -5,6 +5,7 @@ export class Solver {
   [Symbol.dispose](): void;
   gap(): number;
   constructor(json: string);
+  grid(): string;
   step(iteration: number): void;
   finish(): string;
   memory(): number;
@@ -19,6 +20,7 @@ export interface InitOutput {
   readonly solver_allocate: (a: number) => void;
   readonly solver_finish: (a: number) => [number, number, number, number];
   readonly solver_gap: (a: number) => number;
+  readonly solver_grid: (a: number) => [number, number, number, number];
   readonly solver_memory: (a: number) => number;
   readonly solver_new: (a: number, b: number) => [number, number, number];
   readonly solver_step: (a: number, b: number) => void;

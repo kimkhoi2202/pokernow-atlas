@@ -1,4 +1,4 @@
-# Atlas 1.7.3 UI evidence
+# Atlas 1.8 UI evidence
 
 Every image here is a real capture from the current code, taken by `scripts/ui-check.mjs` and `scripts/extension-check.mjs` in a **throwaway headless Chrome for Testing profile**. There are two kinds of evidence, labelled separately. Neither is the user's installed extension in their own Chrome, and no capture shows the user's real hands, account or archive.
 
@@ -7,7 +7,7 @@ Every image here is a real capture from the current code, taken by `scripts/ui-c
 | `Fixture/` | Local fixture at `http://127.0.0.1:8766` (`tests/preview`) | Production HUD/journal scripts and CSS, PokerNow's public CSS, the archive/recorder code, and the real WASM solver running in a page worker | Chrome runtime and cloud transport (labelled **LOCAL PREVIEW** on screen), PokerNow markup and hands, the 400-hand stress library |
 | `Extension test profile/` | The real unpacked extension, loaded from a sanitized copy with no `.private` credentials | Content-script injection, service worker, offscreen WASM solver, IndexedDB recording and the `chrome-extension://` journal page | PokerNow hostnames resolve to a local HTTPS fixture, and the Convex host resolves to a closed port, so no cloud backup runs |
 
-Results: **673 fixture assertions passed, 0 failed** (`Fixture/ui-check-report.json`) and **14 extension assertions passed, 0 failed** (`Extension test profile/extension-check-report.json`). Each report lists every individual check.
+Results: **689 fixture assertions passed, 0 failed** (`Fixture/ui-check-report.json`) and **14 extension assertions passed, 0 failed** (`Extension test profile/extension-check-report.json`). Each report lists every individual check.
 
 Conditions covered: desktop 1440×900, laptop 1280×800, intermediate 1024×768, mobile portrait 390×844, landscape phone 844×390, 200% browser zoom on a 1280×800 window (rendered as 640×400 at 2× density), and a 24 px default browser font (at 1280×800, and at 1024×768 where the HUD switches to its one-line ticker). The HUD was also tested in the Night theme at XL text, with very long player names and 8-digit stacks, and at a full ten-seat table.
 
@@ -48,6 +48,9 @@ Besides layout, the checks assert the design rules this version was built around
 | `Fixture/HUD large-text-1024x768 1 ticker.png` | HUD, 1024×768 with a 24px default font: the card would be too wide, so the ticker is used. |
 | `Fixture/HUD corner 1 full table.png` | HUD, 2000×977, full table: the card stands in the bottom-right corner, right above PokerNow’s “Your turn”, extra time and betting buttons. The seat above keeps its stack and cards in view. |
 | `Fixture/HUD corner 2 players tray.png` | HUD, 2000×977, full table: the players tray lengthens the card upwards from the betting area. |
+| `Fixture/HUD advice 1 strategy grid.png` | HUD, 2000×977: the Model tray on a river solve, with the strategy for every hand on the 13×13 grid (your hand outlined) and a switch to either range. |
+| `Fixture/HUD advice 2 multiway.png` | HUD, 2000×977, three players: the multiway model’s average chips for each play, and an opponent’s estimated range on the grid. |
+| `Fixture/HUD advice 3 raise panel.png` | HUD, 2000×977: with PokerNow’s raise panel open, the card stays above it. |
 | `Fixture/HUD dock 1 card on the button.png` | HUD, 1024×768: the board leaves too little room in the bottom-right corner, so the open card sits on the Atlas button, top-right corners together; PokerNow’s sound, pause and stop stay uncovered above it. |
 | `Fixture/HUD dock 2 full table.png` | HUD, 1440×900, full table: a seat sits right above the betting buttons and another under the Atlas button, so the card opens in clear space and the button stays visible (pressed). |
 | `Fixture/HUD mobile-390x844 5 long names players.png` | HUD, 390×844: players tray with very long names; the betting buttons stay visible. |

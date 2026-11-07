@@ -17,4 +17,5 @@ impl Solver {
     pub fn step(&self, iteration:u32) {solve_step(&self.spot.game,iteration);}
     pub fn gap(&self) -> f32 {compute_exploitability(&self.spot.game)}
     pub fn finish(&mut self) -> Result<String, JsValue> {self.spot.finish().map_err(|e| JsValue::from_str(&e))}
+    pub fn grid(&self) -> Result<String, JsValue> {self.spot.grid().map_err(|e| JsValue::from_str(&e))}
 }

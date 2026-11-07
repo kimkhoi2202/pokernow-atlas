@@ -5,6 +5,7 @@ export const __wbg_solver_free: (a: number, b: number) => void;
 export const solver_allocate: (a: number) => void;
 export const solver_finish: (a: number) => [number, number, number, number];
 export const solver_gap: (a: number) => number;
+export const solver_grid: (a: number) => [number, number, number, number];
 export const solver_memory: (a: number) => number;
 export const solver_new: (a: number, b: number) => [number, number, number];
 export const solver_step: (a: number, b: number) => void;

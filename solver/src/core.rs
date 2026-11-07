@@ -1,5 +1,6 @@
 use postflop_solver::*;
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -7,6 +8,9 @@ struct Input {
     board: Vec<String>, ranges: [String; 2], pot: i32, stack: i32,
     hero: usize, hole: [String; 2], line: Vec<Move>,
     bet_sizes: String, raise_sizes: String, rake: f64, rake_cap: f64,
+    /// Smaller menus for the streets after the decision ([bets, raises]); a flop solve builds the turn and river too.
+    #[serde(default)] turn_sizes: Option<[String; 2]>,
+    #[serde(default)] river_sizes: Option<[String; 2]>,
 }
 #[derive(Deserialize)]
 struct Move { kind: String, amount: i32 }
@@ -44,9 +48,14 @@ impl Spot {
             flop: board[..3].try_into().unwrap(), turn: *board.get(3).unwrap_or(&NOT_DEALT),
             river: *board.get(4).unwrap_or(&NOT_DEALT) };
         let sizes = BetSizeOptions::try_from((i.bet_sizes.as_str(), i.raise_sizes.as_str()))?;
+        // The decision's street uses bet_sizes; a later street uses its own menu when one is given.
+        let later = |o: &Option<[String; 2]>| -> Result<BetSizeOptions, String> { match o {
+            Some([b, r]) => BetSizeOptions::try_from((b.as_str(), r.as_str())), None => Ok(sizes.clone()) } };
+        let turn = if board.len() == 3 { later(&i.turn_sizes)? } else { sizes.clone() };
+        let river = if board.len() < 5 { later(&i.river_sizes)? } else { sizes.clone() };
         let config = TreeConfig { initial_state: state, starting_pot:i.pot, effective_stack:i.stack,
             rake_rate:i.rake, rake_cap:i.rake_cap, flop_bet_sizes:[sizes.clone(),sizes.clone()],
-            turn_bet_sizes:[sizes.clone(),sizes.clone()], river_bet_sizes:[sizes.clone(),sizes],
+            turn_bet_sizes:[turn.clone(),turn], river_bet_sizes:[river.clone(),river],
             turn_donk_sizes:None, river_donk_sizes:None, add_allin_threshold:0.0,
             force_allin_threshold:0.0, merging_threshold:0.0 };
         let mut tree = ActionTree::new(config)?;
@@ -87,5 +96,42 @@ impl Spot {
             Choice{kind,amount,frequency:strategy[j*n+self.hand],ev:ev[j*n+self.hand]}
         }).collect();
         serde_json::to_string(&choices).map_err(|e|e.to_string())
+    }
+    /// After finish(): the strategy of every hand in your range and both ranges at this decision, by starting-hand
+    /// class on the 13×13 grid (row-major, A first; pairs on the diagonal, suited above it, offsuit below).
+    /// Weights are the share of a class's live combos still in the range on this line (0 to 1); a class's strategy
+    /// is the average over its combos, weighted by how often each reaches here.
+    pub fn grid(&self) -> Result<String, String> {
+        let class = |(a, b): (Card, Card)| -> usize {
+            let (x, y) = (12 - (a >> 2) as usize, 12 - (b >> 2) as usize);
+            let (hi, lo) = if x <= y { (x, y) } else { (y, x) };
+            if hi == lo { hi * 14 } else if a & 3 == b & 3 { hi * 13 + lo } else { lo * 13 + hi }
+        };
+        let board = self.game.current_board();
+        let live = |(a, b): (Card, Card)| !board.contains(&a) && !board.contains(&b);
+        let shares = |player: usize| -> Vec<f32> {
+            let (mut sum, mut n) = (vec![0f32; 169], vec![0f32; 169]);
+            for (h, &cards) in self.game.private_cards(player).iter().enumerate() {
+                if !live(cards) { continue; }
+                let k = class(cards); sum[k] += self.game.weights(player)[h]; n[k] += 1.0;
+            }
+            sum.iter().zip(&n).map(|(s, n)| if *n > 0.0 { (s / n * 1000.0).round() / 1000.0 } else { 0.0 }).collect()
+        };
+        let cards = self.game.private_cards(self.hero);
+        let (n, actions) = (cards.len(), self.game.available_actions());
+        let strategy = self.game.strategy();
+        let mut mix = vec![vec![0f32; actions.len()]; 169];
+        let mut reach = vec![0f32; 169];
+        for (h, &c) in cards.iter().enumerate() {
+            let w = self.game.weights(self.hero)[h];
+            if !live(c) || w <= 0.0 { continue; }
+            let k = class(c); reach[k] += w;
+            for j in 0..actions.len() { mix[k][j] += w * strategy[j * n + h]; }
+        }
+        let mix: Vec<Value> = mix.iter().zip(&reach).map(|(m, r)| if *r > 0.0 {
+            Value::Array(m.iter().map(|x| json!((x / r * 1000.0).round() / 1000.0)).collect()) } else { Value::Null }).collect();
+        let acts: Vec<Value> = actions.iter().map(|&a| { let (k, x) = kind(a); json!({"kind": k, "amount": x}) }).collect();
+        serde_json::to_string(&json!({"actions": acts, "hero": self.hero, "strategy": mix,
+            "weights": [shares(0), shares(1)]})).map_err(|e| e.to_string())
     }
 }

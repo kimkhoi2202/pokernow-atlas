@@ -34,7 +34,18 @@
   let pendingSince=0,tray=null,sheet=false,selected=null,confirmReset=false,fileMessage='',notice='',noticeTimer=0,announce='',lastHeadline='',wasTurn=false,drag=null,recorderError='',pendingNotice=false;
   const announcedScope=new Set();
   // The Mac helper (native app) unlocks flop solves and bigger trees; checked at start and every minute.
-  let helper=null;
+  let helper=null,errorLog=null;
+  // Failures go to Atlas's error log in the background (Settings → Error log). The same message is sent at most
+  // once a minute from this tab; the log counts repeats.
+  const reported=new Map();
+  function report(level,source,message){
+    message=String(message||'').slice(0,500);if(!message||!chrome.runtime?.id)return;
+    const k=`${level}|${source}|${message}`,now=Date.now();if(now-(reported.get(k)||0)<60000)return;reported.set(k,now);
+    try{chrome.runtime.sendMessage({type:'atlas:log',entry:{level,source,message}}).catch(()=>{});}catch{}
+  }
+  const ownScript=()=>{try{return chrome.runtime.getURL('');}catch{return 'chrome-extension://';}};
+  addEventListener('error',e=>{if(String(e.filename||'').startsWith(ownScript()))report('error','script',`${e.message} (${String(e.filename).split('/').pop()}:${e.lineno})`);});
+  addEventListener('unhandledrejection',e=>{const r=e.reason;if(String(r?.stack||'').includes(ownScript()))report('error','script',String(r?.message||r));});
   let prefs={open:true,badges:false,iterations:10000,opponents:'auto',minimalVersion:2,betSizes:'33%, 75%, 125%, a',raiseSizes:'2.5x, a',oopRange:'',ipRange:'',rake:0,rakeCap:0,theme:'paper',hudStyle:'pokernow',suits:'two',scale:1,placement:'auto',pin:null,uiVersion:5};
   const savePrefs=async()=>{try{await chrome.storage.local.set({[prefsKey]:prefs});}catch{}};
   const darkQuery=matchMedia('(prefers-color-scheme: dark)');
@@ -57,10 +68,10 @@
     if(hero.folded)return {...base,phase:'folded'};
     if(!hero.active||hero.cards.length!==2)return {...base,phase:'between'};
     if(!s.yourTurn)return {...base,phase:'waiting'};
-    // A provisional play stays on screen while the real log rechecks it.
-    if(solvingKey&&solvingKey===key&&!(d?.supported&&d.provisional))return {...base,phase:'solving'};
+    // A play already on screen stays there while the same spot is rechecked (the real log arriving, a retry).
+    if(solvingKey&&solvingKey===key&&!d?.supported)return {...base,phase:'solving'};
     if(d?.supported){const view=U.strategy(d,s.toCall,s.pot);if(view)return {...base,phase:'ready',view,d};}
-    if(d){const info=U.reason(d.reason);return {...base,phase:'blocked',info,retry:d.retryable!==false&&(info.retry||info.tone==='wait')};}
+    if(d){const info=U.reason(d.reason);return {...base,phase:'blocked',info,auto:d.retryable!==false&&(info.retry||info.tone==='wait')};}
     return {...base,phase:'preparing'};
   }
   function headline(m){
@@ -85,7 +96,7 @@
   function syncInfo(){
     const a=archiveStatus;
     if(recorderError)return {tone:'bad',title:'Not recording',detail:recorderError};
-    if(fetchError)return {tone:'warn',title:'PokerNow log unavailable',detail:fetchError};
+    if(fetchError)return {tone:'warn',title:'PokerNow log unavailable',detail:`${fetchError.replace(/\.$/,'')}. Atlas keeps retrying on its own${archiveStatus?.retryIn?`, next in ${archiveStatus.retryIn} s`:''}.`};
     if(!a)return {tone:'',title:'Connecting to the recorder…',detail:'Hands save on this device first, then back up to your archive.'};
     if(a.error&&a.connected)return {tone:'warn',title:'Cloud backup needs attention',detail:`${String(a.error).replace(/\.$/,'')}. Hands stay saved on this device.`};
     const saved=`${num(a.hands)} ${a.hands===1?'hand':'hands'} on this device`,back=a.backfilling?`, copying ${a.backfilling} earlier ${a.backfilling===1?'hand':'hands'}`:'';
@@ -105,7 +116,7 @@
   }
   function liveHTML(m){
     const quiet=(title,detail='')=>`<p class="verdict quiet">${esc(title)}</p>${detail?`<p class="detail">${detail}</p>`:''}`;
-    const scopeNote=!m.postflop?'Atlas shows its preflop chart when the action reaches you.':m.inHand>2?'Three or more players: Atlas gives its Simple guide when the action reaches you.':!m.solvable?'On the flop Atlas gives its Simple guide; the Mac helper adds full strategies.':'Atlas solves this spot when the action reaches you.';
+    const scopeNote=!m.postflop?'Atlas shows its preflop chart when the action reaches you.':m.inHand>2?'Three or more players: Atlas weighs each play against every range when the action reaches you.':!m.solvable?'On the flop Atlas gives its Simple guide; the Mac helper adds full strategies.':'Atlas solves this spot when the action reaches you.';
     let body;
     switch(m.phase){
       case 'ready':{
@@ -113,11 +124,12 @@
         body=`<p class="verdict"><span>${esc(top.label)}</span>${f?`<small>${f}</small>`:''}</p>`+
           (top.potShare&&!v.mixed?`<p class="sub">${pct(top.potShare,0)} pot</p>`:'')+
           (v.mixed?`<div class="mix" role="img" aria-label="Strategy: ${esc(v.shown.map(c=>c.label+' '+(U.freq(c.frequency)||'100%')).join(', '))}">${v.shown.map(c=>`<i class="tone-${c.tone}" style="flex:${c.frequency.toFixed(4)} 1 0"></i>`).join('')}</div><ul class="legend">${v.shown.map(c=>`<li><span class="sw tone-${c.tone}"></span><span class="nm">${esc(c.label)}${c.potShare?`<em>${pct(c.potShare,0)} pot</em>`:''}</span><span class="fq">${U.freq(c.frequency)||'100%'}</span></li>`).join('')}</ul>`:'')+
-          (v.method==='chart'?`<p class="detail"><b>Chart.</b> ${esc(v.why)}</p>`:v.method==='simple'?`<p class="detail"><b>Simple.</b> ${esc(v.why)}</p>`:
+          (v.method==='chart'?`<p class="detail"><b>Chart.</b> ${esc(v.why)}</p>`:v.method==='simple'?`<p class="detail"><b>Simple.</b> ${esc(v.why)}</p>`:v.method==='multiway'?`<p class="detail"><b>Multiway.</b> ${esc(v.why)}</p>`:
             v.converged?'<p class="detail"><b>Complex.</b> Solved strategy for this spot.</p>':'<p class="detail warn"><b>Complex.</b> Did not converge. Treat this as a rough guide.</p>');
         break;}
       case 'solving':body=quiet('Solving…',`Solving on this ${helper?'Mac, up to about 30':'device, up to about 20'} seconds.`)+'<div class="progress" role="progressbar" aria-label="Solving"></div>';break;
-      case 'blocked':{const i=m.info;body=quiet(i.title,esc(i.detail))+(m.retry?`<div class="actions"><button class="btn" data-act="solve">Try again</button></div>`:'');break;}
+      // Nothing here needs a click: a spot waiting for the log, or a solve that failed for a moment, is rechecked on its own.
+      case 'blocked':{const i=m.info;body=quiet(i.title,esc(i.detail)+(m.auto?' Atlas rechecks on its own.':''));break;}
       case 'preparing':body=quiet('Preparing strategy…','Reading the public log for this street.');break;
       case 'waiting':body=quiet('Waiting for your turn',scopeNote);break;
       case 'folded':body=quiet('You folded','Atlas keeps recording until the hand ends.');break;
@@ -145,6 +157,30 @@
     const early=m.phase==='ready'&&m.d?.provisional?'<p class="note">Started from the table before PokerNow’s log caught up. Atlas rechecks it when the log arrives.</p>':'';
     return early+modelBody(m);
   }
+  /* ---------- Starting-hand grids ---------- */
+  // Which grid the Model tray shows: 'strategy', 'mine' or 'theirs' for a solve, an opponent's id for a model's ranges.
+  let gridView='';
+  const gridSwitch=(options,current)=>`<div class="seg gview" role="group" aria-label="Grid">${options.map(([v,l])=>`<button data-grid="${esc(v)}" aria-pressed="${v===current}">${esc(l)}</button>`).join('')}</div>`;
+  function solverGrids(v,m){
+    const g=v.grid;if(!g?.strategy||!g.weights)return '';
+    const view=['strategy','mine','theirs'].includes(gridView)?gridView:'strategy',mark=U.gridIndex(m.cards),hero=g.hero??(v.model?.hero==='IP'?1:0);
+    const body=view==='strategy'?U.gridKey(g.actions)+U.handGrid({strategy:g.strategy,reach:g.weights[hero],actions:g.actions,mark,label:'Your strategy for every hand in your range, by starting hand'})
+      :U.handGrid({weights:g.weights[view==='mine'?hero:1-hero],mark,label:view==='mine'?'Your range at this decision':'Their range at this decision'});
+    return `<h4>Every hand</h4>${gridSwitch([['strategy','Your strategy'],['mine','Your range'],['theirs','Their range']],view)}${body}
+      <p class="note">${view==='strategy'?'Each hand’s plays side by side; paler hands reach this point less often. Your hand is outlined.':'Darker hands are more of the range at this point, after the actions so far.'}</p>`;
+  }
+  function chartGrids(v,m){
+    const mark=U.gridIndex(m.cards);let html='';
+    if(v.grid?.strategy)html+=`<h4>The chart</h4>${U.gridKey(v.grid.actions)}${U.handGrid({strategy:v.grid.strategy,actions:v.grid.actions,mark,label:'The chart’s play for every starting hand'})}`;
+    if(v.range?.weights)html+=`<h4>Their range</h4><p class="note">${esc(v.range.label[0].toUpperCase()+v.range.label.slice(1))}.</p>${U.handGrid({weights:v.range.weights,mark,label:'The range your equity was measured against'})}`;
+    return html;
+  }
+  function rangeGrids(list,m){
+    const with_=(list||[]).filter(o=>Array.isArray(o.grid));if(!with_.length)return '';
+    const pick=with_.find(o=>o.id===gridView)||with_[0];
+    return `${with_.length>1?gridSwitch(with_.map(o=>[o.id,o.name]),pick.id):''}${U.handGrid({weights:pick.grid,mark:U.gridIndex(m.cards),label:`${pick.name}’s estimated range, by starting hand`})}
+      <p class="note">${esc(pick.name)}: darker hands are more of the range after the actions so far. Your hand is outlined.</p>`;
+  }
   function modelBody(m){
     // Charts and the Simple guide explain themselves; only solver output has a strategy table and a tree.
     if(m.phase==='ready'&&m.view.method==='chart'){
@@ -152,6 +188,7 @@
       return `<h3>Preflop chart</h3><p class="note">${esc(v.chart)}.</p><p class="note">${esc(v.why)}</p>
         ${Number.isFinite(v.equity)?`<div class="kv"><span>Your equity</span><b>${pct(v.equity,0)}</b></div><div class="kv"><span>Needed to call</span><b>${pct(v.needed,0)}</b></div>`:''}
         <div class="kv"><span>Effective stack</span><b>${num(Math.round(d.depth||0))} big blinds</b></div>
+        ${chartGrids(v,m)}
         <p class="note">A starting chart, not a live solve for this table. Atlas never bets for you.</p>`;
     }
     if(m.phase==='ready'&&m.view.method==='simple'){
@@ -160,12 +197,25 @@
         <div class="kv"><span>Your equity</span><b>${pct(v.equity,0)}</b><small>Against the estimated ranges below, over ${num(d.iterations)} random runouts (give or take ${pct(2*d.standardError,1)}).</small></div>
         ${d.needed>0?`<div class="kv"><span>Needed to call</span><b>${pct(d.needed,0)}</b></div>`:''}
         <h4>Estimated ranges</h4>${(d.opponents||[]).map(o=>`<div class="kv"><span>${esc(o.name)}</span><b>${pct(o.fraction,0)} of hands</b><small>${esc(U.rangeSource(o))}</small></div>`).join('')}
+        ${rangeGrids(d.opponents,m)}
         <p class="note">Equity and pot odds, not a solved strategy. Atlas never bets for you.</p>`;
+    }
+    if(m.phase==='ready'&&m.view.method==='multiway'){
+      const d=m.d,plays=d.plays||[],tones=U.gridTones(plays),best=Math.max(...plays.map(x=>x.ev)),pick=m.view.top;
+      const name=x=>x.kind==='fold'?'Fold':x.kind==='check'?'Check':x.kind==='call'?'Call '+num(state?.toCall||0):x.kind==='allin'?'All-in '+num(x.amount):(x.kind==='raise'?'Raise to ':'Bet ')+num(x.amount);
+      return `<h3>Multiway model</h3><p class="note">${esc(d.why)}</p>
+        <ul class="strat"><li class="head"><span></span><span>Play</span><span class="fq" title="Chips won on average from here, against the ranges below">Avg. chips</span><span class="ev" title="The simulation's margin (one standard error)">±</span></li>${plays.map((x,j)=>`<li${x.kind===pick.kind&&(x.amount===pick.amount||!['bet','raise','allin'].includes(x.kind))?' class="pick"':''}><span class="sw tone-${tones[j]}"></span><span class="nm">${esc(name(x))}</span><span class="fq">${U.signed(Math.round(x.ev))}</span><span class="ev">${num(Math.round(x.se*10)/10)}</span></li>`).join('')}</ul>
+        <p class="note">Average chips won from this point over ${num(d.iterations)} simulated deals. Facing a bet, the players who must answer fold together only as often as it needs to break even, each folding the weakest part of their range; then the hand goes to showdown. Later bets, raises by others and side pots are left out.</p>
+        <div class="kv"><span>Your equity</span><b>${pct(d.equity,0)}</b><small>Against all ${num((d.opponents||[]).length)} ranges together.</small></div>
+        <h4>Estimated ranges</h4>${(d.opponents||[]).map(o=>`<div class="kv"><span>${esc(o.name)}</span><b>${pct(o.fraction,0)} of hands</b><small>${esc(U.rangeSource(o))}</small></div>`).join('')}
+        ${rangeGrids(d.opponents,m)}
+        <p class="note">A model with stated assumptions, not a solved strategy. Atlas never bets for you.</p>`;
     }
     if(m.phase==='ready'){
       const v=m.view,r=m.d.model,rootPot=r.rootPot||state?.pot||0,gap=Number.isFinite(v.gapPercent)?`${v.gapPercent.toFixed(2)}% of the pot`:'Not reported';
       return `<h3>Strategy</h3><ul class="strat"><li class="head"><span></span><span>Line</span><span class="fq">Frequency</span><span class="ev" title="Expected chips compared with the highest-EV line. Differences inside the convergence gap show as about 0.">ΔEV</span></li>${v.choices.map(c=>`<li><span class="sw tone-${c.tone}"></span><span class="nm">${esc(c.label)}</span><span class="fq">${U.share(c.frequency)}</span><span class="ev">${U.evText(c,v,rootPot)}</span></li>`).join('')}</ul>
         <p class="note">${v.converged?'Converged after':'Stopped after'} ${num(v.iterations)} iterations, with a gap of ${gap}.</p>
+        ${solverGrids(v,m)}
         <details class="more" data-detail="assumptions"><summary>${icon('next')}Assumptions</summary>
         <h4>Estimated ranges</h4>${r.ranges.map(x=>`<div class="kv"><span>${esc(x.name)}, ${esc(x.position)}</span><b>${x.source==='Manual'?'Manual':pct(x.fraction,0)+' of hands'}</b><small>${esc(U.rangeSource(x))}${x.combos?`. ${num(x.combos)} combos.`:''}</small></div>`).join('')}
         <h4>Betting tree</h4><div class="kv"><span>Bet sizes</span><b>${esc(U.sizes(r.betSizes))}</b></div><div class="kv"><span>Raise sizes</span><b>${esc(U.sizes(r.raiseSizes))}</b></div><div class="kv"><span>Rake</span><b>${num(r.rake*100)}%, cap ${num(r.rakeCap)}</b></div><div class="kv"><span>Pot at street start</span><b>${num(r.rootPot)}</b></div><div class="kv"><span>Effective stack</span><b>${num(r.effectiveStack)}</b></div>
@@ -173,8 +223,10 @@
         <p class="note">An approximate equilibrium for these estimated ranges and bet tree, not a guaranteed best play. Atlas never bets for you.</p></details>`;
     }
     // The card above already names this spot's limit, so the tray only says what Atlas can solve.
-    return `<h3>What Atlas solves</h3><p class="note">Heads-up no-limit Hold’em on the turn and river, rebuilt from the public log. Flops solve only when the tree fits in 256 MB, which wide ranges with deep stacks rarely do. A solve stops after about 20 seconds, so it may be rough.</p>
-      <p class="note">Ranges come from earlier hands at this table, or a default for heads-up or a full table. Atlas recommends on the turn and river; preflop, flop and multiway spots show table math only. Atlas never bets for you.</p>`;
+    return `<h3>How Atlas advises</h3><p class="note"><b>Chart</b> preflop: opening, 3-bet and 4-bet ranges by seat, and a computed shove-or-fold chart at 15 big blinds or less.</p>
+      <p class="note"><b>Complex</b> when two players are left after the flop: a solved strategy, rebuilt from the public log. The flop needs the Mac helper; the turn and river also solve in the browser.</p>
+      <p class="note"><b>Multiway</b> with three or more players: the expected value of each play against every opponent’s estimated range. <b>Simple</b> compares your equity with the price where nothing else can run.</p>
+      <p class="note">Ranges start from each player’s seat and actions on the preflop charts, then adjust to how they have played at this table. Atlas never bets for you.</p>`;
   }
   function playerDetail(st){
     const n=U.sampleNote(st?.hands||0),shown=new Set(['vpip','pfr','threeBet']);
@@ -195,10 +247,19 @@
     const st=syncInfo(),showNet=prefs.reviewShield===false;
     // Results stay hidden here too while the journal's Hide results is on.
     return `<div class="status"><span class="dot ${st.tone}"></span><b>${esc(st.title)}</b><span class="detail">${esc(st.detail)}</span></div>
-      <div class="row-actions"><button class="btn primary" data-act="review">Open journal</button><button class="btn" data-act="refresh" ${busy?'disabled':''}>${busy?'Syncing…':'Sync now'}</button></div>
+      <div class="row-actions"><button class="btn primary" data-act="review">Open journal</button></div>
       <h3>Recent hands</h3>
       ${recentHands.length?`<div class="hlist">${recentHands.map(h=>`<button class="hrow" data-hand="${esc(h.key)}"><span class="num">#${h.number}</span><span class="cs">${h.heroCards?.length?U.cardsInline(h.heroCards):'<span class="none">No cards</span>'}</span><span class="netv ${h.net<0?'net-neg':h.net>0?'net-pos':''}">${showNet&&h.status==='complete'&&Number.isFinite(h.net)?U.signed(h.net):''}</span><span class="meta"><span>${U.timeOnly(h.startedAt)}</span>${h.status!=='complete'?`<span>${statusWord(h)}</span>`:''}${h.review?.reviewed?'<span>Reviewed</span>':''}${h.review?.starred?'<span>Starred</span>':''}<span class="sr">, open in the journal</span></span></button>`).join('')}</div>`:`<p class="note">Your next hand starts the record. Cards, public actions, the board and captured decisions stay available after this tab closes.</p>`}`;
   }
+  // The last day of Atlas's error log, so a problem at the table can be looked at afterwards.
+  function errorRow(){
+    const list=errorLog?.entries||[],day=list.filter(e=>Date.now()-e.lastAt<864e5),errors=day.filter(e=>e.level==='error').reduce((n,e)=>n+e.count,0),warns=day.filter(e=>e.level!=='error').reduce((n,e)=>n+e.count,0),last=list.at(-1);
+    const title=!errorLog?'Checking…':!day.length?'Nothing in the last day':[errors?`${num(errors)} ${errors===1?'error':'errors'}`:'',warns?`${num(warns)} ${warns===1?'warning':'warnings'}`:''].filter(Boolean).join(', ')+' in the last day';
+    const where=errorLog?.helperFile?' Also written to ~/Library/Logs/Atlas Helper/atlas.log on this Mac.':'';
+    return `<div class="kv"><span>Error log</span><b>${esc(title)}</b><small>${last?`Latest ${U.timeOnly(last.lastAt)}: ${esc(last.message)}.`:'Atlas logs every failure here, with no cards in it.'}${where}</small></div>
+      <div class="links"><button class="textbtn" data-act="errors-export" ${list.length?'':'disabled'}>Export error log (JSON)</button><button class="textbtn" data-act="errors-clear" ${list.length?'':'disabled'}>Clear error log</button></div>`;
+  }
+  async function loadErrors(){try{const r=await chrome.runtime.sendMessage({type:'atlas:errors'});if(r?.ok){errorLog=r.result;render();}}catch{}}
   function settingsTray(){
     const current=name=>name==='look'?(prefs.hudStyle==='atlas'?prefs.theme:'pokernow'):prefs[name];
     const seg=(name,label,options)=>`<div class="seg" role="group" aria-label="${label}">${options.map(([v,l])=>`<button data-pref="${name}" data-value="${v}" aria-pressed="${String(current(name))===String(v)}">${l}</button>`).join('')}</div>`;
@@ -210,6 +271,7 @@
       <div class="pair"><div class="field"><label for="a-rake">Rake %</label><input id="a-rake" type="number" min="0" max="20" step="0.5" data-setting="rake" value="${esc(prefs.rake)}"></div><div class="field"><label for="a-cap">Rake cap</label><input id="a-cap" type="number" min="0" step="1" data-setting="rakeCap" value="${esc(prefs.rakeCap)}"></div></div>
       <p class="note">Bets like 33%, 75% or a for all-in. Raises like 2.5x. More sizes mean slower solves.</p>
       <div class="kv"><span>Mac helper</span><b>${helper?'Connected':helperProblem?'Needs attention':'Not installed'}</b><small>${helper?`${num(helper.threads)} threads, up to ${num(helper.memoryGb)} GB.${helper.threads>=8?' Flop strategies and four bet sizes on the turn.':' Four bet sizes on the river; the flop uses the Simple guide.'}`:esc(helperProblem||'Optional. It adds flop strategies and faster solves; see helper/install.sh.')}</small></div>
+      ${errorRow()}
       <h3>Display</h3>
       <div class="field"><span class="lbl">Look</span>${seg('look','Look',[['pokernow','PokerNow'],['paper','Paper'],['night','Night'],['system','System']])}<small>PokerNow matches the table. Paper, Night and System are the journal’s themes.</small></div>
       <div class="field"><span class="lbl">Suits</span>${seg('suits','Suits',[['two','Two-colour'],['four','Four-colour']])}</div>
@@ -386,13 +448,17 @@
   function pick(cands,list,prefer){
     let best=null;
     cands.forEach((c,i)=>{const score=list.reduce((n,z)=>n+overlap(c,z)*z.weight,0)+i*60+(c.short||0)*c.w;c.score=score;if(!best||score<best.score)best=c;});
-    const kept=prefer&&cands.find(c=>c.key===prefer);
-    return kept&&kept.score<=best.score*1.25+1500?kept:best;
+    // The previous spot is kept while it scores close to the best, but never when it touches the board, your seat,
+    // the buttons or a control and the best spot does not.
+    const kept=prefer&&cands.find(c=>c.key===prefer),hard=c=>list.some(z=>z.weight>=9&&overlap(c,z)>0);
+    return kept&&kept.score<=best.score*1.25+1500&&(!hard(kept)||hard(best))?kept:best;
   }
   const placed={sig:'',quick:'',at:0,wide:null,narrow:null,tickerH:46,compact:null,col:null,docked:false};
   function place(force=false){
     const el=atlas.querySelector('.panel,.ticker,.pill'),launch=atlas.querySelector('.launch');if((!el&&!launch)||drag)return;
-    const {vw,vh}=viewport(),box=el?.getBoundingClientRect(),W=box?.width||0,H=box?.height||0;
+    // Layout size, not the on-screen box: while the card unfolds out of the button it is scaled down, and a placement
+    // measured then would fit a smaller card than the one that lands.
+    const {vw,vh}=viewport(),W=el?.offsetWidth||0,H=el?.offsetHeight||0;
     const kind=!el?'launch':el.classList.contains('pill')?'pill':el.classList.contains('ticker')?'ticker':'panel';
     const quick=[vw,vh,kind,tray||'',sheet,Math.round(W/8),Math.round(H/32),prefs.placement,JSON.stringify(prefs.pin)].join('|'),now=performance.now();
     // Reading PokerNow's layout forces a reflow, so re-measure at most about once a second
@@ -405,7 +471,9 @@
     if(!force&&sig===placed.sig&&atlas.hasAttribute('data-placed'))return;
     placed.sig=sig;
     if(!el){placed.docked=false;atlas.removeAttribute('data-docked');atlas.setAttribute('data-placed','');return;}
-    const pos=kind==='pill'?placePill(W,H,list,vw,vh):isNarrow()?placeNarrow(kind,W,H,list,vw,vh):kind==='panel'&&(placeCorner(W,list,vw,vh)||dock(list,vw,vh))||placeWide(W,H,list,vw,vh);
+    // A card leaving Atlas's button may still be narrowed for the dock; it lands at its natural width, so that is the width to place.
+    const free=kind==='panel'&&placed.docked?Math.max(W,Math.min((tray?24:20)*emPx(),vw-16)):W;
+    const pos=kind==='pill'?placePill(W,H,list,vw,vh):isNarrow()?placeNarrow(kind,W,H,list,vw,vh):kind==='panel'&&(placeCorner(W,list,vw,vh)||dock(list,vw,vh))||placeWide(free,H,list,vw,vh);
     placed.docked=!!pos.docked;atlas.toggleAttribute('data-docked',placed.docked);if(pos.docked)atlas.style.setProperty('--dw',pos.w+'px');
     // Pins are stored against the compact card, so pinning or nudging with a tray open never saves the tall column.
     if(kind==='panel'&&!tray&&!isNarrow())placed.compact={x:pos.x,y:pos.top??Math.max(8,vh-pos.bottom-H),w:W,h:H};
@@ -597,9 +665,10 @@
 
   /* ---------- Solver, odds, recording (unchanged data contracts) ---------- */
   function getOpponents(){const active=state?.players.filter(p=>p.active&&!p.hero).length||0;return prefs.opponents==='auto'?active:Number(prefs.opponents);}
-  // The public log trails the table, and on your own turn it may not change again, so a spot still waiting for it
-  // is re-checked every 1.5 s for up to a minute instead of sticking on "Catching up".
-  let waitRetries=0,waitKey='';
+  // The public log trails the table, and on your own turn it may not change again, so a spot still waiting for it is
+  // rechecked on its own for as long as the spot lasts: every 1.5 s for 30 s, then every 3 s, then every 6 s. A failure
+  // that may pass (the solver busy, a message lost while the worker restarted) is retried after 2, 4, 8 then 16 s.
+  let waitRetries=0,waitKey='',waitSince=0,waitLogged='';
   async function solveDecision(force=false){
     if(!state?.yourTurn||!state.hero?.active||state.hero.cards.length!==2)return;
     const key=spotKey();if(solvingKey||!force&&attemptedKey===key)return;
@@ -608,13 +677,27 @@
     solvingKey=key;attemptedKey=key;render();
     const clean={...state,hero:state.hero?{...state.hero,el:undefined}:null,players:state.players.map(p=>({...p,el:undefined}))};
     try{const response=await chrome.runtime.sendMessage({type:'atlas:solve',state:clean,options:{oopRange:prefs.oopRange,ipRange:prefs.ipRange,betSizes:prefs.betSizes,raiseSizes:prefs.raiseSizes,rake:prefs.rake,rakeCap:prefs.rakeCap}});if(!response?.ok)throw new Error(response?.error||'Solver unavailable');if(spotKey()===key){decision=response.result;decisionKey=key;}}
-    catch(error){if(spotKey()===key){decision={supported:false,reason:error.message};decisionKey=key;}}
+    catch(error){
+      if(/context invalidated/i.test(error.message)){retire();return;}
+      report('error','solve',error.message);
+      if(spotKey()===key){decision={supported:false,reason:error.message};decisionKey=key;}
+    }
     finally{
       solvingKey='';render();recordObservation();
+      // A spot that moved on, or got its advice, starts any later wait from zero.
+      if(spotKey()!==key||decision?.supported)waitKey='';
       if(spotKey()!==key)queueSolve();
-      else if(decision&&!decision.supported&&decision.retryable!==false&&U.reason(decision.reason).tone==='wait'){
-        waitRetries=waitKey===key?waitRetries+1:1;waitKey=key;
-        if(waitRetries<=40)setTimeout(()=>{if(!destroyed&&spotKey()===key&&!solvingKey){attemptedKey='';queueSolve();}},1500);
+      else if(decision&&!decision.supported&&decision.retryable!==false){
+        const info=U.reason(decision.reason);
+        if(info.tone==='wait'||info.retry){
+          if(waitKey!==key){waitKey=key;waitRetries=0;waitSince=Date.now();}
+          waitRetries++;
+          const delay=info.tone==='wait'?(waitRetries<=20?1500:waitRetries<=40?3000:6000):Math.min(16000,1000*2**Math.min(waitRetries,4));
+          // A wait that lasts is worth knowing about afterwards, once per spot.
+          if(Date.now()-waitSince>30000&&waitLogged!==key){waitLogged=key;report('warn','table',`${info.title} for over 30 s on the ${STREET[state?.board?.length]||'preflop'}: ${decision.reason}`);}
+          // Only a spot that is still without advice is rechecked; one that got its play meanwhile is left alone.
+          setTimeout(()=>{if(!destroyed&&spotKey()===key&&!solvingKey&&!(decisionKey===key&&decision?.supported)){attemptedKey='';queueSolve();}},delay);
+        }else if(['error','limit'].includes(info.tone))report('warn','advice',decision.reason);  // states such as a finished hand are not failures
       }
     }
   }
@@ -635,7 +718,7 @@
       const response=await chrome.runtime.sendMessage({type:'atlas:simulate',input});
       if(!response?.ok)throw new Error(response?.error||'No background response');
       if(key===calculationKey()){result=response.result;resultKey=key;}
-    }catch(error){failedKey=key;if(/context invalidated|Receiving end does not exist/i.test(error.message))recorderError='Reload this tab to reconnect.';else console.warn('Atlas equity estimate unavailable:',error.message);}
+    }catch(error){failedKey=key;if(/context invalidated|Receiving end does not exist/i.test(error.message))recorderError='Reload this tab to reconnect.';else report('warn','equity','Equity estimate unavailable: '+error.message);}
     finally{if(pendingKey===key)pendingKey='';recordObservation();}
   }
   const safeEntries=list=>list.filter(e=>e&&typeof e.msg==='string'&&e.msg.length<12000&&/^\d+$/.test(String(e.createdAt))&&!/your hand|hole cards|your cards/i.test(e.msg)).map(e=>({msg:e.msg,createdAt:String(e.createdAt)}));
@@ -650,12 +733,12 @@
     const frame={origin:location.origin,gameId:game,handNumber:state.handNumber,heroId:state.hero?.id||null,heroName:state.hero?.name||'',hole:state.hero?.cards||[],board:state.board,pot:state.pot,toCall:state.toCall,yourTurn:state.yourTurn,position:state.hero?.position||'',bigBlind:state.bigBlind,variant:state.variant,tableName:document.querySelector('.owner-table-name')?.textContent||'PokerNow table',players:state.players.map(({id,name,seat,stack,bet,folded,active,cards,position})=>({id,name,seat,stack,bet,folded,active,cards,position:position||''})),analysis:decisionKey===spotKey()&&decision?.supported?decision:null,equity:resultKey===calculationKey()&&result?{equity:result.equity,win:result.win,tie:result.tie,loss:result.loss,iterations:result.iterations}:null};
     const signature=JSON.stringify(frame);if(signature===frameSignature&&Date.now()-lastObservation<15000)return;frameSignature=signature;lastObservation=Date.now();
     try{const response=await chrome.runtime.sendMessage({type:'atlas:observe',frame});if(!response?.ok)throw new Error(response?.error||'Recorder not available');archiveStatus=response.result;recorderError='';if(tray==='hands'&&Date.now()-historyLoaded>5000)refreshHistory().catch(()=>{});render();}
-    catch{recorderError='Reload this tab to reconnect.';frameSignature='';render();}
+    catch(error){if(!/context invalidated/i.test(String(error?.message)))report('error','recorder',String(error?.message||'Recorder not available'));recorderError='Reload this tab to reconnect.';frameSignature='';render();}
   }
   async function sync(){
     if(busy||destroyed||!state?.handNumber)return;busy=true;lastAttempt=Date.now();render();
     try{const response=await chrome.runtime.sendMessage({type:'atlas:sync-table'});if(!response?.ok)throw new Error(response?.error||'Log recorder unavailable');merge(response.result.entries||[]);archiveStatus=response.result.status;fetchError=archiveStatus.logError||'';lastFetch=Date.now();await persist();}
-    catch(error){if(/context invalidated|Receiving end does not exist/i.test(error.message))recorderError='Reload this tab to reconnect.';else fetchError=error.message;}finally{busy=false;render();}
+    catch(error){if(/context invalidated|Receiving end does not exist/i.test(error.message))recorderError='Reload this tab to reconnect.';else{fetchError=error.message;report('warn','log',error.message);}}finally{busy=false;render();}
   }
   function download(name,content,type){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   function parseCSV(text){const rows=[];let row=[],cell='',quoted=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}else if(c===','&&!quoted){row.push(cell);cell='';}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(Boolean))rows.push(row);row=[];cell='';}else cell+=c;}if(cell||row.length){row.push(cell);rows.push(row);}const header=rows.shift()?.map(s=>s.replace(/^﻿/,'').trim().toLowerCase())||[],mi=header.indexOf('entry'),oi=header.indexOf('order'),at=header.indexOf('at');if(mi<0)throw new Error('CSV needs an entry column');return rows.map((r,i)=>({msg:r[mi],createdAt:oi>=0&&/^\d+$/.test(r[oi])?r[oi]:String((Date.parse(r[at])||i)*100+(i%100))}));}
@@ -668,9 +751,10 @@
   shadow.addEventListener('click',async event=>{
     const t=event.target.closest('button');if(!t||!shadow.contains(t))return;
     if(!chrome.runtime?.id){retire();return;}
-    if(t.dataset.tray){const id=t.dataset.tray;tray=tray===id?null:id;if(tray==='hands')refreshHistory().catch(()=>{});if(isNarrow())sheet=true;render();return;}
+    if(t.dataset.tray){const id=t.dataset.tray;tray=tray===id?null:id;if(tray==='hands')refreshHistory().catch(()=>{});if(tray==='settings')loadErrors();if(isNarrow())sheet=true;render();return;}
     if(t.dataset.player){selected=selected===t.dataset.player?null:t.dataset.player;tray='players';prefs.open=true;if(isNarrow())sheet=true;render();return;}
     if(t.dataset.hand){chrome.runtime.sendMessage({type:'atlas:open-review',hand:t.dataset.hand}).catch(()=>{});return;}
+    if(t.dataset.grid!==undefined){gridView=t.dataset.grid;render();return;}
     if(t.dataset.pref==='look'){const v=t.dataset.value;if(v==='pokernow')prefs.hudStyle='pokernow';else{prefs.hudStyle='atlas';prefs.theme=v;}placed.sig='';placed.quick='';await savePrefs();render();return;}
     if(t.dataset.pref){const name=t.dataset.pref;let value=t.dataset.value;if(name==='scale')value=Number(value)||1;prefs[name]=value;if(name==='placement'&&value==='auto')prefs.pin=null;if(name==='placement'&&value==='pinned'&&!prefs.pin){const c=placed.compact,{vw,vh}=viewport();if(c)prefs.pin={fx:c.x/Math.max(1,vw-c.w),fy:c.y/Math.max(1,vh-c.h)};}placed.sig='';placed.quick='';placed.wide=null;await savePrefs();render();return;}
     switch(t.dataset.act){
@@ -679,11 +763,11 @@
       case 'expand':prefs.open=true;savePrefs();render();focusSoon(isNarrow()?'.tk-open':'.tab');break;
       case 'sheet':sheet=true;render();focusSoon('[data-act="sheet-close"]');break;
       case 'sheet-close':sheet=false;tray=null;render();focusSoon('.tk-open');break;
-      case 'solve':attemptedKey='';solveDecision(true);break;
       case 'review':chrome.runtime.sendMessage({type:'atlas:open-review'}).catch(()=>{});break;
-      case 'refresh':failedKey='';calculate();sync();break;
       case 'export':exportStats();break;
       case 'json':download(`Atlas-${game}-public-log.json`,JSON.stringify(entries,null,2),'application/json');break;
+      case 'errors-export':{await loadErrors();download(`Atlas-error-log-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(errorLog?.entries||[],null,2),'application/json');break;}
+      case 'errors-clear':{try{const r=await chrome.runtime.sendMessage({type:'atlas:errors-clear'});if(r?.ok)errorLog={...errorLog,entries:[]};}catch{}render();break;}
       case 'import':atlas.querySelector('#a-file')?.click();break;
       case 'clear':
         if(!confirmReset){confirmReset=true;render();setTimeout(()=>{if(confirmReset){confirmReset=false;render();}},5000);break;}

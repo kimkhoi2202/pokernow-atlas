@@ -1,6 +1,10 @@
-importScripts('engine.js','history-core.js','history-db.js','recorder.js','decision-core.js','preflop-data.js','preflop.js','solver-service.js');
+importScripts('error-log.js','engine.js','history-core.js','history-db.js','recorder.js','preflop-data.js','pushfold-data.js','preflop.js','decision-core.js','multiway.js','solver-service.js');
+// Every failure lands in Atlas's error log (Settings → Error log, and the Mac helper's log folder when it can).
+const log=entry=>{try{globalThis.AtlasLog?.record(entry);}catch{}};
+globalThis.addEventListener?.('error',e=>log({source:'background',message:e.message,detail:`${String(e.filename||'').split('/').pop()}:${e.lineno||0}`}));
+globalThis.addEventListener?.('unhandledrejection',e=>log({source:'background',message:String(e.reason?.message||e.reason||'Unhandled rejection')}));
 let recorder;
-const getRecorder=()=>recorder||=(new AtlasRecorder({db:new AtlasArchiveDB(),chrome}));
+const getRecorder=()=>recorder||=Object.assign(new AtlasRecorder({db:new AtlasArchiveDB(),chrome}),{onError:log});
 function pokerSource(sender){try{const u=new URL(sender.tab?.url);return /^https:$/.test(u.protocol)&&/^(www\.)?pokernow\.(com|club)$/.test(u.hostname)&&u.pathname.match(/^\/games\/([\w-]+)/)?{origin:u.origin,gameId:u.pathname.match(/^\/games\/([\w-]+)/)[1]}:null;}catch{return null;}}
 const extensionPage=sender=>!!chrome.runtime.id&&sender.id===chrome.runtime.id&&sender.url?.startsWith(chrome.runtime.getURL(''));
 async function handle(message,sender){
@@ -11,6 +15,9 @@ async function handle(message,sender){
   if(message.type==='atlas:sync-table'&&source){await r.ready;await r.poll({urgent:!!message.urgent});const t=r.trackers[sender.tab.id];const entries=[];if(t)for(const n of [Math.max(1,t.handNumber-1),t.handNumber]){const row=await r.db.get('hands',AtlasHistory.key(source.origin,source.gameId,n,t.heroId));if(row)entries.push(...row.data.rawEntries);}return {entries,status:await r.status(source.gameId)};}
   if(message.type==='atlas:history-list'&&source){await r.ready;const t=r.trackers[sender.tab.id];return {hands:(await r.db.summary(source.gameId)).filter(h=>h.origin===source.origin&&h.heroId===(t?.heroId||null)).slice(0,30),status:await r.status(source.gameId)};}
   if(message.type==='atlas:helper'&&(source||own))return {info:await helperStatus(),problem:helperProblem};
+  if(message.type==='atlas:log'&&(source||own)){const e=message.entry||{};await globalThis.AtlasLog?.record({level:e.level,source:(source?'table':'journal')+(e.source?' · '+e.source:''),message:e.message,detail:e.detail});return true;}
+  if(message.type==='atlas:errors'&&(source||own))return {entries:await globalThis.AtlasLog?.entries()||[],helperFile:helperLogs()};
+  if(message.type==='atlas:errors-clear'&&(source||own)){await globalThis.AtlasLog?.clear();return {entries:[]};}
   if(message.type==='atlas:open-review'&&(source||own)){const params=new URLSearchParams();if(source)params.set('game',source.gameId);if(typeof message.hand==='string'&&message.hand.length<400&&(!source||message.hand.startsWith(source.origin+'|'+source.gameId+'|')))params.set('hand',message.hand);const query=params.toString();await chrome.tabs.create({url:chrome.runtime.getURL('review.html')+(query?'?'+query:'')});return {opened:true};}
   if(!own)throw new Error('Extension page required');
   if(message.type==='archive:solve'){const record=(await r.db.get('hands',message.key))?.data;if(!record)throw new Error('Hand not found');return solveAtlasDecision(r,{record,snapshotIndex:message.snapshotIndex,options:message.options});}
@@ -27,10 +34,10 @@ async function handle(message,sender){
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if(message.type==='atlas:simulate'){
     if(!pokerSource(sender))return;
-    try{respond({ok:true,result:PokerAtlas.simulate(message.input)});}catch(error){respond({ok:false,error:error.message});}return;
+    try{respond({ok:true,result:PokerAtlas.simulate(message.input)});}catch(error){log({level:'warn',source:'equity',message:error.message});respond({ok:false,error:error.message});}return;
   }
   if(!message.type?.startsWith('atlas:')&&!message.type?.startsWith('archive:'))return;
-  handle(message,sender).then(result=>respond({ok:true,result}),error=>respond({ok:false,error:error.message}));return true;
+  handle(message,sender).then(result=>respond({ok:true,result}),error=>{if(!/^(Extension page required|Unknown archive operation)$/.test(error.message))log({source:message.type,message:error.message});respond({ok:false,error:error.message});});return true;
 });
 chrome.action.onClicked.addListener(tab=>{
   if(tab.id&&pokerSource({tab}))chrome.tabs.sendMessage(tab.id,{type:'atlas:toggle'}).catch(()=>{});

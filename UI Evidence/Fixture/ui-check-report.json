@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-11-06T22:17:18.651Z",
+  "generatedAt": "2026-11-07T03:00:05.729Z",
   "surface": "Local fixture (tests/preview) in a throwaway headless Chrome for Testing profile. Not the installed extension; cloud transport is simulated.",
   "chrome": "/Users/khoilam/.cache/puppeteer/chrome/mac_arm-151.0.7922.47/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-  "durationSeconds": 320,
-  "passed": 673,
+  "durationSeconds": 349,
+  "passed": 689,
   "failed": 0,
   "results": [
     {
@@ -3884,7 +3884,7 @@
     {
       "name": "Without the Mac helper the flop gets the labelled Simple guide, never a solver strategy",
       "ok": true,
-      "detail": "CheckSimple. Equity 38% against the estimated range is below the 60% a value bet wants, so check."
+      "detail": "CheckSimple. Equity 45% against the estimated range is below the 60% a value bet wants, so check."
     },
     {
       "name": "Preflop shows the labelled chart play with an exact size",
@@ -3892,17 +3892,17 @@
       "detail": "Raise to 50Chart. Q5s is in the small blind's opening range (71% of hands)."
     },
     {
-      "name": "Three players get the labelled Simple guide, never a solver strategy",
+      "name": "Three players get the labelled multiway model, never a solver strategy",
       "ok": true,
-      "detail": "CheckSimple. Equity 17% against 2 players’ estimated ranges is below the 50% a value bet wants, so check."
+      "detail": "Bet 2050% potMultiway. Bet 20 and bet 30 come out about even against 2 opponents’ estimated ranges, within the model’s margin, so Atlas takes the one that risks fewer chips."
     },
     {
       "name": "When the table is ahead of the log, advice starts from the table instead of waiting",
       "ok": true,
       "detail": {
         "ahead": "Call 30",
-        "seconds": 1.874,
-        "text": "Call 30Simple. Equity 35% against the estimated range; calling needs 30%."
+        "seconds": 1.884,
+        "text": "Call 30Simple. Equity 41% against the estimated range; calling needs 30%."
       }
     },
     {
@@ -3915,7 +3915,7 @@
       "name": "River verdict",
       "ok": true,
       "info": true,
-      "detail": "Bet 5054%"
+      "detail": "Bet 5045%"
     },
     {
       "name": "Not your turn: waiting state, no stale advice",
@@ -4446,6 +4446,191 @@
       }
     },
     {
+      "name": "Hovering the header leaves it as it was: no fill, so it never reads as a button; the cursor says it drags",
+      "ok": true,
+      "detail": {
+        "before": "rgba(0, 0, 0, 0)",
+        "after": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "cursor": "grab"
+        }
+      }
+    },
+    {
+      "name": "A solve shows the strategy for every hand on the 13×13 grid, with your hand (Q5s) outlined and a key for each play",
+      "ok": true,
+      "detail": {
+        "cells": 169,
+        "me": "Q5s",
+        "switch": [
+          "Your strategy",
+          "Your range",
+          "Their range"
+        ],
+        "painted": 93,
+        "key": 5
+      }
+    },
+    {
+      "name": "The grid switches between your strategy, your range and their range",
+      "ok": true,
+      "detail": [
+        "Your strategy",
+        "Your range",
+        "Their range"
+      ]
+    },
+    {
+      "name": "Their range shades each hand by how much of it is still in their range",
+      "ok": true,
+      "detail": {
+        "pressed": "true",
+        "shaded": 114
+      }
+    },
+    {
+      "name": "With the grid open the card stays clear of the buttons, the board and your cards",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": []
+      }
+    },
+    {
+      "name": "Preflop shows the chart’s play for every starting hand, with yours outlined",
+      "ok": true,
+      "detail": {
+        "cells": 169,
+        "me": "Q5s",
+        "key": [
+          "Raise",
+          "Fold"
+        ],
+        "h": "Preflop chart"
+      }
+    },
+    {
+      "name": "Three players get the multiway model, labelled as such on the card",
+      "ok": true,
+      "detail": {
+        "detail": "Multiway. Bet 20 and bet 30 come out about even against 2 opponents’ estimated ranges, within the model’s margin, so Atlas takes the one that risks fewer chips.",
+        "h": "Multiway model",
+        "plays": [
+          "Check",
+          "Bet 20",
+          "Bet 30"
+        ],
+        "pick": "Bet 20",
+        "people": [
+          "River Test",
+          "Third Seat"
+        ],
+        "cells": 169
+      }
+    },
+    {
+      "name": "The Model tray lists every play’s average chips, marks the one shown, and has each opponent’s range",
+      "ok": true,
+      "detail": {
+        "detail": "Multiway. Bet 20 and bet 30 come out about even against 2 opponents’ estimated ranges, within the model’s margin, so Atlas takes the one that risks fewer chips.",
+        "h": "Multiway model",
+        "plays": [
+          "Check",
+          "Bet 20",
+          "Bet 30"
+        ],
+        "pick": "Bet 20",
+        "people": [
+          "River Test",
+          "Third Seat"
+        ],
+        "cells": 169
+      }
+    },
+    {
+      "name": "While PokerNow’s log trails the table there is nothing to press: Atlas rechecks on its own",
+      "ok": true,
+      "detail": "Catching up with the hand logPokerNow’s log trails the table by a moment. Atlas rechecks on its own."
+    },
+    {
+      "name": "…and the advice arrives on its own",
+      "ok": true,
+      "detail": "Call 30"
+    },
+    {
+      "name": "The Hands tray has no Sync now button; catching up is automatic",
+      "ok": true,
+      "detail": [
+        "Open journal",
+        "#12Q♥︎5♥︎6:38 AMIn progress, open in the journal",
+        "#11Q♥︎5♥︎6:38 AMIn progress, open in the journal",
+        "#10Q♥︎5♥︎6:38 AMIn progress, open in the journal",
+        "#9No cards6:38 AMIn progress, open in the journal",
+        "#8Q♥︎5♥︎6:38 AMIn progress, open in the journal",
+        "#7No cards6:37 AMIn progress, open in the journal",
+        "#6Q♥︎5♥︎6:37 AMIn progress, open in the journal",
+        "#5Q♥︎5♥︎6:22 AM, open in the journal",
+        "#4No cards6:22 AM, open in the journal",
+        "#3No cards6:21 AM, open in the journal",
+        "#2No cards6:21 AM, open in the journal",
+        "#1No cards6:12 AM, open in the journal"
+      ]
+    },
+    {
+      "name": "Settings shows the error log with export and clear",
+      "ok": true,
+      "detail": {
+        "row": "Error logNothing in the last dayAtlas logs every failure here, with no cards in it.",
+        "actions": [
+          "Export error log (JSON)",
+          "Clear error log"
+        ]
+      }
+    },
+    {
+      "name": "2000×977: with PokerNow’s raise panel open (40 × 4.7 rem), the card never covers it",
+      "ok": true,
+      "detail": {
+        "card": [
+          1712,
+          516,
+          1992,
+          718
+        ],
+        "form": [
+          596,
+          814,
+          1847,
+          961
+        ],
+        "overlap": false
+      }
+    },
+    {
+      "name": "1440×900: with PokerNow’s raise panel open (40 × 4.7 rem), the card never covers it",
+      "ok": true,
+      "detail": {
+        "card": [
+          1152,
+          437,
+          1432,
+          639
+        ],
+        "form": [
+          385,
+          720,
+          1422,
+          842
+        ],
+        "overlap": false
+      }
+    },
+    {
+      "name": "HUD 1.8: no page errors or Atlas warnings",
+      "ok": true,
+      "detail": []
+    },
+    {
       "name": "Opening from the Atlas button grows the card out of the button’s square, from its top-right corner",
       "ok": true,
       "detail": {
@@ -4495,6 +4680,21 @@
           "sy": 0.19306930693069307
         },
         "topRight": true
+      }
+    },
+    {
+      "name": "1024×768, full table: the card opens in clear space and covers no board card, seat, button or control",
+      "ok": true,
+      "detail": {
+        "overlaps": [],
+        "covered": [],
+        "seats": [],
+        "rect": {
+          "x": 8,
+          "y": 373,
+          "w": 280,
+          "h": 202
+        }
       }
     },
     {
@@ -5731,7 +5931,7 @@
       "ok": true,
       "detail": {
         "stored": "Race check AB",
-        "status": "Saved 2:16 PM"
+        "status": "Saved 6:59 PM"
       }
     },
     {
@@ -5744,7 +5944,7 @@
           "fog": "Later actions are hidden.",
           "next": "Next street",
           "count": "Step 1",
-          "aside": "Saved 2:16 PM",
+          "aside": "Saved 6:59 PM",
           "details": "Hand detailsGameNo Limit Texas Hold'emPlayers2You played asAtlas TestTableatlas-previewTable idatlas-previewSource127.0.0.1:8766StatusCompleteSeparate recording perspectives stay separate. Private cards from other sessions are never merged."
         },
         "l4": {
@@ -5763,14 +5963,14 @@
       "ok": true,
       "detail": {
         "fog": "Later actions are hidden.",
-        "aside": "Saved 2:16 PM"
+        "aside": "Saved 6:59 PM"
       }
     },
     {
       "name": "Notes, reviewed and saved flags persist across a reload",
       "ok": true,
       "detail": {
-        "note": "Fixture check: I checked back the river with a flush draw that got there — 1794003410692",
+        "note": "Fixture check: I checked back the river with a flush draw that got there — 1794020377658",
         "reviewed": "true",
         "starred": "true"
       }
@@ -5814,7 +6014,7 @@
     {
       "name": "Model check returns a solver strategy for a captured river decision",
       "ok": true,
-      "detail": "Bet 2035%"
+      "detail": "Check31%"
     },
     {
       "name": "Arrow keys step the replay",
@@ -6401,6 +6601,18 @@
     {
       "file": "HUD corner 2 players tray.png",
       "caption": "HUD, 2000×977, full table: the players tray lengthens the card upwards from the betting area."
+    },
+    {
+      "file": "HUD advice 1 strategy grid.png",
+      "caption": "HUD, 2000×977: the Model tray on a river solve, with the strategy for every hand on the 13×13 grid (your hand outlined) and a switch to either range."
+    },
+    {
+      "file": "HUD advice 2 multiway.png",
+      "caption": "HUD, 2000×977, three players: the multiway model’s average chips for each play, and an opponent’s estimated range on the grid."
+    },
+    {
+      "file": "HUD advice 3 raise panel.png",
+      "caption": "HUD, 2000×977: with PokerNow’s raise panel open, the card stays above it."
     },
     {
       "file": "HUD dock 1 card on the button.png",

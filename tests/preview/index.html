@@ -11,7 +11,7 @@ body{margin:0;background:#202021}#qa-label{position:fixed;bottom:8px;left:10px;c
 <div class="table"><p class="top-pot-warning"></p><div class="table-warning-ctn"></div><div class="table-pot-size"><div class="main-value"><span class="chips-value"><span class="normal-value">40</span></span></div><div class="add-on-container hidden"><p class="add-on"><small>total</small><span class="chips-value"><span class="normal-value" id="pot-total">40</span></span></p></div></div><p class="table-game-type">No Limit Texas Hold'em</p><div class="table-cards run-1"></div><div class="seats"><div class="dealer-button-ctn dealer-position-1"><div class="button"></div></div></div></div>
 <div class="top-right-buttons"><div class="sound-control-button-container with-tip-top-right-button-ctn"><p class="tip">Effects Volume</p><button class="button-1 dark-gray small-button action-button sound-control-button sound-med" type="button">Sound</button></div><div class="with-tip-top-right-button-ctn"><p class="tip">Pause Game</p><button class="button-1 dark-gray small-button action-button pause-game-button not-paused" type="button">Pause</button></div><div class="with-tip-top-right-button-ctn"><p class="tip">Stop Game</p><button class="button-1 dark-gray small-button action-button stop-game-button" type="button">Stop</button></div></div><div class="aux-chat-bottom-buttons-ctn"><button class="button-1 dark-gray small-button">Log / Ledger</button></div><div class="game-decisions-ctn"><div class="action-buttons"></div></div>
 </div></div></div></div>
-<div class="qa" id="qa"><button id="qa-toggle" title="Fixture controls">QA</button><button data-qa="flop">Flop #6</button><button data-qa="turn">Turn #7</button><button data-qa="river">River #8</button><button data-qa="bet">Facing bet #9</button><button data-qa="preflop">Preflop</button><button data-qa="wait">Not my turn</button><button data-qa="fold">Fold</button><button data-qa="three">3-way</button><button data-qa="full">Full table</button><button data-qa="omaha">Omaha</button><button data-qa="long">Long names</button><button data-qa="paused">Paused</button></div>
+<div class="qa" id="qa"><button id="qa-toggle" title="Fixture controls">QA</button><button data-qa="flop">Flop #6</button><button data-qa="turn">Turn #7</button><button data-qa="river">River #8</button><button data-qa="bet">Facing bet #9</button><button data-qa="preflop">Preflop</button><button data-qa="wait">Not my turn</button><button data-qa="fold">Fold</button><button data-qa="three">3-way</button><button data-qa="full">Full table</button><button data-qa="omaha">Omaha</button><button data-qa="long">Long names</button><button data-qa="paused">Paused</button><button data-qa="raise">Raise panel</button></div>
 <div id="qa-label">LOCAL QA FIXTURE · PokerNow markup · no live game</div>
 <script>
 const cardMarkup=(c,i=0,med=false)=>`<div class="card-container ${c?'flipped card-'+c[1]:''} ${med?'med card-p'+(i+1):'big'}"><div class="card-flipper"><div class="front"></div><div class="card">${c?`<span class="value">${c[0]==='T'?'10':c[0]}</span><span class="suit">${c[1]}</span>`:''}</div></div></div>`;
@@ -23,7 +23,7 @@ for(const [seat,id,name,hole] of [[1,'yBVkcZtgdn','Atlas Test',['Qh','5h']],[2,'
 }
 // A full ring: seven players who have folded take seats 4-10, so the seats around the table are filled while the pot stays heads-up.
 for(let seat=4;seat<=10;seat++){const el=document.createElement('div');el.className=`table-player table-player-${seat} fold`;el.style.display='none';el.innerHTML=`<div class="table-player-cards"></div><div class="table-player-infos-ctn"><div class="infos-ctn-container"><div class="table-player-name"><span><a href="/players/seat${seat}">Seat ${seat}</a></span></div><p class="table-player-stack"><span class="chips-value"><span class="normal-value">2000</span></span></p></div></div>`;seats.append(el);players[seat]=el;}
-const S={hand:6,board:['8h','9d','8s'],turn:true,folded:false,three:false,full:false,omaha:false,bet:0,long:false,paused:false};
+const S={hand:6,board:['8h','9d','8s'],turn:true,folded:false,three:false,full:false,omaha:false,bet:0,long:false,paused:false,raise:false};
 const PRESETS={flop:{hand:6,board:['8h','9d','8s'],bet:0},turn:{hand:7,board:['8h','9d','8s','Ah'],bet:0},river:{hand:8,board:['8h','9d','8s','Ah','2h'],bet:0},bet:{hand:9,board:['8h','9d','8s','Ah','2h'],bet:30},preflop:{hand:10,board:[],bet:20,heroBet:10,pot:30},multi:{hand:11,board:['8h','9d','8s'],bet:0,three:true,pot:60},ahead:{hand:12,board:['8h','9d','8s'],bet:30}};
 function apply(){
   document.documentElement.setAttribute('data-atlas-hand-number',String(S.hand));
@@ -44,13 +44,19 @@ function apply(){
   // PokerNow floats "Your turn" and the extra-time button above its buttons, outside their box.
   const decide=document.querySelector('.game-decisions-ctn');decide.querySelectorAll('.action-signal,.suspended-action').forEach(e=>e.remove());
   if(labels.length)decide.insertAdjacentHTML('afterbegin','<p class="action-signal suspended">Your turn</p><button class="button-1 dark-gray suspended-action" type="button">Extra time</button>');
+  // Raising swaps the buttons for PokerNow's raise panel: preset sizes, a slider, then Raise and Back.
+  decide.querySelector('.raise-controller-form')?.remove();
+  if(labels.length&&S.raise){
+    document.querySelector('.action-buttons').innerHTML='';
+    decide.insertAdjacentHTML('beforeend',`<form class="raise-controller-form"><div class="raise-controller"><div class="default-bet-buttons">${['Min Raise','1/2 Pot','3/4 Pot','Pot','All In'].map(l=>`<button type="button" class="button-1 default-bet-button">${l}</button>`).join('')}</div><div class="slider"><button type="button" class="control-button decrease">-</button><input class="slider-control" type="range" min="40" max="1980" value="60"><button type="button" class="control-button increase">+</button></div></div><div class="action-buttons"><input type="submit" class="button-1 green" value="Raise"><button type="button" class="button-1 gray">Back</button></div></form>`);
+  }
 }
 window.__qa={state:S,apply,set(next){Object.assign(S,next);apply();return {...S};},preset(name){Object.assign(S,{heroBet:0,pot:undefined},PRESETS[name]||{},{turn:true,folded:false});apply();return {...S};}};
 document.getElementById('qa').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.id==='qa-toggle'){e.currentTarget.toggleAttribute('data-collapsed');return;}
   const k=b.dataset.qa;
-  if(PRESETS[k])__qa.preset(k);else if(k==='wait')__qa.set({turn:!S.turn});else if(k==='fold')__qa.set({folded:!S.folded});else if(k==='three')__qa.set({three:!S.three});else if(k==='full')__qa.set({full:!S.full});else if(k==='omaha')__qa.set({omaha:!S.omaha});else if(k==='long')__qa.set({long:!S.long});else if(k==='paused')__qa.set({paused:!S.paused});
+  if(PRESETS[k])__qa.preset(k);else if(k==='wait')__qa.set({turn:!S.turn});else if(k==='fold')__qa.set({folded:!S.folded});else if(k==='three')__qa.set({three:!S.three});else if(k==='full')__qa.set({full:!S.full});else if(k==='omaha')__qa.set({omaha:!S.omaha});else if(k==='long')__qa.set({long:!S.long});else if(k==='paused')__qa.set({paused:!S.paused});else if(k==='raise')__qa.set({raise:!S.raise});
   window.__atlasPreview?.forcePoll?.();
 });
 if(new URLSearchParams(location.search).has('clean'))document.documentElement.setAttribute('data-clean','');

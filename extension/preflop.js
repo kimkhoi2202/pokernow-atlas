@@ -1,13 +1,19 @@
 /* Preflop advice from charts, never presented as a live solve.
  * - Heads-up: the 50bb starting chart, and the shove-or-fold equilibrium (computed by
  *   scripts/build-preflop.mjs) at 15 big blinds or fewer.
- * - Three or more players: standard opening ranges by seat and simple 3-bet, 4-bet and 5-bet ranges.
- * - Facing an all-in: equity against the shover's likely range, compared with the price.
+ * - Three or more players: standard opening ranges by seat and simple 3-bet, 4-bet and 5-bet ranges; opens are
+ *   2 big blinds at 25 or fewer, 2.2 at 40 or fewer, 2.5 deeper. At 15 big blinds or fewer, a first-in spot uses the
+ *   shove-or-fold equilibrium for the number of players behind (scripts/build-pushfold.mjs).
+ * - Facing an all-in: equity against the shover's likely range (their equilibrium shoving range when short),
+ *   compared with the price.
+ * - Raises the charts do not list (a raise after you limped, a 4-bet or 5-bet you did not take part in): equity
+ *   against the raiser's chart range, compared with the price, with a re-raise all-in only for the strongest hands.
  * Spots the charts do not cover return null so the caller can fall back to the Simple guide. */
 (function(root){
   'use strict';
   const D=typeof module!=='undefined'?require('./preflop-data.js'):root.AtlasPreflopData;
   const H=typeof module!=='undefined'?require('./history-core.js'):root.AtlasHistory;
+  const PF=typeof module!=='undefined'?require('./pushfold-data.js'):root.AtlasPushFold;
   const R='AKQJT98765432',chip=n=>Math.round(n*100);
   const index=new Map(D.classes.map((c,i)=>[c,i]));
 
@@ -62,6 +68,22 @@
     const hero=classOf(hole);let num=0,den=0;
     for(const v of range){const n=liveCombos(v,hole);if(!n)continue;num+=n*classEquity(hero,v);den+=n;}
     return den?num/den:null;
+  }
+
+  // Equity against a range given as a share per class (0 to 1), such as a mixed shoving range.
+  function equityVsShares(hole,shares){
+    const hero=classOf(hole);let num=0,den=0;
+    D.classes.forEach((v,i)=>{const f=shares[i];if(!f)return;const n=liveCombos(v,hole)*f;if(!n)return;num+=n*classEquity(hero,v);den+=n;});
+    return den?num/den:null;
+  }
+  /* The shove-or-fold equilibrium with `behind` players still to act, at `depth` big blinds (between the computed
+     depths, the shares are interpolated). Returns a share per class, or null when the data is missing. */
+  function pushShares(behind,depth){
+    if(!PF?.behind)return null;
+    const ds=PF.depths,b=Math.min(8,Math.max(1,behind)),x=Math.min(ds.at(-1),Math.max(ds[0],depth));
+    const hi=ds.findIndex(d=>d>=x),lo=Math.max(0,hi-(ds[hi]===x?0:1)),t=ds[hi]===ds[lo]?0:(x-ds[lo])/(ds[hi]-ds[lo]);
+    const a=PF.behind[ds[lo]][b-1],c=PF.behind[ds[hi]][b-1];
+    return Array.from({length:169},(_,i)=>((a.charCodeAt(i)-48)*(1-t)+(c.charCodeAt(i)-48)*t)/40);
   }
 
   /* ---------- Charts (starting points, not solved for the table) ---------- */
@@ -142,6 +164,18 @@
     const allin={kind:'allin',amount:heroTotal},fold={kind:toCall>0?'fold':'check',amount:0},call={kind:toCall>0?'call':'check',amount:0};
     const out=(chart,action,why,extra={})=>({supported:true,method:'chart',chart,depth:effBB,why,choices:[{...action,amount:chip(action.amount),frequency:1,ev:0}],converged:true,...extra});
     const inRange=(text,label)=>R_(text).has(cls)?{label,share:share(R_(text))}:null;
+    // The chart's play for every starting hand, for the Model tray's grid: a class takes the first listed play whose
+    // range holds it, otherwise the last play. mixed() gives a shove-or-fold chart's shares; rangeOf() an opponent's range.
+    const grid=list=>{const sets=list.map(([,t])=>t==null?null:t instanceof Set?t:R_(t));return {actions:list.map(([kind])=>({kind,amount:0})),strategy:D.classes.map(c=>{let k=sets.findIndex(x=>x&&x.has(c));if(k<0)k=list.length-1;return list.map((_,i)=>i===k?1:0);})};};
+    const mixed=(kinds,shares)=>({actions:kinds.map(kind=>({kind,amount:0})),strategy:shares.map(f=>[Math.round(f*1000)/1000,Math.round((1-f)*1000)/1000])});
+    const rangeOf=(label,range)=>({label,weights:Array.isArray(range)?range.map(x=>Math.round(x*1000)/1000):D.classes.map(c=>range.has(c)?1:0)});
+    const shares=code=>D.classes.map(c=>level(code,c));
+    // Equity against the raiser's range, compared with the price; an all-in re-raise only with the strongest hands.
+    const priced=(range,what,jamText)=>{
+      const e=equityVs(hole,range),need=toCall/(pot+toCall),jam=R_(jamText).has(cls);
+      const action=jam?allin:e!==null&&e>=need?call:fold;
+      return out(`Range and price: ${what}`,action,`${cls} has ${pct(e||0)} equity against ${what} and needs ${pct(need)} to call${jam?'; it is strong enough to go all-in':''}.`,{equity:e,needed:need,range:rangeOf(what,range)});
+    };
     const pct=x=>Math.round(x*100)+'%';
     const facing=a=>sc.ring.find(p=>p.id===a.playerId);
 
@@ -153,14 +187,22 @@
         const l=pushFold(effBB),f=level(l.call,cls);
         return {supported:true,method:'chart',chart:`Shove-or-fold equilibrium, ${l.s} big blinds`,depth:effBB,
           why:`At ${l.s} big blinds the big blind calls a shove with ${cls} ${f>=.995?'every time':f<=.005?'never':pct(f)+' of the time'}.`,
-          choices:[{kind:'call',amount:0,frequency:f,ev:0},{kind:'fold',amount:0,frequency:1-f,ev:0}].filter(c=>c.frequency>0),converged:true};
+          choices:[{kind:'call',amount:0,frequency:f,ev:0},{kind:'fold',amount:0,frequency:1-f,ev:0}].filter(c=>c.frequency>0),converged:true,grid:mixed(['call','fold'],shares(l.call))};
       }
       if(n===2)[range,source]=k===1?[[...index.keys()].filter(c=>level(pushFold(20).push,c)>=.5).join(','),'the 20-big-blind shoving range (deeper shoves are usually tighter)']:k===2?[HU.threeBet,'the heads-up 3-bet range']:[HU.vs3betAllin,'the heads-up 4-bet range'];
-      else if(k===1)[range,source]=[FULL.open[TIGHTER[seatChart(sc.pos(shover),sc.name(shover)==='SB')]],'a tight opening range for that seat'];
+      else if(k===1){
+        const shoveBB=(raises[0].amount||0)/bb,shares=shoveBB<=15.25&&!sc.limpers.length?pushShares(sc.pos(shover),Math.min(effBB,shoveBB)):null;
+        if(shares){
+          const e=equityVsShares(hole,shares),need=toCall/(pot+toCall),round=Math.round(Math.min(15,Math.max(4,Math.min(effBB,shoveBB)))*2)/2;
+          return out(`Shove-or-fold equilibrium, ${round} big blinds`,e>=need?call:fold,
+            `${cls} has ${pct(e)} equity against the equilibrium shoving range for that seat at ${round} big blinds and needs ${pct(need)} to call.`,{equity:e,needed:need,range:rangeOf('the shoving range',shares)});
+        }
+        [range,source]=[FULL.open[TIGHTER[seatChart(sc.pos(shover),sc.name(shover)==='SB')]],'a tight opening range for that seat'];
+      }
       else [range,source]=k===2?[FULL.shove.three,'a typical 3-bet shoving range']:[FULL.shove.four,'a typical 4-bet or 5-bet shoving range'];
       const e=equityVs(hole,R_(range)),need=toCall/(pot+toCall);
       return out('Facing an all-in: equity against a typical range',e>=need?call:fold,
-        `${cls} has ${pct(e)} equity against ${source} and needs ${pct(need)} to call.`,{equity:e,needed:need});
+        `${cls} has ${pct(e)} equity against ${source} and needs ${pct(need)} to call.`,{equity:e,needed:need,range:rangeOf(source,R_(range))});
     }
 
     if(n===2){
@@ -170,31 +212,35 @@
           const l=pushFold(effBB),f=level(l.push,cls);
           return {supported:true,method:'chart',chart:`Shove-or-fold equilibrium, ${l.s} big blinds`,depth:effBB,
             why:`At ${l.s} big blinds the small blind shoves ${cls} ${f>=.995?'every time':f<=.005?'never':pct(f)+' of the time'} and folds otherwise.`,
-            choices:[{kind:'allin',amount:chip(heroTotal),frequency:f,ev:0},{kind:'fold',amount:0,frequency:1-f,ev:0}].filter(c=>c.frequency>0),converged:true};
+            choices:[{kind:'allin',amount:chip(heroTotal),frequency:f,ev:0},{kind:'fold',amount:0,frequency:1-f,ev:0}].filter(c=>c.frequency>0),converged:true,grid:mixed(['allin','fold'],shares(l.push))};
         }
         const hit=inRange(HU.open,'opening range');
-        return out('Heads-up chart, 50 big blinds',hit?raiseTo((effBB>30?2.5:2)*bb):fold,hit?`${cls} is in the small blind's opening range (${pct(hit.share)} of hands).`:`${cls} is outside the small blind's opening range.`);
+        return out('Heads-up chart, 50 big blinds',hit?raiseTo((effBB>30?2.5:2)*bb):fold,hit?`${cls} is in the small blind's opening range (${pct(hit.share)} of hands).`:`${cls} is outside the small blind's opening range.`,{grid:grid([['raise',HU.open],['fold']])});
       }
       if(!sb&&!raises.length){
         const hit=inRange(HU.vsLimp,'raise over a limp');
-        return out('Heads-up chart, 50 big blinds',hit?(effBB<=15.25?allin:raiseTo(4*bb)):call,hit?`${cls} is in the big blind's raising range over a limp (${pct(hit.share)} of hands).`:`${cls} checks behind the limp.`);
+        return out('Heads-up chart, 50 big blinds',hit?(effBB<=15.25?allin:raiseTo(4*bb)):call,hit?`${cls} is in the big blind's raising range over a limp (${pct(hit.share)} of hands).`:`${cls} checks behind the limp.`,{grid:grid([['raise',HU.vsLimp],['check']])});
       }
       if(!sb&&raises.length===1){
-        const size=open.amount/bb,three=inRange(HU.threeBet,'3-bet');
-        if(three)return out('Heads-up chart, 50 big blinds',effBB<=25.25?allin:raiseTo(4*open.amount),`${cls} is in the big blind's 3-bet range (${pct(three.share)} of hands).`);
-        const folds=size<=2.25?HU.foldVsMin:HU.foldVsLarger,defend=!R_(folds).has(cls);
-        return out('Heads-up chart, 50 big blinds',defend?call:fold,`Against a ${size.toFixed(1)}× open the big blind ${defend?'defends':'folds'} ${cls}${size>3?'. The chart covers opens up to 3×; larger ones call tighter.':'.'}`);
+        const size=open.amount/bb,three=inRange(HU.threeBet,'3-bet'),folds=size<=2.25?HU.foldVsMin:HU.foldVsLarger;
+        const g={grid:grid([['raise',HU.threeBet],['fold',folds],['call']])};g.grid.actions.push(g.grid.actions.splice(1,1)[0]);g.grid.strategy=g.grid.strategy.map(([r,f,c])=>[r,c,f]);
+        if(three)return out('Heads-up chart, 50 big blinds',effBB<=25.25?allin:raiseTo(4*open.amount),`${cls} is in the big blind's 3-bet range (${pct(three.share)} of hands).`,g);
+        const defend=!R_(folds).has(cls);
+        return out('Heads-up chart, 50 big blinds',defend?call:fold,`Against a ${size.toFixed(1)}× open the big blind ${defend?'defends':'folds'} ${cls}${size>3?'. The chart covers opens up to 3×; larger ones call tighter.':'.'}`,g);
       }
       if(sb&&raises.length===2&&sc.heroRaised){
         const four=inRange(HU.vs3betAllin,'4-bet'),flat=inRange(HU.vs3betCall,'call');
         return out('Heads-up chart, 50 big blinds',four?(effBB>60?raiseTo(2.2*raises[1].amount):allin):flat?call:fold,
-          four?`${cls} is in the small blind's 4-bet range (${pct(four.share)} of hands).`:flat?`${cls} calls the 3-bet.`:`${cls} folds to the 3-bet.`);
+          four?`${cls} is in the small blind's 4-bet range (${pct(four.share)} of hands).`:flat?`${cls} calls the 3-bet.`:`${cls} folds to the 3-bet.`,{grid:grid([['raise',HU.vs3betAllin],['call',HU.vs3betCall],['fold']])});
       }
       if(!sb&&raises.length===3&&sc.heroRaised){
         const five=inRange(HU.fiveBet,'5-bet');
-        return out('Heads-up chart, 50 big blinds',five?allin:fold,five?`${cls} 5-bets all-in.`:`${cls} folds to the 4-bet.`);
+        return out('Heads-up chart, 50 big blinds',five?allin:fold,five?`${cls} 5-bets all-in.`:`${cls} folds to the 4-bet.`,{grid:grid([['allin',HU.fiveBet],['fold']])});
       }
-      return null; // e.g. a limp followed by a raise
+      // A raise after you limped: equity against the big blind's raising range, compared with the price.
+      if(sb&&raises.length===1&&sc.limpers.includes(sc.hero.id))return priced(R_(HU.vsLimp),'the big blind’s raise over a limp',HU.vs3betAllin);
+      if(raises.length>=4)return out('Heads-up chart, 50 big blinds',R_(HU.fiveBet).has(cls)?allin:fold,R_(HU.fiveBet).has(cls)?`${cls} goes all-in against a 5-bet.`:`${cls} folds to a 5-bet.`,{grid:grid([['allin',HU.fiveBet],['fold']])});
+      return null;
     }
 
     // Three or more players.
@@ -202,15 +248,25 @@
     if(!raises.length){
       if(!sc.limpers.length){
         const chart=seatChart(sc.behind,pos==='SB');
-        if(effBB<=15.25){const hit=inRange(FULL.open[TIGHTER[chart]],'short-stack shove');
-          return out(`Full-table chart, ${LABEL[chart]} (short stack)`,hit?allin:fold,hit?`With ${depth} big blinds, ${cls} shoves from the ${LABEL[chart]} (a tighter range than a normal open).`:`With ${depth} big blinds, ${cls} folds from the ${LABEL[chart]}.`);}
-        const hit=inRange(FULL.open[chart],'open');
-        return out(`Full-table chart, ${LABEL[chart]} open`,hit?raiseTo((pos==='SB'?3:2.5)*bb):fold,hit?`${cls} is in the ${LABEL[chart]} opening range (${pct(hit.share)} of hands).`:`${cls} is outside the ${LABEL[chart]} opening range.`);
+        if(effBB<=15.25){
+          const shares=pushShares(sc.behind,effBB);
+          if(shares){
+            const f=shares[index.get(cls)],round=Math.round(Math.min(15,Math.max(4,effBB))*2)/2,who=sc.behind===1?'the big blind':`${sc.behind} players`;
+            return {supported:true,method:'chart',chart:`Shove-or-fold equilibrium, ${round} big blinds, ${who} behind`,depth:effBB,
+              why:`At ${round} big blinds with ${who} still to act, ${cls} shoves ${f>=.995?'every time':f<=.005?'never':pct(f)+' of the time'} and folds otherwise.`,
+              choices:[{kind:'allin',amount:chip(heroTotal),frequency:f,ev:0},{kind:toCall>0?'fold':'check',amount:0,frequency:1-f,ev:0}].filter(c=>c.frequency>0),converged:true,grid:mixed(['allin','fold'],shares)};
+          }
+          const hit=inRange(FULL.open[TIGHTER[chart]],'short-stack shove');
+          return out(`Full-table chart, ${LABEL[chart]} (short stack)`,hit?allin:fold,hit?`With ${depth} big blinds, ${cls} shoves from the ${LABEL[chart]} (a tighter range than a normal open).`:`With ${depth} big blinds, ${cls} folds from the ${LABEL[chart]}.`,{grid:grid([['allin',FULL.open[TIGHTER[chart]]],['fold']])});
+        }
+        // Opens shrink as stacks get shorter: 2 big blinds at 25 or fewer, 2.2 at 40 or fewer, 2.5 deeper (3 from the small blind).
+        const hit=inRange(FULL.open[chart],'open'),size=pos==='SB'?(effBB<=25?2.5:3):effBB<=25?2:effBB<=40?2.2:2.5;
+        return out(`Full-table chart, ${LABEL[chart]} open`,hit?raiseTo(size*bb):fold,hit?`${cls} is in the ${LABEL[chart]} opening range (${pct(hit.share)} of hands); with ${depth} big blinds the open is ${size} big blinds.`:`${cls} is outside the ${LABEL[chart]} opening range.`,{grid:grid([['raise',FULL.open[chart]],['fold']])});
       }
       const chart=pos==='BB'?'early':pos==='SB'?'middle':TIGHTER[seatChart(sc.behind,false)],hit=inRange(FULL.open[chart],'raise over limpers');
       const to=(3+sc.limpers.length+(ip?0:1))*bb;
       return out('Full-table chart, raising over limpers',hit?raiseTo(to):fold,
-        hit?`${cls} raises over ${sc.limpers.length===1?'a limper':sc.limpers.length+' limpers'} (a range one step tighter than an open).`:`${cls} ${pos==='BB'?'checks':'folds'} behind the ${sc.limpers.length===1?'limper':'limpers'}.`);
+        hit?`${cls} raises over ${sc.limpers.length===1?'a limper':sc.limpers.length+' limpers'} (a range one step tighter than an open).`:`${cls} ${pos==='BB'?'checks':'folds'} behind the ${sc.limpers.length===1?'limper':'limpers'}.`,{grid:grid([['raise',FULL.open[chart]],[pos==='BB'?'check':'fold']])});
     }
     const opener=facing(raises[0]),late=sc.pos(opener)<=3;
     if(raises.length===1&&!sc.heroRaised){
@@ -221,23 +277,103 @@
       const flat=flatList&&inRange(flatList,'call');
       const what=sc.callers?'an open and a call':`a ${late?'late':'early'} open`;
       return out(`Full-table chart, facing ${what}`,three?raiseTo(multiplier*raises[0].amount):flat?call:fold,
-        three?`${cls} 3-bets against ${what} (${pct(three.share)} of hands).`:flat?`${cls} calls against ${what}.`:`${cls} folds against ${what}.`);
+        three?`${cls} 3-bets against ${what} (${pct(three.share)} of hands).`:flat?`${cls} calls against ${what}.`:`${cls} folds against ${what}.`,{grid:grid([['raise',ctx.threeBet],['call',flatList||null],['fold']])});
     }
     if(raises.length===2&&sc.heroRaised&&raises[0].playerId===sc.hero.id){
       const inPos=sc.ipVs(facing(raises[1])),four=inRange(FULL.vs3bet.fourBet,'4-bet'),flat=inRange(FULL.vs3bet.call,'call')||(inPos&&inRange(FULL.vs3bet.callInPosition,'call'));
       return out('Full-table chart, facing a 3-bet',four?raiseTo((inPos?2.2:2.5)*raises[1].amount):flat?call:fold,
-        four?`${cls} 4-bets.`:flat?`${cls} calls the 3-bet${inPos?' in position':''}.`:`${cls} folds to the 3-bet.`);
+        four?`${cls} 4-bets.`:flat?`${cls} calls the 3-bet${inPos?' in position':''}.`:`${cls} folds to the 3-bet.`,{grid:grid([['raise',FULL.vs3bet.fourBet],['call',FULL.vs3bet.call+(inPos?', '+FULL.vs3bet.callInPosition:'')],['fold']])});
     }
     if(raises.length===2&&!sc.heroRaised){
       const four=inRange(FULL.cold4bet,'4-bet');
-      return out('Full-table chart, facing an open and a 3-bet',four?raiseTo(2.3*raises[1].amount):fold,four?`${cls} 4-bets.`:`${cls} folds; only the strongest hands continue against a 3-bet from another player.`);
+      return out('Full-table chart, facing an open and a 3-bet',four?raiseTo(2.3*raises[1].amount):fold,four?`${cls} 4-bets.`:`${cls} folds; only the strongest hands continue against a 3-bet from another player.`,{grid:grid([['raise',FULL.cold4bet],['fold']])});
     }
     if(raises.length===3&&sc.heroRaised){
       const short=effBB<=60,jam=inRange(short?FULL.vs4bet.allinShort:FULL.vs4bet.allin,'5-bet'),flat=!short&&sc.ipVs(facing(raises[2]))&&inRange(FULL.vs4bet.call,'call');
-      return out('Full-table chart, facing a 4-bet',jam?allin:flat?call:fold,jam?`${cls} 5-bets all-in.`:flat?`${cls} calls the 4-bet in position.`:`${cls} folds to the 4-bet.`);
+      return out('Full-table chart, facing a 4-bet',jam?allin:flat?call:fold,jam?`${cls} 5-bets all-in.`:flat?`${cls} calls the 4-bet in position.`:`${cls} folds to the 4-bet.`,{grid:grid([['allin',short?FULL.vs4bet.allinShort:FULL.vs4bet.allin],['call',!short&&sc.ipVs(facing(raises[2]))?FULL.vs4bet.call:null],['fold']])});
+    }
+    // A 4-bet or more between other players: only the very top continues, all-in.
+    if(raises.length>=3){
+      const jam=inRange(FULL.vs4bet.allin,'5-bet');
+      return out(`Full-table chart, facing ${raises.length===3?'a 4-bet':'a 5-bet'}`,jam?allin:fold,jam?`${cls} goes all-in; only the strongest hands continue after this many raises.`:`${cls} folds; only the strongest hands continue after this many raises.`,{grid:grid([['allin',FULL.vs4bet.allin],['fold']])});
     }
     return null;
   }
-  const api={classOf,parse,share,classEquity,equityVs,advise,scene,charts:{HU,FULL}};
+  /* ---------- Ranges for the models after the flop ----------
+   * Each player's range starts from the chart range for their seat and their preflop line (an open from the
+   * cutoff, a big-blind call against a button open, a 3-bet, a call of a 3-bet…). decision-core then widens or
+   * narrows it to how loosely that player has played at this table. Lines the charts do not describe return null
+   * and keep the earlier estimate from statistics alone. */
+  const ALL=new Set(D.classes);
+  const minus=(a,b)=>new Set([...a].filter(c=>!b.has(c)));
+  const union=(...sets)=>new Set(sets.flatMap(x=>[...x]));
+  // Starting-hand classes from strongest to weakest by all-in equity against a random hand (Atlas's own table).
+  const STRONGEST=D.classes.map(c=>{let num=0,den=0;for(const d of D.classes){const w=combosIn(d);num+=w*classEquity(c,d);den+=w;}return [c,num/den];}).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
+  // Widen with the strongest hands not yet in the range (never ones that would have taken a stronger line), or
+  // narrow by dropping the weakest, until the range holds about `target` of all hands.
+  function resize(set,target,exclude=null){
+    const out=new Set(set);let w=share(out);
+    if(target<w){for(let i=STRONGEST.length-1;i>=0&&w>target&&out.size>1;i--){const c=STRONGEST[i];if(out.has(c)){out.delete(c);w-=combosIn(c)/1326;}}}
+    else for(const c of STRONGEST){if(w>=target)break;if(!out.has(c)&&!exclude?.has(c)){out.add(c);w+=combosIn(c)/1326;}}
+    return out;
+  }
+  function seating(parsed){
+    const dealer=parsed.rawEntries?.[0]?.msg.match(/dealer: ".*? @ ([^"]+)"/)?.[1];
+    const seats=[...parsed.players].sort((a,b)=>a.seat-b.seat),d=seats.findIndex(p=>p.id===dealer);
+    if(d<0)return null;
+    const ring=[...seats.slice(d),...seats.slice(0,d)],n=ring.length,order=n===2?ring:[...ring.slice(3),...ring.slice(0,3)];
+    const name=p=>{const i=ring.indexOf(p);return n===2?(i?'BB':'SB'):i===0?'BTN':i===1?'SB':i===2?'BB':i===n-1?'CO':i===n-2&&n>=6?'HJ':'EP';};
+    return {ring,order,n,name,behind:p=>order.length-1-order.indexOf(p),post:p=>(ring.indexOf(p)-1+n)%n,of:id=>ring.find(p=>p.id===id)};
+  }
+  function lineRange(parsed,id){
+    const s=parsed&&seating(parsed),me=s?.of(id);if(!me)return null;
+    const acts=parsed.actions.filter(a=>a.street==='preflop'&&['calls','raises to','folds','checks'].includes(a.kind));
+    const mine=acts.filter(a=>a.playerId===id);if(!mine.length||mine.some(a=>a.kind==='folds'))return null;
+    const raises=acts.filter(a=>a.kind==='raises to'),last=raises.filter(a=>a.playerId===id).at(-1),k=last?raises.indexOf(last)+1:0;
+    const reRaised=!!last&&acts.slice(acts.indexOf(last)+1).some(a=>a.kind==='raises to');
+    const pos=s.name(me),at=a=>acts.indexOf(a);
+    const out=(set,label,exclude=null)=>({classes:set,width:share(set),label,exclude});
+    const r=t=>R_(t);
+    if(s.n===2){
+      const bb=parsed.actions.find(a=>a.kind==='posts a big blind of')?.amount||1;
+      if(k===1)return reRaised?out(r(HU.vs3betCall),'small-blind open, then called a 3-bet',r(HU.vs3betAllin)):out(r(HU.open),'small-blind open');
+      if(k===2)return reRaised?out(r(HU.fiveBet),'3-bet, then called a 4-bet'):out(r(HU.threeBet),'big-blind 3-bet');
+      if(k===3)return out(r(HU.vs3betAllin),'small-blind 4-bet');
+      if(k>=4)return out(r(HU.fiveBet),'5-bet');
+      const call=mine.find(a=>a.kind==='calls');
+      if(pos==='SB'&&call&&!raises.some(x=>at(x)<at(call)))return out(minus(r(HU.open),r(HU.threeBet)),'small-blind limp',r(HU.threeBet));
+      if(pos==='BB'&&!call)return out(minus(ALL,r(HU.vsLimp)),'big-blind check behind a limp',r(HU.vsLimp));
+      if(pos==='BB'&&call&&raises[0]){const size=raises[0].amount/bb;return out(minus(minus(ALL,r(HU.threeBet)),r(size<=2.25?HU.foldVsMin:HU.foldVsLarger)),'big-blind call against an open',r(HU.threeBet));}
+      return null;
+    }
+    const chartFor=p=>seatChart(s.behind(p),s.name(p)==='SB');
+    const context=(callerPos,opener,callers)=>{const late=s.behind(opener)<=3;return {late,ctx:callers?FULL.squeeze:callerPos==='BB'?(late?FULL.bbVsLate:FULL.bbVsEarly):callerPos==='SB'?(late?FULL.sbVsLate:FULL.sbVsEarly):late?FULL.ipVsLate:FULL.ipVsEarly};};
+    if(k===1){
+      const limped=acts.some(a=>a.kind==='calls'&&at(a)<at(last)),chart=chartFor(me),open=r(FULL.open[limped?TIGHTER[chart]:chart]);
+      if(!reRaised)return out(open,`${LABEL[chart]} ${limped?'raise over limpers':'open'}`);
+      const three=s.of(raises[1].playerId),ip=s.post(me)>s.post(three);
+      return out(r(FULL.vs3bet.call+(ip?', '+FULL.vs3bet.callInPosition:'')),`${LABEL[chart]} open, then called a 3-bet`,r(FULL.vs3bet.fourBet));
+    }
+    if(k===2){
+      const opener=s.of(raises[0].playerId),callers=acts.slice(at(raises[0])+1,at(last)).filter(a=>a.kind==='calls').length,{late,ctx}=context(pos,opener,callers);
+      if(!reRaised)return out(r(ctx.threeBet),callers?'squeeze against an open and a call':`3-bet against a ${late?'late':'early'} open`);
+      return out(r(FULL.vs4bet.call),'3-bet, then called a 4-bet',r(FULL.vs4bet.allin));
+    }
+    if(k===3)return raises[0].playerId===id?out(r(FULL.vs3bet.fourBet),'4-bet after a 3-bet'):out(r(FULL.cold4bet),'cold 4-bet');
+    if(k>=4)return out(r(FULL.vs4bet.allin),'5-bet');
+    const call=mine.find(a=>a.kind==='calls');
+    if(!call)return pos==='BB'?out(minus(ALL,r(FULL.open.early)),'big-blind check',r(FULL.open.early)):null;
+    const before=raises.filter(x=>at(x)<at(call));
+    // A limp: hands a player enters with but would not raise, so few premiums.
+    if(!before.length)return out(minus(r(FULL.open.button),r(FULL.open.early)),'limp',r(FULL.open.early));
+    if(before.length===1){
+      const opener=s.of(before[0].playerId),callers=acts.slice(at(before[0])+1,at(call)).filter(a=>a.kind==='calls').length,{late,ctx}=context(pos,opener,callers);
+      const wide=ctx===FULL.squeeze?['BTN','BB']:ctx===FULL.ipVsLate?['BTN']:['BTN','CO','BB'];
+      const flat=pos==='SB'&&ctx!==FULL.squeeze?(late?FULL.ipVsLate.call:FULL.ipVsEarly.call):wide.includes(pos)||!ctx.callTight?ctx.call:ctx.callTight;
+      return out(r(flat),`${pos==='BB'?'big-blind ':pos==='SB'?'small-blind ':''}call against ${callers?'an open and a call':`a ${late?'late':'early'} open`}`,r(ctx.threeBet));
+    }
+    return out(r(FULL.vs3bet.call),'call against a 3-bet',r(FULL.vs3bet.fourBet));
+  }
+  const api={classOf,parse,share,classEquity,equityVs,advise,scene,lineRange,resize,seating,STRONGEST,charts:{HU,FULL}};
   if(typeof module!=='undefined')module.exports=api;else root.AtlasPreflop=api;
 })(globalThis);

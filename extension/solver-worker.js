@@ -15,7 +15,9 @@ self.onmessage=async({data})=>{
     }
     gap=solver.gap();
     const choices=JSON.parse(solver.finish());
-    self.postMessage({ok:true,result:{choices,gap:gap/100,gapPercent:gap/data.input.pot*100,converged:gap<=target,iterations,memory,elapsedMs:performance.now()-started,engine:'postflop-solver@9d1509f',input:data.input}});
+    // Every hand's strategy and both ranges at this decision, for the Model tray's grid.
+    let grid=null;try{grid=JSON.parse(solver.grid());}catch{}
+    self.postMessage({ok:true,result:{choices,grid,gap:gap/100,gapPercent:gap/data.input.pot*100,converged:gap<=target,iterations,memory,elapsedMs:performance.now()-started,engine:'postflop-solver@9d1509f',input:data.input}});
   }catch(error){self.postMessage({ok:false,error:String(error.message||error)});}
   finally{solver?.free();}
 };

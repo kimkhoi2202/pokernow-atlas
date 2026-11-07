@@ -19,10 +19,11 @@ top = Path('PokerNow Atlas')
 GUIDE = f"""# PokerNow Atlas {version}
 
 Atlas tracks your PokerNow hands and recommends a play whenever it is your turn, saying how it got there:
-- Chart: preflop starting charts (heads-up and full tables), with exact raise sizes.
+- Chart: preflop starting charts (heads-up and full tables, shove-or-fold when short), with exact raise sizes.
 - Complex: a solved strategy for heads-up spots after the flop.
+- Multiway: with three or more players, the average chips of each play against every player's likely hands.
 - Simple: your equity against the other players' likely hands, compared with the price to call.
-Atlas never bets for you.
+The Model tray shows it all on a 13×13 grid of starting hands. Atlas never bets for you.
 
 ## Install
 
@@ -32,11 +33,14 @@ Atlas never bets for you.
 4. Open or reload a PokerNow game. The Atlas button appears under PokerNow's sound, pause and stop buttons.
 
 To update to a newer copy, replace the folder's files and press **Reload** on Atlas in chrome://extensions.
-Do not press Remove: that deletes your recorded hands.
+Do not press Remove: that deletes your recorded hands. If you use the Mac helper, run its install again (below).
 
 ## What it does
 
 - Records every hand you play into this Chrome profile. The toolbar icon opens the journal.
+- Catches up with PokerNow's hand log by itself; there is nothing to press.
+- Keeps an error log (no cards in it) in **Settings → Error log**; with the Mac helper it is also written to
+  `~/Library/Logs/Atlas Helper/atlas.log`, which Console.app can open.
 
 ## Cloud backup (shared archive)
 
@@ -47,13 +51,15 @@ Khoi sends you the recording file privately (not by email or a public link). The
 3. Enter your **Username**.
 
 Until then, hands stay in this Chrome only and the journal says "Cloud connection not configured".
-- Recommendations come from a real solver running on your computer, using ranges estimated from the
-  hands seen at the table. They are a model, not a guarantee. Atlas never bets for you.
+- Recommendations come from a real solver running on your computer, with each player's range starting from the
+  preflop chart for their seat and adjusted to the hands seen at the table. They are a model, not a guarantee.
+  Atlas never bets for you.
 
 ## Mac helper (optional, recommended)
 
-The helper is a small app that lets Atlas use more of your Mac: flop strategies, four bet sizes on the turn,
-and much faster solves. Chrome starts it by itself when needed; nothing stays running. Atlas works without it.
+The helper is a small app that lets Atlas use more of your Mac: flop strategies (two bet sizes), four bet sizes on
+the turn, much faster solves, and the error log on disk. Chrome starts it by itself when needed; nothing stays
+running. Atlas works without it. After updating Atlas, run the install again so the helper matches.
 
 Works on any Mac with macOS 11 (Big Sur) or later, Apple silicon or Intel, in Chrome, Edge, Brave, Chromium,
 Vivaldi or Arc. Windows and Linux are not supported yet; there Atlas uses its browser solver only.

@@ -31,7 +31,10 @@ test('never substitutes stale action logs or unsupported games with a recommenda
 test('history affects the estimated range, while hero hole cards do not construct it',()=>{
   const {state,entries}=fixture(),quiet={id:state.hero.id,hands:200,vpip:20,pfr:10},loose={...quiet,vpip:180,pfr:100};
   assert(D.estimatedRange(state.hero,quiet,H.derive({...h,rawEntries:entries}).actions).combos<D.estimatedRange(state.hero,loose,H.derive({...h,rawEntries:entries}).actions).combos);
-  const one=D.prepare(state,entries,{players:[]});state.hero.cards=['As','Ad'];const two=D.prepare(state,entries,{players:[]});assert.deepEqual(one.input.ranges,two.input.ranges);
+  const one=D.prepare(state,entries,{players:[]});state.hero.cards=['Jh','8h'];const two=D.prepare(state,entries,{players:[]});assert.deepEqual(one.input.ranges,two.input.ranges);
+  // A hand the estimate leaves out (aces never limp on the chart) joins at a small weight and changes nothing else.
+  state.hero.cards=['As','Ad'];const three=D.prepare(state,entries,{players:[]}),me=three.input.hero;
+  assert.equal(three.input.ranges[1-me],one.input.ranges[1-me]);assert.match(three.input.ranges[me],/,AdAs:0\.050$/);assert.equal(three.input.ranges[me].replace(',AdAs:0.050',''),one.input.ranges[me]);
 });
 test('heads-up priors are far wider than full-table priors until history takes over',()=>{
   const open=[{playerId:'sb',street:'preflop',kind:'raises to',board:[]},{playerId:'bb',street:'preflop',kind:'calls',board:[]}];
@@ -88,17 +91,19 @@ test('the Mac helper unlocks the flop with its own size menu; without it the bro
   const current={...h,snapshots:[{id:'s',yourTurn:true,at:123,hole:['Qh','5h'],players:[{id:h.heroId}],board:['8h','9d','8s']}]};
   const port=()=>{const on={};return {onMessage:{addListener:f=>on.msg=f},onDisconnect:{addListener:f=>on.dis=f},disconnect(){},
     postMessage(m){sent=m;on.msg({progress:{iterations:10}});on.msg({ok:true,result:{choices:[],engine:'postflop-solver@9d1509f · Mac helper, 12 threads',converged:true}});}};};
-  const make=helperUp=>{const context={Date,AtlasHistory:H,PokerAtlas:A,AtlasDecision:{prepare:(state,entries,stats,options)=>{prepared=options;return {supported:true,input:{pot:40},model:{street:['flop','turn','river'][state.board.length-3]}};},simple:()=>({supported:true,method:'simple'})},
+  const make=helperUp=>{const context={Date,setTimeout,clearTimeout,AtlasHistory:H,PokerAtlas:A,AtlasDecision:{prepare:(state,entries,stats,options)=>{prepared=options;return {supported:true,input:{pot:40},model:{street:['flop','turn','river'][state.board.length-3]}};},simple:()=>({supported:true,method:'simple'})},
     AtlasPreflop:{advise:()=>({supported:true,method:'chart'})},
-    chrome:{runtime:{sendNativeMessage:async()=>{if(!helperUp)throw new Error('Specified native messaging host not found.');return {ok:true,result:{threads:12}};},connectNative:port,lastError:null}}};
+    chrome:{runtime:{sendNativeMessage:async()=>{if(!helperUp)throw new Error('Specified native messaging host not found.');return {ok:true,result:{threads:12,version:helperUp===true?'1.2.0':helperUp}};},connectNative:port,lastError:null}}};
     vm.runInNewContext(readFileSync(require('node:path').join(__dirname,'../extension/solver-service.js'),'utf8'),context);return context;};
   const recorder={ready:Promise.resolve(),db:{all:async()=>[{data:current}],mutate:async()=>{}},queueFlush(){}};
   const up=make(true),out=await up.solveAtlasDecision(recorder,{record:current,snapshotIndex:0});
-  assert.equal(out.supported,true);assert.match(out.engine,/Mac helper/);assert.equal(prepared.betSizes,'50%');assert.equal(sent.timeMs,120000);
+  assert.equal(out.supported,true);assert.match(out.engine,/Mac helper/);assert.equal(prepared.betSizes,'33%, 75%');assert.equal(JSON.stringify(prepared.streets),'{"turn":["75%","a"],"river":["75%","a"]}');assert.equal(sent.timeMs,120000);
   // Sizes chosen in Settings are kept.
   await up.solveAtlasDecision(recorder,{record:current,snapshotIndex:0,options:{betSizes:'75%',raiseSizes:'3x'}});assert.equal(prepared.betSizes,'75%');
   // Preflop is the chart's job.
   assert.equal((await up.solveAtlasDecision(recorder,{record:{...current,snapshots:[{...current.snapshots[0],board:[]}]},snapshotIndex:0})).method,'chart');
+  // A helper from before 1.2.0 cannot take a separate menu for the later streets, so it keeps the one-size flop.
+  const old=make('1.1.0');await old.solveAtlasDecision(recorder,{record:current,snapshotIndex:0});assert.equal(prepared.betSizes,'50%');assert.equal(prepared.streets,undefined);
   prepared=null;const down=make(false),flop=await down.solveAtlasDecision(recorder,{record:current,snapshotIndex:0});
   assert.equal(prepared,null);assert.equal(flop.method,'simple');
 });
@@ -122,9 +127,9 @@ test('bet menus fit the Mac: four sizes on the river everywhere, on the turn and
   const recorder={ready:Promise.resolve(),db:{all:async()=>[{data:base}],mutate:async()=>{}},queueFlush(){}};
   const run=async(ctx,board)=>{prepared=null;const out=await ctx.solveAtlasDecision(recorder,{record:{...base,snapshots:[{...base.snapshots[0],board}]},snapshotIndex:0});return {out,sizes:prepared&&prepared.betSizes};};
   const flop=['8h','9d','8s'],turn=[...flop,'2c'],river=[...turn,'Kd'];
-  const strong=make(async()=>({ok:true,result:{threads:12,memoryGb:12}})),small=make(async()=>({ok:true,result:{threads:6,memoryGb:3}}));
+  const strong=make(async()=>({ok:true,result:{threads:12,memoryGb:12,version:'1.2.0'}})),small=make(async()=>({ok:true,result:{threads:6,memoryGb:3,version:'1.2.0'}}));
   const none=make(async()=>{throw new Error('Specified native messaging host not found.');}),blocked=make(async()=>{throw new Error('Access to the specified native messaging host is forbidden.');});
-  assert.equal((await run(strong,flop)).sizes,'50%');assert.equal((await run(strong,turn)).sizes,'33%, 75%, 125%, a');assert.equal((await run(strong,river)).sizes,'33%, 75%, 125%, a');
+  assert.equal((await run(strong,flop)).sizes,'33%, 75%');assert.equal((await run(strong,turn)).sizes,'33%, 75%, 125%, a');assert.equal((await run(strong,river)).sizes,'33%, 75%, 125%, a');
   assert.match((await run(small,flop)).out.note,/8 or more cores/);assert.equal((await run(small,turn)).sizes,'50%, a');assert.equal((await run(small,river)).sizes,'33%, 75%, 125%, a');
   assert.match((await run(none,flop)).out.note,/need the Mac helper/);assert.equal((await run(none,turn)).sizes,'50%, a');assert.equal((await run(none,river)).sizes,'33%, 75%, 125%, a');
   const problem=ctx=>vm.runInContext('helperProblem',ctx);
@@ -159,4 +164,10 @@ test('your actual hand joins your estimated range at a small weight when the est
   assert.throws(()=>new mod.Solver(JSON.stringify(input)),/outside the selected range/);
   const s=new mod.Solver(JSON.stringify({...input,ranges:[input.ranges[0],D.withHand(input.ranges[1],input.hole)]}));
   s.allocate();for(let i=0;i<50;i++)s.step(i);assert(JSON.parse(s.finish()).length>0);s.free();
+  // A range typed in Settings gets the hand too; one that already covers it keeps its own weight.
+  const typed=new mod.Solver(JSON.stringify({...input,ranges:[input.ranges[0],D.withHand('AA,KQs',input.hole)]}));typed.free();
+  const covered=new mod.Solver(JSON.stringify({...input,hole:['Kd','Qd'],ranges:[input.ranges[0],D.withHand('KQs:0.5',['Kd','Qd'])]}));
+  covered.allocate();for(let i=0;i<20;i++)covered.step(i);assert(JSON.parse(covered.finish()).length>0);covered.free();
+  const {state,entries}=fixture(),hand=D.prepare(state,entries,{players:[]},{oopRange:'AA',ipRange:'AA'});
+  assert.equal(hand.input.ranges[hand.input.hero],'AA,Qh5h:0.050');assert.equal(hand.input.ranges[1-hand.input.hero],'AA');
 });

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-06T22:17:41.614Z",
+  "generatedAt": "2026-11-07T03:00:28.462Z",
   "surface": "Real unpacked extension (sanitized copy, no credentials) in an isolated Chrome for Testing profile; PokerNow hostnames resolved to a local HTTPS fixture. Not the user’s installed Chrome extension or data.",
   "passed": 14,
   "failed": 0,
@@ -16,7 +16,7 @@
     {
       "name": "Offscreen WASM solver produced a strategy through the service worker (river, checked to you)",
       "ok": true,
-      "detail": "Bet 5054%"
+      "detail": "Bet 5046%"
     },
     {
       "name": "Facing a bet: solver returns a strategy with exact call sizing",
@@ -35,12 +35,12 @@
     {
       "name": "Without the Mac helper the flop gets the labelled Simple guide",
       "ok": true,
-      "detail": "CheckSimple. Equity 38% against the estimated range is below the 60% a value bet wants, so check."
+      "detail": "CheckSimple. Equity 46% against the estimated range is below the 60% a value bet wants, so check."
     },
     {
       "name": "HUD hand row opens the journal deep-linked to that hand",
       "ok": true,
-      "detail": "chrome-extension://eihammehnngcpfhlkanceafcdblgcjnk/review.html?game=atlas-preview&hand=https%3A%2F%2Fwww.pokernow.com%7Catlas-preview%7C9%7CyBVkcZtgdn"
+      "detail": "chrome-extension://mbgknbmeihfbejlimefjgjnbibgjiaji/review.html?game=atlas-preview&hand=https%3A%2F%2Fwww.pokernow.com%7Catlas-preview%7C9%7CyBVkcZtgdn"
     },
     {
       "name": "Journal (chrome-extension:// page) selected the deep-linked hand",
@@ -59,7 +59,7 @@
         "saved": [
           "Solved"
         ],
-        "shown": "Bet 5054%"
+        "shown": "Bet 5046%"
       }
     },
     {

@@ -1,3 +1,141 @@
+# Atlas 1.8.0: automatic catch-up, an error log, chart ranges, a multiway model and grids — November 6, 2026
+
+At the table the user asked for four things:
+- Remove the header's hover fill, since it looked like a button.
+- Make catching up with PokerNow's log automatic, with no *Try again*.
+- Log every error in the background and check for new ones.
+- Implement every open item from the status answer: a multiway model, seat-aware ranges, more flop sizes, deeper preflop, a range grid, out-of-date text and the testing limits. A Windows helper was dropped, since the user and their friends all use Macs.
+
+## What changed
+
+- **Header.** `div.ctx:hover` no longer gets the hover fill. The grab cursor stays, and the keyboard focus ring is unchanged.
+- **Catching up.**
+  - *Retrying.* The card never shows *Try again*. A spot waiting for the log is rechecked for as long as it lasts: every 1.5 s for 30 s, then every 3 s, then every 6 s. Retryable failures are retried after 2, 4, 8 and 16 s. The Hands tray lost *Sync now*, and its PokerNow log status says when the next automatic retry is.
+  - *Closing a street from the table.* When the table has dealt the next street, `fill()` closes the street the log has not. Everyone still in owes a call, check or fold in acting order. Then comes the new board line. The lines are kept only if every bet, fold and stack, and the pot, match the table.
+  - *Rate limits.* The recorder backs off by Retry-After, or 10, 20, 40, then 60 s on repeated 429s; other failures wait 5, 10, then 15 s. Before, any 429 meant a flat 60 s with nothing fetched, which is exactly when a card stuck on "Catching up". Urgent fetches are 1.2 s apart, at most five in 15 s, and 3 s apart for ten minutes after a 429.
+  - *Solver failures.* They no longer end in an error card. The failure is logged, the browser solves the turn or river if the helper failed, and otherwise the Simple guide answers.
+  - *Replaced helper solves.* A helper solve replaced by a newer spot used to leave its request unsettled, because Chrome does not report our own disconnect. That held the card on *Solving…* until Chrome gave up. It now settles at once, and a guard timer catches a helper that hangs.
+  - *Browser solves.* They queue instead of failing with "Another solve is running".
+- **Error log** (`extension/error-log.js`). The background worker, the table, the journal, the recorder (PokerNow log and cloud), the solver and the helper all record failures:
+  - Storage: 400 lines in `chrome.storage.local`, separate from hands, notes and the upload queue. A repeat within ten minutes is counted on one line.
+  - Privacy: cards are stripped from every message.
+  - Viewing: Settings shows the last day, with export (JSON) and clear.
+  - On disk: helper 1.2.0 takes `{type:'log'}` and appends to `~/Library/Logs/Atlas Helper/atlas.log`, rolling over at 1 MB.
+  - Long waits: a wait of more than 30 s on one spot is logged once.
+  - Failed solves: the log says whether a range typed in Settings was involved.
+- **Your hand in your range.** It is added at a small weight to typed ranges too. In the live log (below), a turn at 5:11 PM still failed with "Your hand is outside the selected range" on 1.7.3. 1.7.2 already handles that for Atlas's own estimate, so a typed range is the remaining way in. A typed group that already covers the hand keeps its weight, because the solver parses groups last to first.
+- **Chart ranges** (`preflop.js` `lineRange`, `decision-core.js` `estimatedRange`).
+  - *Starting range.* Each player's range starts from the chart for their seat and preflop line:
+    - opens by seat, including raises over limpers;
+    - calls and 3-bets against early and late opens;
+    - squeezes;
+    - calls of 3-bets and 4-bets;
+    - cold 4-bets and 5-bets;
+    - limps and big-blind checks;
+    - every heads-up line.
+  - *Adjustment.* The width is scaled by the player's VPIP or PFR against a chart player's at that table size (`EXPECTED`). The ratio is shrunk over a 40-hand prior and held between 0.5 and 2. Widening adds the strongest hands that would not have taken a stronger line; narrowing drops the weakest.
+  - *Fallback.* Lines the charts do not describe keep the statistics-only estimate.
+  - *Effect.* On a 6-handed button open with a big-blind call, the flop ranges went from 22% (button) and 45% (big blind) to 41% and 36%.
+- **Multiway model** (`extension/multiway.js`), for three or more players after the flop. It values every play by simulation (5,000 deals) against every opponent's range.
+  - *Plays:* check, or bet a third or three quarters of the pot. Against a bet: fold, call, or raise to three times it.
+  - *Folds:* the players who must answer fold together as often as the bet's risk over the pot after it, α, each folding α^(1/k) of their range, weakest first. Strength is equity against a random hand over the cards to come, or the made hand on the river.
+  - *After that:* showdown. Later betting, opponents' raises and side pots are left out.
+  - *Ties:* plays within two standard errors of the top value go to the one risking fewer chips. This removed a near-even bluff raise with ace high facing a bet and a call. Each spot takes about 20 to 40 ms.
+- **Flop menu** (helper 1.2.0). Two sizes on the flop (a third and three quarters of the pot, all-in raises), and three quarters with all-in on the turn and river inside the tree.
+  - New fields `turnSizes`/`riverSizes` in the solver input.
+  - Helpers before 1.2.0 ignore those fields, and two sizes on every street do not finish live (below). The extension therefore keeps the one-size flop for them.
+- **Preflop.**
+  - *Shove-or-fold.* `scripts/build-pushfold.mjs` computes shove-or-fold equilibria at 4 to 15 big blinds for 3 to 9 players. It uses fictitious play over the equity table, one caller (no overcalls), equal stacks and no antes. A seat's range depends only on the number of players behind, so one table serves 3 to 10 players; the script checks that for every table size.
+  - *Facing a short shove.* A short shove is priced against that seat's equilibrium range.
+  - *Opens:* 2, 2.2 and 2.5 big blinds by depth.
+  - *New lines:* a raise after your limp is priced against the raiser's range, and 4-bets and 5-bets between other players are covered.
+- **Grids.**
+  - *Solver output.* The solver core gained `grid()`: every hand's strategy at the decision and both ranges there (the share of each class's live combos reached), by class. The WASM build and the helper return it.
+  - *Model tray.* It draws a 13×13 grid:
+    - on a solve, your strategy, your range or their range;
+    - preflop, the chart (every chart answer carries one);
+    - for the multiway model and the Simple guide, each opponent's range.
+  - Your hand is outlined.
+- **Out-of-date text.** The Model tray's text before a decision, the reason mappings for "from the flop" and "from the turn", the README and `solver/README.md` now describe 1.8.
+- **Placement.** A card leaving Atlas's button was placed at its narrowed dock width (271 px at 1024×768) and landed at 280 px. That caused the 1 × 6 px overlap with the first board card on a full table. It is now placed at its natural width, and `place()` measures layout size, which the unfold animation does not shrink. Separately, a previous spot is no longer kept when it touches a protected zone and the best spot does not.
+- **Rechecks.** A recheck no longer hides advice. A retry timer set while a spot waited for the log could fire after the advice had arrived, and start a redundant solve that showed *Solving…* (and hid the grid) for a second or two. It now rechecks only a spot still without advice. A play already on screen also stays while the same spot is rechecked. This was found as an intermittent UI-check failure: 1 in 3 runs before the fix, 0 in 6 after.
+- **Test table.** It renders PokerNow's raise panel (its own classes and stylesheet, 40 × 4.7 rem) and loads the new files.
+
+## Measurements
+
+Flop menus on this Mac's helper (12 threads, limits sized by the helper itself; test solves ran with a scratch home folder, so the user's helper log was untouched). Ranges are the charts' widest common lines: button open 41% against a big-blind call 36%, and cutoff call of a 3-bet against the button's 3-bet.
+
+| Spot | One size (1.7.3) | Two flop sizes, ¾ later (1.8) | Two sizes every street |
+| --- | --- | --- | --- |
+| BTN vs BB, K♥7♦2♣ | 28.4 s, 0.49%, 1.1 GB | 30.3 s, 0.61% (rough), 1.8 GB | 32.1 s, 9.7%, 5.6 GB |
+| BTN vs BB, J♥T♠9♥ | 10.1 s, 0.48% | 15.2 s, 0.49% | 30.6 s, 4.2% |
+| BTN vs BB, 8♣8♦3♠ | 13.7 s, 0.46% | 19.4 s, 0.50% | 31.2 s, 7.2% |
+| 3-bet pot, A♠5♠4♠ | 1.0 s, 0.24% | 1.1 s, 0.29% | 3.3 s, 0.42% |
+
+Gaps are % of the pot, with a 0.5% target. With a 1% target the K-7-2 spot still took 26.7 s, so the target stays at 0.5%.
+
+- **Shove-or-fold.** The build's heads-up check gives 58.1% shove and 37.3% call at 10 big blinds, matching `preflop-data.js`. At 10 big blinds, by players behind:
+
+  | Players behind | 8 | 7 | 6 | 5 | 4 | 3 | 2 (button) | 1 (small blind) |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Shoves | 8.7% | 10.0% | 12.5% | 14.8% | 19.4% | 25.1% | 32.6% | 58.1% |
+
+  The big blind calls a button shove with 24.0%.
+- **Multiway model, three-way flop 8♥9♦2♠ after a button open.**
+  - A set, checked to: bet 113 (+211 chips) over bet 50 (+185) and check (+135).
+  - An open-ender, checked to: bets about +63, check +47.
+  - 4-3 offsuit, checked to: check, because the bets are within the margin.
+  - Ace-king high facing a bet and a call: fold. The call is −43; the raise is +8 ± 4.7, a tie, so fold wins.
+  - A set facing the same: raise.
+  - Top pair in the big blind facing a bet: call, because the raise is within the margin.
+
+## The live log (helper.log, November 6, PST)
+
+- **1:29 to 1:30 PM:** turn, river and flop solves, all converged.
+- **4:39 PM:** a river not solved: "Your hand is outside the selected range".
+- **4:43 PM:** turn 4.2 s and river 0.0 s, converged.
+- **5:09 to 5:13 PM:** eight solves converged:
+  - flops at 17.3 s (1.76 GB), 4.3 s and 7.1 s;
+  - turns at 0.2 s, 1.0 s and 0.0 s;
+  - rivers at 0.0 s, including one with a one-big-blind minimum bet.
+- **5:11 PM:** a turn not solved, with the same "outside the selected range" error.
+
+The 5:13 PM screenshot shows 1.7.3's corner placement, so the 5:11 error came from 1.7.3, where only a typed range explains it. 1.8 adds your hand to typed ranges too and logs whether a typed range was involved. No other failures appeared.
+
+## Validation
+
+- `npm test`: 73 tests pass. They cover:
+  - closing a street from the table, and refusing a missed raise, a stack mismatch or a different flop;
+  - chart ranges by line, and their history adjustment;
+  - shove-or-fold by players behind, opens by depth, and chart grids;
+  - the multiway model (plays, folds by minimum defence, ties, waits, routing and fallback);
+  - the error log (repeats, card stripping, cap, clear, mirror) and the recorder's backoff (Retry-After, doubling, cap, reset, urgent spacing);
+  - helper menus by version, and typed ranges.
+- `npm run check`: syntax checks pass, and Convex passes TypeScript checks.
+- `cargo test` (helper) passes.
+- The universal helper (arm64 and x86_64, ad-hoc signed) answers `--check`, ping and log, and solves a flop with the grid through native-messaging framing.
+- `scripts/ui-check.mjs`: 689 checks pass, 0 fail. The new *1.8* scenario (2000×977) checks:
+  - no hover fill;
+  - the strategy grid with Q5s outlined, the range switch and their range;
+  - the card clear of the table with the grid open;
+  - the preflop chart grid;
+  - the Multiway label, table and opponent grids;
+  - no Try again or Sync now while the log trails, and the advice arriving on its own;
+  - the Settings error log;
+  - the raise panel never covered at 2000×977 or 1440×900.
+
+  The docking scenario checks the 1024×768 full table again; the card covers no board card, seat, button or control.
+- `scripts/extension-check.mjs`: 14 checks pass in an isolated Chrome for Testing profile with the real unpacked extension. That profile has no Mac helper, so it exercises the browser solver and the new background files.
+
+## Not validated in this session
+
+- **The user's own Chrome.** Its profile is not readable from here, so 1.8 is checked on the fixture and in the isolated profile. The user's Chrome runs 1.8 after **Reload**.
+- **PokerNow's real 429 responses.** Whether they send Retry-After is unknown. The backoff is tested against a fake server, and the new error log will show real refusals.
+- **The multiway model against a multiway solver.** None exists here. It is a stated model (minimum-defence folds, then showdown), not an equilibrium, and is labelled as such.
+- **Helper 1.2.0 on the friends' Macs.** Until they run `sh helper/install.sh` again, Atlas keeps the one-size flop there.
+- **The raise panel's inner markup.** It is reconstructed with PokerNow's class names; its size comes from PokerNow's stylesheet.
+
+
 # Atlas 1.7.3: the card stands in the bottom-right corner — November 6, 2026
 
 At a live table the user asked why the card sat in the bottom-left over PokerNow's chat ("is it because it'll cover the poker board?") and asked for it to default to the bottom-right corner of the window. Their screenshots showed the reason for the old spot. On their turn PokerNow puts *Your turn*, the extra-time button and CALL / RAISE / CHECK / FOLD in that corner, so 1.7.2 reserved it. With the right side full of seats and no room under Atlas's button, the clearest remaining spot was the chat. The card they had dragged into the corner would have covered FOLD and CHECK on their next turn, because a pinned card was placed exactly where it was dropped.

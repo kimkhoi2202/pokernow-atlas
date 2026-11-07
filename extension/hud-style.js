@@ -9,7 +9,7 @@ globalThis.AtlasHudCSS = String.raw`
 [hidden]{display:none!important}
 .atlas{
   --bg:#F5F1E8;--surface:#FBF9F4;--field:#FFFDF9;--ink:#17191E;--ink-2:#474C56;--ink-3:#5F646D;
-  --rule:#E5DED0;--line:#D2C9B6;--hover:rgba(23,25,30,.05);--selected:rgba(23,25,30,.08);--track:rgba(23,25,30,.12);
+  --rule:#E5DED0;--line:#D2C9B6;--hover:rgba(23,25,30,.05);--selected:rgba(23,25,30,.08);--track:rgba(23,25,30,.12);--cell:rgba(23,25,30,.06);
   --focus:#2557C7;
   --t-fold:#8C8E95;--t-check:#0F7A72;--t-call:#2F62C8;--t-size1:#EFA338;--t-size2:#E4702C;--t-size3:#C4441A;--t-allin:#9F1D4B;
   --win:#1A7230;--loss:#B42318;--warn:#8F5A00;
@@ -23,7 +23,7 @@ globalThis.AtlasHudCSS = String.raw`
 }
 .atlas[data-theme=night]{
   --bg:#12161E;--surface:#181D27;--field:#1B212C;--ink:#ECE8DF;--ink-2:#BCB7AC;--ink-3:#979288;
-  --rule:#272E3A;--line:#363E4D;--hover:rgba(236,232,223,.06);--selected:rgba(236,232,223,.1);--track:rgba(236,232,223,.16);
+  --rule:#272E3A;--line:#363E4D;--hover:rgba(236,232,223,.06);--selected:rgba(236,232,223,.1);--track:rgba(236,232,223,.16);--cell:rgba(236,232,223,.07);
   --focus:#8DB0FF;
   --t-fold:#7F848E;--t-check:#3CC2B6;--t-call:#7EA4FF;--t-size1:#F5BE62;--t-size2:#FF8F4F;--t-size3:#FF6438;--t-allin:#F0679A;
   --win:#62CF80;--loss:#FF8077;--warn:#F3BE64;
@@ -37,7 +37,7 @@ globalThis.AtlasHudCSS = String.raw`
    reads as part of the table. Colours are taken from PokerNow's stylesheet. */
 .atlas[data-theme=pokernow]{
   --bg:#262626;--surface:#2f2f2f;--field:#262626;--ink:#fff;--ink-2:#c7c7c7;--ink-3:#9b9b9b;
-  --rule:#3d3d3d;--line:#4e4e4e;--hover:rgba(255,255,255,.06);--selected:#4e4e4e;--track:rgba(255,255,255,.16);
+  --rule:#3d3d3d;--line:#4e4e4e;--hover:rgba(255,255,255,.06);--selected:#4e4e4e;--track:rgba(255,255,255,.16);--cell:rgba(255,255,255,.07);
   --focus:#8DB0FF;--green:#62a973;
   --t-fold:#8C8C8C;--t-check:#3CC2B6;--t-call:#7EA4FF;--t-size1:#F5BE62;--t-size2:#FF8F4F;--t-size3:#FF6438;--t-allin:#F0679A;
   --win:#62CF80;--loss:#FF8077;--warn:#F3BE64;
@@ -77,7 +77,8 @@ ul,ol{padding:0;list-style:none}
 .atlas[data-dragging] .panel{opacity:.94}
 .atlas[data-dragging] .ctx{cursor:grabbing}
 
-/* Header: context (also the drag handle on wide windows), your cards, window controls. */
+/* Header: context (also the drag handle on wide windows), your cards, window controls. The handle has no hover
+   fill, so it never reads as a button; the grab cursor alone says it can be dragged. */
 .bar{display:flex;align-items:center;gap:.5em;min-height:2.75em;padding:.3em .3em .3em .9em}
 .ctx{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;align-content:center;gap:0 .6em;min-height:max(24px,2em);padding:0;border:0;border-radius:.4em;background:none;color:var(--ink-3);font:500 .8125em/1.3 var(--sans);text-align:left}
 div.ctx{cursor:grab;touch-action:none}
@@ -109,6 +110,15 @@ div.ctx{cursor:grab;touch-action:none}
 .legend .nm em{margin-left:.35em;font-style:normal;color:var(--ink-3)}
 .legend .fq{font-weight:600;text-align:right}
 .tone-fold{--tone:var(--t-fold)}.tone-check{--tone:var(--t-check)}.tone-call{--tone:var(--t-call)}.tone-size1{--tone:var(--t-size1)}.tone-size2{--tone:var(--t-size2)}.tone-size3{--tone:var(--t-size3)}.tone-allin{--tone:var(--t-allin)}
+/* Starting-hand grid in the Model tray: 13×13 classes, pairs on the diagonal, suited above it, offsuit below.
+   Colour is meaning only: the play mix (strategy and chart grids) or how much of a class a range holds. */
+.grid13{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:1px;margin:.45em 0 .3em;font:700 .5em/1 var(--sans);letter-spacing:-.04em;user-select:none}
+.grid13 i{display:flex;align-items:center;justify-content:center;aspect-ratio:1;min-width:0;overflow:hidden;font-style:normal;color:#fff;text-shadow:0 0 .3em rgba(0,0,0,.65);background:var(--cell);border-radius:1px}
+.grid13 i.off{color:var(--ink-3);text-shadow:none;opacity:.7}
+.grid13 i.me{outline:.2em solid var(--ink);outline-offset:-.1em;position:relative;z-index:1;opacity:1!important}
+.gkey{display:flex;flex-wrap:wrap;gap:.15em .9em;margin:0 0 .35em;color:var(--ink-2);font-size:.8125em}
+.gkey>span{display:inline-flex;align-items:center;gap:.35em}
+.gview{margin:.2em 0 .1em}
 .progress{position:relative;height:2px;border-radius:99em;background:var(--track);overflow:hidden}
 .progress::after{content:"";position:absolute;inset:0 auto 0 0;width:35%;background:var(--ink);animation:slide 1.2s ease-in-out infinite}
 @keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(290%)}}
@@ -147,6 +157,7 @@ div.ctx{cursor:grab;touch-action:none}
 .strat .fq,.strat .ev{text-align:right;white-space:nowrap}
 .strat .ev{color:var(--ink-3)}
 .strat .head>span{color:var(--ink-3)}
+.strat .pick>.nm,.strat .pick>.fq{font-weight:700}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:.45em;min-height:max(28px,2.4em);padding:.35em .85em;border:1px solid var(--line);border-radius:.5em;background:transparent;color:var(--ink);font:550 .8125em/1.2 var(--sans);text-align:center}
 .btn.primary{background:var(--ink);border-color:var(--ink);color:var(--surface)}
 .btn.wide{width:100%}
@@ -253,7 +264,7 @@ details.more[open] summary .ico{transform:rotate(90deg)}
 .ci{white-space:nowrap}.ci+.ci{margin-left:.3em}
 .s-h{color:var(--suit-h)}.s-d{color:var(--suit-d)}.s-c{color:var(--suit-c)}.s-s{color:var(--suit-s)}
 
-@media (hover:hover){.lb[aria-expanded=false]:hover{color:#bcbcbc}.ib:hover,div.ctx:hover,.tab:hover,.prow:hover,.hrow:hover,.btn:not(:disabled):not(.primary):hover,.textbtn:hover,.tk-open:hover,.pill:hover,.seg button[aria-pressed=false]:hover{background:var(--hover)}.ib:hover,.tab:hover{color:var(--ink)}.pitem.open .prow:hover{background:none}.tab[aria-expanded=true]:hover{background:var(--selected)}.btn.primary:not(:disabled):hover{opacity:.88}}
+@media (hover:hover){.lb[aria-expanded=false]:hover{color:#bcbcbc}.ib:hover,.tab:hover,.prow:hover,.hrow:hover,.btn:not(:disabled):not(.primary):hover,.textbtn:hover,.tk-open:hover,.pill:hover,.seg button[aria-pressed=false]:hover{background:var(--hover)}.ib:hover,.tab:hover{color:var(--ink)}.pitem.open .prow:hover{background:none}.tab[aria-expanded=true]:hover{background:var(--selected)}.btn.primary:not(:disabled):hover{opacity:.88}}
 @media (pointer:coarse){.ib{width:3.2em;height:3.2em}.tab{min-height:3.2em}.btn,.seg button{min-height:3.2em}.prow,.hrow{min-height:3.2em}.tk-open{min-height:3.4em}.pill{padding:1.05em 1.2em}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.progress::after{width:100%;opacity:.45}}
 @media (forced-colors:active){.panel,.ticker,.pill,.tag{border:1px solid CanvasText}.mix i,.sw,.dot{forced-color-adjust:none}.tab[aria-expanded=true],.prow[aria-expanded=true]{outline:2px solid Highlight}}

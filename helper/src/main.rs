@@ -17,27 +17,50 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const ENGINE: &str = "postflop-solver@9d1509f";
 static SOLVING: AtomicBool = AtomicBool::new(false);
 
-/// One line per request in ~/Library/Logs/Atlas Helper/helper.log: who asked, and how the solve went.
-/// No cards or ranges are written. The log rolls over at 1 MB.
-fn log(line: &str) {
+/// A UTC timestamp for log lines, from seconds since 1970, so the logs need no date library.
+fn stamp(secs: i64) -> String {
+    let (days, rem) = (secs.div_euclid(86400), secs.rem_euclid(86400));
+    let z = days + 719468; let era = z.div_euclid(146097); let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1; let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + if month <= 2 { 1 } else { 0 };
+    format!("{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02}Z", rem / 3600, rem / 60 % 60, rem % 60)
+}
+/// Appends lines to ~/Library/Logs/Atlas Helper/<name>, which rolls over to <name without .log>.old.log at 1 MB.
+fn append(name: &str, lines: &[String]) {
     let Ok(home) = std::env::var("HOME") else { return };
     let dir = format!("{home}/Library/Logs/Atlas Helper");
-    let path = format!("{dir}/helper.log");
+    let path = format!("{dir}/{name}");
     let _ = std::fs::create_dir_all(&dir);
     if std::fs::metadata(&path).map(|m| m.len() > 1_000_000).unwrap_or(false) {
-        let _ = std::fs::rename(&path, format!("{dir}/helper.old.log"));
+        let _ = std::fs::rename(&path, format!("{dir}/{}.old.log", name.trim_end_matches(".log")));
     }
     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-        let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-        // Civil date from days since 1970 (UTC), so the log needs no date library.
-        let (days, rem) = (secs.div_euclid(86400), secs.rem_euclid(86400));
-        let z = days + 719468; let era = z.div_euclid(146097); let doe = z - era * 146097;
-        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153;
-        let day = doy - (153 * mp + 2) / 5 + 1; let month = if mp < 10 { mp + 3 } else { mp - 9 };
-        let year = yoe + era * 400 + if month <= 2 { 1 } else { 0 };
-        let _ = writeln!(file, "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02}Z  {line}", rem / 3600, rem / 60 % 60, rem % 60);
+        for line in lines { let _ = writeln!(file, "{line}"); }
     }
+}
+fn now() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0) }
+/// One line per request in ~/Library/Logs/Atlas Helper/helper.log: who asked, and how the solve went.
+/// No cards or ranges are written.
+fn log(line: &str) { append("helper.log", &[format!("{}  {line}", stamp(now()))]); }
+/// Atlas's error log, sent by the extension (cards already removed there): atlas.log, one line per entry,
+/// with how many times it repeated. Control characters are dropped and each line is capped at 800 characters.
+fn atlas_log(entries: &[Value]) -> usize {
+    let text = |e: &Value, k: &str| e.get(k).and_then(Value::as_str).unwrap_or("").chars()
+        .map(|c| if c.is_control() { ' ' } else { c }).collect::<String>();
+    let lines: Vec<String> = entries.iter().take(400).map(|e| {
+        let at = e.get("lastAt").or_else(|| e.get("at")).and_then(Value::as_f64).unwrap_or(0.0) / 1000.0;
+        let count = e.get("count").and_then(Value::as_u64).unwrap_or(1);
+        let detail = text(e, "detail");
+        let mut line = format!("{}  {:<5}  {}: {}{}{}  (Atlas {})", stamp(at as i64), text(e, "level"), text(e, "source"), text(e, "message"),
+            if count > 1 { format!(" (×{count})") } else { String::new() },
+            if detail.is_empty() { String::new() } else { format!(" [{detail}]") }, text(e, "version"));
+        if line.chars().count() > 800 { line = line.chars().take(800).collect(); }
+        line
+    }).collect();
+    append("atlas.log", &lines);
+    lines.len()
 }
 
 #[derive(Deserialize)]
@@ -121,8 +144,9 @@ fn solve(request: &Value, l: &Limits) -> Result<Value, String> {
     }
     gap = compute_exploitability(&spot.game);
     let choices: Value = serde_json::from_str(&spot.finish()?).map_err(|e| e.to_string())?;
+    let grid: Value = spot.grid().ok().and_then(|g| serde_json::from_str(&g).ok()).unwrap_or(Value::Null);
     Ok(json!({
-        "choices": choices, "gap": gap as f64 / 100.0, "gapPercent": gap as f64 / pot * 100.0,
+        "choices": choices, "grid": grid, "gap": gap as f64 / 100.0, "gapPercent": gap as f64 / pot * 100.0,
         "converged": gap as f64 <= target, "iterations": iterations, "memory": memory, "compressed": compress,
         "elapsedMs": elapsed(), "engine": format!("{ENGINE} · Mac helper, {} threads", l.threads),
         "input": input,
@@ -171,6 +195,10 @@ fn main() {
                     Err(e) => format!("solve from {caller}: {street} -> not solved: {e}"),
                 });
                 outcome
+            }
+            Some("log") => {
+                let entries = request.get("entries").and_then(Value::as_array).cloned().unwrap_or_default();
+                Ok(json!({"written": atlas_log(&entries)}))
             }
             _ => Err("Unknown request".to_string()),
         };

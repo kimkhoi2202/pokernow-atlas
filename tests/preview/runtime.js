@@ -56,7 +56,12 @@
     }
     await recorder.flush();
   })();
+  recorder.onError=entry=>AtlasLog.record(entry);
   async function handle(message){await ready;const type=message.type;
+    // Atlas's error log, as the background worker keeps it (no helper file here).
+    if(type==='atlas:log'){const e=message.entry||{};await AtlasLog.record({level:e.level,source:'table'+(e.source?' · '+e.source:''),message:e.message,detail:e.detail});return true;}
+    if(type==='atlas:errors')return {entries:await AtlasLog.entries(),helperFile:false};
+    if(type==='atlas:errors-clear'){await AtlasLog.clear();return {entries:[]};}
     if(type==='atlas:simulate')return PokerAtlas.simulate(message.input);
     if(type==='atlas:observe'){tableUrl=message.frame.origin+'/games/'+message.frame.gameId;return recorder.observe(1,message.frame);}
     if(type==='atlas:solve')return solveAtlasDecision(recorder,{source:{origin,gameId:'atlas-preview'},tracker:recorder.trackers[1],state:message.state,options:message.options});
