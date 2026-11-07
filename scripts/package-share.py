@@ -32,7 +32,8 @@ The Model tray shows it all on a 13×13 grid of starting hands. Atlas never bets
 3. Choose **Load unpacked** and select the `extension` folder inside `PokerNow Atlas`.
 4. Open or reload a PokerNow game. The Atlas button appears under PokerNow's sound, pause and stop buttons.
 
-To update to a newer copy, replace the folder's files and press **Reload** on Atlas in chrome://extensions.
+To update to a newer copy, replace the folder's files, press **Reload** on Atlas in chrome://extensions once,
+then reload your PokerNow tab.
 Do not press Remove: that deletes your recorded hands. If you use the Mac helper, run its install again (below).
 
 ## What it does

@@ -45,5 +45,7 @@
   async function clear(){await load();list.length=0;sentAt=Date.now();clearTimeout(saveTimer);await Promise.resolve(store()?.set({[KEY]:[],[SENT]:sentAt})).catch(()=>{});}
   // mirror(entries) resolves true once the helper has written them; solver-service sets it when the helper can.
   function setMirror(fn){mirror=fn;if(fn)queueSend(500);}
-  root.AtlasLog={record,entries,clear,setMirror,clean,send};
+  // Saves at once instead of after the short delay, for a line that must survive the worker stopping right after.
+  async function flush(){await load();clearTimeout(saveTimer);await Promise.resolve(store()?.set({[KEY]:list,[SENT]:sentAt})).catch(()=>{});}
+  root.AtlasLog={record,entries,clear,setMirror,clean,send,flush};
 })(globalThis);

@@ -488,6 +488,10 @@ async function hudReview(b){
     await p.eval(`fetch('/qa/act?hand=13&reset=1')`);
     // Facing a river bet, Atlas gives its play live.
     const live=await preset(p,'review');
+    // Atlas's whole decision as a block shows it: play, size, mix, each play's frequency and how it was worked out.
+    const strategyOf=inReview=>p.eval(`(()=>{const r=${HUD},own=e=>${inReview?'!!e.closest(".review")':'!e.closest(".review")'},all=s=>[...r.querySelectorAll('.live '+s)].filter(own);
+      return {verdict:all('.verdict').map(e=>e.textContent.trim()),sub:all('.sub').map(e=>e.textContent.trim()),mix:all('.mix i').length,legend:all('.legend li').map(e=>e.textContent.trim()),detail:all('.detail').map(e=>e.textContent.trim())};})()`);
+    const liveBlock=await strategyOf(false);
     // You call; your turn ends. The card keeps that decision, with what you did and how it compares.
     await p.eval(`fetch('/qa/act?hand=13&line='+encodeURIComponent('"Atlas Test @ yBVkcZtgdn" calls 30'))`);
     await p.eval(`window.__qa.set({turn:false,heroBet:30})`);await p.eval(`window.__atlasPreview.forcePoll()`);
@@ -495,6 +499,8 @@ async function hudReview(b){
     const after=await review();
     check('After your turn, the card keeps the decision you just made: where it was, Atlas’s play and what you did',!!after&&/#13 River, facing 30/.test(after.where)&&after.verdict===live&&/^You called 30/.test(after.you)&&/Waiting for your turn/.test(after.status||''),{after,live});
     check('…and says whether your play matched Atlas’s, in words',!!after&&/the same as Atlas|part of Atlas’s mix|Atlas would/.test(after.you),after?.you);
+    const reviewBlock=await strategyOf(true);
+    check('…with Atlas’s whole decision exactly as the live card showed it (play, sizes, mix and method)',liveBlock.verdict.length===1&&liveBlock.detail.length>=1&&JSON.stringify(reviewBlock)===JSON.stringify(liveBlock),{liveBlock,reviewBlock});
     // The sentence is laid out as text, whatever its verdict: never squeezed into the strategy bar's shape.
     const youBox=await p.eval(`(()=>{const e=${HUD}.querySelector('.review .you');if(!e)return null;const r=e.getBoundingClientRect(),cs=getComputedStyle(e);return {h:Math.round(r.height),line:parseFloat(cs.lineHeight)||parseFloat(cs.fontSize)*1.2,overflow:cs.overflow,cls:e.className};})()`);
     check('…on a readable line of its own',!!youBox&&youBox.h>=youBox.line-1&&youBox.overflow==='visible',youBox);
@@ -511,6 +517,9 @@ async function hudReview(b){
     await p.waitFor(`(()=>{const t=${HUD}.querySelector('.review')?.textContent||'';return t&&!/Working this spot out|Not worked out yet/.test(t);})()`,{timeout:120000}).catch(()=>{});
     const worked=await review();
     check('A decision made before Atlas had advice is worked out between turns',!!worked&&!/Working this spot out|Not worked out yet/.test(worked.verdict||'')&&!!worked.verdict&&/^You /.test(worked.you),worked);
+    const workedBlock=await strategyOf(true);
+    check('…and shows Atlas’s decision the way the live card does, with how it was worked out',workedBlock.verdict.length===1&&workedBlock.detail.some(d=>/^(Chart|Simple|Complex|Multiway)\./.test(d))&&(!workedBlock.mix||workedBlock.legend.length===workedBlock.mix),workedBlock);
+    await shot(p,'HUD review 2 an earlier decision','HUD, 2000×977: ← steps back to a decision from an earlier hand, worked out between turns. Atlas’s decision shows as it would have live (play, mix and how it was worked out), then what you did.');
     for(let i=0;i<steps;i++){await p.key('ArrowRight');await sleep(250);}
     const latest=await review();
     check('→ returns to the latest decision',!!latest&&/#13 River/.test(latest.where)&&!latest.next,latest);

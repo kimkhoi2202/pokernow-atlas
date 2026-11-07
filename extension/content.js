@@ -131,27 +131,29 @@
     const where=`#${item.number} ${STREET_NAME[item.street]||''}${item.toCall>0?`, facing ${num(item.toCall)}`:''}`;
     const nav=`<div class="rnav"><button class="ib" data-act="review-prev" aria-label="Earlier decision" title="Earlier decision (←)" ${i<=0?'disabled':''}>${icon('prev')}</button><span class="rpos"><span>${esc(where)}</span>${item.hole?.length?`<span class="hole">${U.cardsInline(item.hole)}</span>`:''}</span><button class="ib" data-act="review-next" aria-label="Later decision" title="Later decision (→)" ${i>=n-1?'disabled':''}>${icon('next')}</button></div>`;
     let body;
-    if(view){const f=U.freq(view.top.frequency);
-      body=`<p class="verdict"><span>${esc(view.top.label)}</span>${f?`<small>${f}</small>`:''}</p><p class="detail"><b>${esc(U.METHOD[view.method]||'Complex')}.</b> ${esc(view.method==='solver'?(view.converged?'Solved strategy for this spot.':'Did not converge; a rough guide.'):view.why||'')}</p>`;}
+    if(view)body=strategyHTML(view);
     else if(a&&!a.supported)body=`<p class="verdict quiet">No advice for this spot</p><p class="detail">${esc(U.reason(a.reason).detail)}</p>`;
     else body=`<p class="verdict quiet">${reviewAsked.has(item.id)?'Working this spot out…':'Not worked out yet'}</p><p class="detail">You acted before Atlas finished. It works the spot out between turns, from what was known then.</p>`;
     const you=item.did?U.youVsAtlas(item,view,v):'Your action is not in PokerNow’s log yet.';
     // The tone class is prefixed: a bare "mix" would pick up the strategy bar's style and hide the line.
     return `<section class="review" data-key="review" aria-label="Your decision, reviewed">${nav}${body}<p class="you${v?' v-'+v.tone:''}">${esc(you)}</p></section>`;
   }
+  // Atlas's decision for a spot: its play, the mix when it mixes, and how it was worked out. The same on your turn
+  // and when you step back through earlier decisions.
+  function strategyHTML(v){
+    const top=v.top,f=U.freq(top.frequency);
+    return `<p class="verdict"><span>${esc(top.label)}</span>${f?`<small>${f}</small>`:''}</p>`+
+      (top.potShare&&!v.mixed?`<p class="sub">${pct(top.potShare,0)} pot</p>`:'')+
+      (v.mixed?`<div class="mix" role="img" aria-label="Strategy: ${esc(v.shown.map(c=>c.label+' '+(U.freq(c.frequency)||'100%')).join(', '))}">${v.shown.map(c=>`<i class="tone-${c.tone}" style="flex:${c.frequency.toFixed(4)} 1 0"></i>`).join('')}</div><ul class="legend">${v.shown.map(c=>`<li><span class="sw tone-${c.tone}"></span><span class="nm">${esc(c.label)}${c.potShare?`<em>${pct(c.potShare,0)} pot</em>`:''}</span><span class="fq">${U.freq(c.frequency)||'100%'}</span></li>`).join('')}</ul>`:'')+
+      (v.method==='chart'?`<p class="detail"><b>Chart.</b> ${esc(v.why)}</p>`:v.method==='simple'?`<p class="detail"><b>Simple.</b> ${esc(v.why)}</p>`:v.method==='multiway'?`<p class="detail"><b>Multiway.</b> ${esc(v.why)}</p>`:
+        v.converged?'<p class="detail"><b>Complex.</b> Solved strategy for this spot.</p>':'<p class="detail warn"><b>Complex.</b> Did not converge. Treat this as a rough guide.</p>');
+  }
   function liveHTML(m){
     const quiet=(title,detail='')=>`<p class="verdict quiet">${esc(title)}</p>${detail?`<p class="detail">${detail}</p>`:''}`;
     const scopeNote=!m.postflop?'Atlas shows its preflop chart when the action reaches you.':m.inHand>2?'Three or more players: Atlas weighs each play against every range when the action reaches you.':!m.solvable?'On the flop Atlas gives its Simple guide; the Mac helper adds full strategies.':'Atlas solves this spot when the action reaches you.';
     let body;
     switch(m.phase){
-      case 'ready':{
-        const v=m.view,top=v.top,f=U.freq(top.frequency);
-        body=`<p class="verdict"><span>${esc(top.label)}</span>${f?`<small>${f}</small>`:''}</p>`+
-          (top.potShare&&!v.mixed?`<p class="sub">${pct(top.potShare,0)} pot</p>`:'')+
-          (v.mixed?`<div class="mix" role="img" aria-label="Strategy: ${esc(v.shown.map(c=>c.label+' '+(U.freq(c.frequency)||'100%')).join(', '))}">${v.shown.map(c=>`<i class="tone-${c.tone}" style="flex:${c.frequency.toFixed(4)} 1 0"></i>`).join('')}</div><ul class="legend">${v.shown.map(c=>`<li><span class="sw tone-${c.tone}"></span><span class="nm">${esc(c.label)}${c.potShare?`<em>${pct(c.potShare,0)} pot</em>`:''}</span><span class="fq">${U.freq(c.frequency)||'100%'}</span></li>`).join('')}</ul>`:'')+
-          (v.method==='chart'?`<p class="detail"><b>Chart.</b> ${esc(v.why)}</p>`:v.method==='simple'?`<p class="detail"><b>Simple.</b> ${esc(v.why)}</p>`:v.method==='multiway'?`<p class="detail"><b>Multiway.</b> ${esc(v.why)}</p>`:
-            v.converged?'<p class="detail"><b>Complex.</b> Solved strategy for this spot.</p>':'<p class="detail warn"><b>Complex.</b> Did not converge. Treat this as a rough guide.</p>');
-        break;}
+      case 'ready':body=strategyHTML(m.view);break;
       case 'solving':body=quiet('Solving…',`Solving on this ${helper?'Mac, up to about 30':'device, up to about 20'} seconds.`)+'<div class="progress" role="progressbar" aria-label="Solving"></div>';break;
       // Nothing here needs a click: a spot waiting for the log, or a solve that failed for a moment, is rechecked on its own.
       case 'blocked':{const i=m.info;body=quiet(i.title,esc(i.detail)+(m.auto?' Atlas rechecks on its own.':''));break;}
@@ -708,8 +710,8 @@
     const clean={...state,hero:state.hero?{...state.hero,el:undefined}:null,players:state.players.map(p=>({...p,el:undefined}))};
     try{const response=await chrome.runtime.sendMessage({type:'atlas:solve',state:clean,options:{oopRange:prefs.oopRange,ipRange:prefs.ipRange,betSizes:prefs.betSizes,raiseSizes:prefs.raiseSizes,rake:prefs.rake,rakeCap:prefs.rakeCap}});if(!response?.ok)throw new Error(response?.error||'Solver unavailable');if(spotKey()===key){decision=response.result;decisionKey=key;}}
     catch(error){
-      if(/context invalidated/i.test(error.message)){retire();return;}
-      report('error','solve',error.message);
+      if(/context invalidated/i.test(error.message)||!chrome.runtime?.id){retire();return;}
+      if(!lostText(error))report('error','solve',error.message);
       if(spotKey()===key){decision={supported:false,reason:error.message};decisionKey=key;}
     }
     finally{
@@ -748,7 +750,7 @@
       const response=await chrome.runtime.sendMessage({type:'atlas:simulate',input});
       if(!response?.ok)throw new Error(response?.error||'No background response');
       if(key===calculationKey()){result=response.result;resultKey=key;}
-    }catch(error){failedKey=key;if(/context invalidated|Receiving end does not exist/i.test(error.message))recorderError='Reload this tab to reconnect.';else report('warn','equity','Equity estimate unavailable: '+error.message);}
+    }catch(error){failedKey=key;const lost=lostText(error);if(lost)recorderError=lost;else report('warn','equity','Equity estimate unavailable: '+error.message);}
     finally{if(pendingKey===key)pendingKey='';recordObservation();}
   }
   const safeEntries=list=>list.filter(e=>e&&typeof e.msg==='string'&&e.msg.length<12000&&/^\d+$/.test(String(e.createdAt))&&!/your hand|hole cards|your cards/i.test(e.msg)).map(e=>({msg:e.msg,createdAt:String(e.createdAt)}));
@@ -763,12 +765,12 @@
     const frame={origin:location.origin,gameId:game,handNumber:state.handNumber,heroId:state.hero?.id||null,heroName:state.hero?.name||'',hole:state.hero?.cards||[],board:state.board,pot:state.pot,toCall:state.toCall,yourTurn:state.yourTurn,position:state.hero?.position||'',bigBlind:state.bigBlind,variant:state.variant,tableName:document.querySelector('.owner-table-name')?.textContent||'PokerNow table',players:state.players.map(({id,name,seat,stack,bet,folded,active,cards,position})=>({id,name,seat,stack,bet,folded,active,cards,position:position||''})),analysis:decisionKey===spotKey()&&decision?.supported?decision:null,equity:resultKey===calculationKey()&&result?{equity:result.equity,win:result.win,tie:result.tie,loss:result.loss,iterations:result.iterations}:null};
     const signature=JSON.stringify(frame);if(signature===frameSignature&&Date.now()-lastObservation<15000)return;frameSignature=signature;lastObservation=Date.now();
     try{const response=await chrome.runtime.sendMessage({type:'atlas:observe',frame});if(!response?.ok)throw new Error(response?.error||'Recorder not available');archiveStatus=response.result;recorderError='';if(tray==='hands'&&Date.now()-historyLoaded>5000)refreshHistory().catch(()=>{});render();}
-    catch(error){if(!/context invalidated/i.test(String(error?.message)))report('error','recorder',String(error?.message||'Recorder not available'));recorderError='Reload this tab to reconnect.';frameSignature='';render();}
+    catch(error){const lost=lostText(error);if(!lost)report('error','recorder',String(error?.message||'Recorder not available'));recorderError=lost||'Reload this tab to reconnect.';frameSignature='';render();}
   }
   async function sync(){
     if(busy||destroyed||!state?.handNumber)return;busy=true;lastAttempt=Date.now();render();
     try{const response=await chrome.runtime.sendMessage({type:'atlas:sync-table'});if(!response?.ok)throw new Error(response?.error||'Log recorder unavailable');merge(response.result.entries||[]);archiveStatus=response.result.status;fetchError=archiveStatus.logError||'';lastFetch=Date.now();await persist();}
-    catch(error){if(/context invalidated|Receiving end does not exist/i.test(error.message))recorderError='Reload this tab to reconnect.';else{fetchError=error.message;report('warn','log',error.message);}}finally{busy=false;render();}
+    catch(error){const lost=lostText(error);if(lost)recorderError=lost;else{fetchError=error.message;report('warn','log',error.message);}}finally{busy=false;render();}
   }
   function download(name,content,type){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   function parseCSV(text){const rows=[];let row=[],cell='',quoted=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}else if(c===','&&!quoted){row.push(cell);cell='';}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(Boolean))rows.push(row);row=[];cell='';}else cell+=c;}if(cell||row.length){row.push(cell);rows.push(row);}const header=rows.shift()?.map(s=>s.replace(/^﻿/,'').trim().toLowerCase())||[],mi=header.indexOf('entry'),oi=header.indexOf('order'),at=header.indexOf('at');if(mi<0)throw new Error('CSV needs an entry column');return rows.map((r,i)=>({msg:r[mi],createdAt:oi>=0&&/^\d+$/.test(r[oi])?r[oi]:String((Date.parse(r[at])||i)*100+(i%100))}));}
@@ -905,6 +907,14 @@
   // Reloading or updating the extension cuts this copy off from Chrome. Say so once and go quiet,
   // instead of throwing "Extension context invalidated" on every timer.
   function retire(){if(destroyed)return;offline=true;recorderError='Reload this tab to reconnect.';render();stop();}
+  // What to say when the background does not answer. A Reload of Atlas cuts this copy off ("context invalidated"):
+  // the tab needs a reload. "Receiving end does not exist" while still connected means the background did not start.
+  // Atlas reloads itself when that happens, so the line stays only if it keeps failing.
+  function lostText(error){
+    const m=String(error?.message||error||'');
+    if(/context invalidated/i.test(m)||!chrome.runtime?.id)return 'Reload this tab to reconnect.';
+    return /Receiving end does not exist|Could not establish connection/i.test(m)?'Atlas’s background is not running. Press Reload on Atlas in chrome://extensions, then reload this tab.':'';
+  }
   function tick(){
     if(destroyed)return;
     if(!chrome.runtime?.id){retire();return;}
@@ -915,7 +925,7 @@
   window.addEventListener('scroll',()=>{if(prefs.badges&&state)render();},{passive:true});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();sync();}});
   let helperProblem='';
-  async function checkHelper(){try{const r=await chrome.runtime.sendMessage({type:'atlas:helper'});helper=r?.ok?r.result?.info||null:null;helperProblem=r?.ok?r.result?.problem||'':'';}catch{helper=null;}}
+  async function checkHelper(){try{const r=await chrome.runtime.sendMessage({type:'atlas:helper'});helper=r?.ok?r.result?.info||null:null;helperProblem=r?.ok?r.result?.problem||'':'';}catch(error){helper=null;helperProblem=lostText(error)?'Not checked: Atlas’s background is not answering.':'';}}
   async function start(){
     checkHelper();setInterval(checkHelper,60000);
     try{

@@ -3,7 +3,7 @@
   const H=root.AtlasHistory;
   const ENDPOINT='https://frugal-mongoose-110.convex.site';
   class Recorder{
-    constructor({db,chrome,fetch:fetcher=globalThis.fetch,now=()=>Date.now()}){this.db=db;this.chrome=chrome;this.fetch=fetcher.bind(globalThis);this.now=now;this.trackers={};this.closedJobs={};this.polling=false;this.syncing=false;this.lastCloud=0;this.cloudError='';this.backoff=0;this.limited=0;this.limitedAt=0;this.urgentTimes=[];this.controllers=new Map();this.flushTimer=null;this.ready=this.init();}
+    constructor({db,chrome,fetch:fetcher=globalThis.fetch,now=()=>Date.now(),wait=ms=>new Promise(r=>setTimeout(r,ms))}){this.db=db;this.chrome=chrome;this.fetch=fetcher.bind(globalThis);this.now=now;this.wait=wait;this.lastRequest=0;this.urgentWanted=false;this.trackers={};this.closedJobs={};this.polling=false;this.syncing=false;this.lastCloud=0;this.cloudError='';this.backoff=0;this.limited=0;this.limitedAt=0;this.urgentTimes=[];this.controllers=new Map();this.flushTimer=null;this.ready=this.init();}
     // onError({level,source,message}) is set by the background worker, which keeps Atlas's error log.
     report(level,source,message){try{this.onError?.({level,source,message});}catch{}}
     /* PokerNow rate-limits its log. A 429 waits for its Retry-After, or 10, 20, 40 then 60 seconds as refusals repeat;
@@ -12,6 +12,17 @@
       if(status===429){this.limited++;this.limitedAt=this.now();const told=Number(retryAfter);this.backoff=this.now()+(told>0&&told<=300?told*1000:Math.min(60000,10000*2**(this.limited-1)));}
       else{this.failures=(this.failures||0)+1;this.backoff=this.now()+Math.min(15000,5000*this.failures);}
       this.report('warn','pokernow-log',status===429?`PokerNow refused a log request as too frequent (429); retrying in ${Math.round((this.backoff-this.now())/1000)} s`:`PokerNow log unavailable (${status||'network'}); retrying in ${Math.round((this.backoff-this.now())/1000)} s`);
+    }
+    /* Every log request passes here: at least 0.6 s after the one before, so a poll that catches up on several hands
+       does not fire them all at once, and none while a refusal's wait lasts. A refusal therefore ends the rest of the
+       poll (other tables, hands still copying from a closed tab) instead of drawing a second refusal a moment later.
+       Returns null when the request was not made; a regular poll's request also gives way to your turn. */
+    async request(url,signal,regular=false){
+      if(this.now()<this.backoff)return null;
+      const gap=this.lastRequest+600-this.now();if(gap>0)await this.wait(gap);
+      if(this.now()<this.backoff||signal?.aborted||regular&&this.urgentWanted)return null;
+      this.lastRequest=this.now();
+      return this.fetch(url,{credentials:'include',cache:'no-store',signal});
     }
     // Urgent fetches (your turn) are spaced 1.2 s apart, at most five in 15 s, and 3 s apart for ten minutes after a 429.
     urgentWait(t){
@@ -57,9 +68,11 @@
     }
     // urgent: your turn just started, so fetch the current hand now (at most every 1.2 s) instead of waiting for the
     // regular 5.5 s cadence that keeps Atlas under PokerNow's rate limit.
+    // A regular poll still catching up on earlier hands steps aside for your turn: it stops before its next request.
     async poll({urgent=false}={}){
-      await this.ready;if(urgent&&this.polling){this.deferUrgent(400);return;}
+      await this.ready;if(urgent&&this.polling){this.urgentWanted=true;this.deferUrgent(400);return;}
       if(this.polling||this.now()<this.backoff||(!Object.keys(this.trackers).length&&!Object.keys(this.closedJobs).length))return;this.polling=true;
+      this.urgentWanted=false;
       try{
         const seen=new Set();
         for(const [tabId,t] of Object.entries(this.trackers)){
@@ -71,9 +84,10 @@
           seen.add(source);t.lastPoll=this.now();if(urgent)this.urgentTimes.push(t.lastPoll);
           const numbers=[t.handNumber,...(urgent?[]:t.pending.slice(0,3))];if(!urgent&&t.cursor<t.handNumber&&!numbers.includes(t.cursor))numbers.push(t.cursor);
           for(const n of [...new Set(numbers)]){
-            if(!this.trackers[tabId])break;const controller=new AbortController();this.controllers.set(Number(tabId),controller);const timeout=setTimeout(()=>controller.abort(),10000);
+            if(!this.trackers[tabId]||!urgent&&this.urgentWanted)break;const controller=new AbortController();this.controllers.set(Number(tabId),controller);const timeout=setTimeout(()=>controller.abort(),10000);
             try{
-              const r=await this.fetch(`${t.origin}/api/games/${encodeURIComponent(t.gameId)}/log_v3?hand_number=${n}`,{credentials:'include',cache:'no-store',signal:controller.signal});
+              const r=await this.request(`${t.origin}/api/games/${encodeURIComponent(t.gameId)}/log_v3?hand_number=${n}`,controller.signal,!urgent);
+              if(!r)break;
               if(!r.ok){this.refused(r.status,r.headers?.get?.('retry-after'));throw new Error(`PokerNow log unavailable (${r.status})`);}
               this.limited=0;this.failures=0;
               const entries=await r.json();if(!Array.isArray(entries))throw new Error('PokerNow log format changed');
@@ -85,9 +99,10 @@
         }
         // A closed tab fixes the recording cutoff. Finish copying only those past
         // hands; later actions and new hands are never added to a closed job.
-        for(const [jobId,t] of Object.entries(this.closedJobs)){
+        // Your turn's poll fetches only the current hand; the regular polls finish copying closed tabs.
+        for(const [jobId,t] of urgent?[]:Object.entries(this.closedJobs)){
           const numbers=[...t.pending.slice(0,3)];if(t.cursor<t.handNumber&&!numbers.includes(t.cursor))numbers.push(t.cursor);
-          for(const n of numbers){const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);try{const r=await this.fetch(`${t.origin}/api/games/${encodeURIComponent(t.gameId)}/log_v3?hand_number=${n}`,{credentials:'include',cache:'no-store',signal:controller.signal});if(!r.ok){this.refused(r.status,r.headers?.get?.('retry-after'));break;}const list=await r.json();if(!Array.isArray(list))break;await this.capture(t,n,list.filter(e=>Math.floor(Number(e.createdAt)/100)<=t.closedAt));t.pending=t.pending.filter(p=>p!==n);if(n===t.cursor)t.cursor++;}catch{break;}finally{clearTimeout(timeout);}}
+          for(const n of numbers){if(!urgent&&this.urgentWanted)break;const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);try{const r=await this.request(`${t.origin}/api/games/${encodeURIComponent(t.gameId)}/log_v3?hand_number=${n}`,controller.signal,!urgent);if(!r)break;if(!r.ok){this.refused(r.status,r.headers?.get?.('retry-after'));break;}const list=await r.json();if(!Array.isArray(list))break;await this.capture(t,n,list.filter(e=>Math.floor(Number(e.createdAt)/100)<=t.closedAt));t.pending=t.pending.filter(p=>p!==n);if(n===t.cursor)t.cursor++;}catch{break;}finally{clearTimeout(timeout);}}
           if(!t.pending.length&&t.cursor>=t.handNumber)delete this.closedJobs[jobId];
           break;
         }

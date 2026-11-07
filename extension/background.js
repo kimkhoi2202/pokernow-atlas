@@ -1,10 +1,32 @@
-importScripts('error-log.js','engine.js','history-core.js','history-db.js','recorder.js','preflop-data.js','pushfold-data.js','preflop.js','decision-core.js','multiway.js','solver-service.js');
+// Chrome can fail to read one of these files while Atlas is being reloaded (two Reloads close together, or the folder
+// changing at that moment): "importScripts … failed to load", and the background stays dead until the next Reload.
+// Instead Atlas reloads itself a second later, at most three times in ten minutes. The next good start logs it.
+const START_FAILURES='atlas:start-failures';let startFailed=false;
+try{importScripts('error-log.js','engine.js','history-core.js','history-db.js','recorder.js','preflop-data.js','pushfold-data.js','preflop.js','decision-core.js','multiway.js','solver-service.js');}
+catch(error){
+  if(error?.name!=='NetworkError')throw error;
+  startFailed=true;
+  const file=String(error.message||'').match(/([\w-]+\.js)' failed to load/)?.[1]||'a file';
+  chrome.storage.local.get(START_FAILURES).then(saved=>{
+    const now=Date.now(),recent=(saved[START_FAILURES]||[]).filter(f=>now-f.at<600000);recent.push({at:now,file});
+    return chrome.storage.local.set({[START_FAILURES]:recent}).then(()=>{if(recent.length<=3)setTimeout(()=>chrome.runtime.reload(),1000);});
+  }).catch(()=>{});
+}
 // Every failure lands in Atlas's error log (Settings → Error log, and the Mac helper's log folder when it can).
 const log=entry=>{try{globalThis.AtlasLog?.record(entry);}catch{}};
 globalThis.addEventListener?.('error',e=>log({source:'background',message:e.message,detail:`${String(e.filename||'').split('/').pop()}:${e.lineno||0}`}));
 globalThis.addEventListener?.('unhandledrejection',e=>log({source:'background',message:String(e.reason?.message||e.reason||'Unhandled rejection')}));
-// Once per version, a first line in the error log, so the log (and the helper's copy on disk) shows it is being written.
-(async()=>{try{const v=chrome.runtime.getManifest?.().version||'',k='atlas:errors-started',seen=(await chrome.storage.local.get(k))[k];if(v&&seen!==v){await chrome.storage.local.set({[k]:v});log({level:'info',source:'atlas',message:`Atlas ${v} started; failures are logged here`});}}catch{}})();
+(async()=>{try{
+  if(startFailed)return;
+  // A start that could not read its files (above), logged now that one has worked.
+  const failures=(await chrome.storage.local.get(START_FAILURES))[START_FAILURES];
+  if(failures?.length){const n=failures.length;await chrome.storage.local.remove(START_FAILURES);log({level:'warn',source:'background',message:`Atlas's background could not read ${failures.at(-1).file} while starting${n>1?` (${n} times)`:''}; it reloaded itself${n>3?' three times, then waited for Reload':''}`});}
+  // Once per version, a first line in the error log, so the log (and the helper's copy on disk) shows it is being
+  // written. The line is saved before the version is marked as announced: a worker stopped in between (Reload
+  // pressed twice) announces it again instead of never.
+  const v=chrome.runtime.getManifest?.().version||'',k='atlas:errors-started',seen=(await chrome.storage.local.get(k))[k];
+  if(v&&seen!==v){await globalThis.AtlasLog?.record({level:'info',source:'atlas',message:`Atlas ${v} started; failures are logged here`});await globalThis.AtlasLog?.flush?.();await chrome.storage.local.set({[k]:v});}
+}catch{}})();
 let recorder;
 const getRecorder=()=>recorder||=Object.assign(new AtlasRecorder({db:new AtlasArchiveDB(),chrome}),{onError:log});
 function pokerSource(sender){try{const u=new URL(sender.tab?.url);return /^https:$/.test(u.protocol)&&/^(www\.)?pokernow\.(com|club)$/.test(u.hostname)&&u.pathname.match(/^\/games\/([\w-]+)/)?{origin:u.origin,gameId:u.pathname.match(/^\/games\/([\w-]+)/)[1]}:null;}catch{return null;}}
@@ -47,6 +69,9 @@ async function handle(message,sender){
   if(message.type==='archive:name')return r.setName(message.name);
   throw new Error('Unknown archive operation');
 }
+// A start that could not read its files answers nothing, so the table says Atlas's background is not running instead
+// of passing on errors from code that never loaded.
+if(!startFailed){
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if(message.type==='atlas:simulate'){
     if(!pokerSource(sender))return;
@@ -65,3 +90,4 @@ chrome.alarms?.onAlarm?.addListener(async alarm=>{if(alarm.name==='atlas:archive
 chrome.alarms?.create('atlas:archive',{periodInMinutes:.5});
 chrome.runtime.onStartup?.addListener(()=>{getRecorder().poll().then(()=>getRecorder().flush()).catch(()=>{});});
 setInterval(()=>{if(recorder)recorder.poll().catch(()=>{});},7000);
+}

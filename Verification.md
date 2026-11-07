@@ -1,3 +1,51 @@
+# Atlas 1.9.1: safe reloads, one gate for PokerNow's log, a closed street left alone, and Atlas's whole decision between turns — November 6, 2026
+
+After pressing Reload for 1.9.0 (10:59 PM), the user's Extensions page showed two errors: *Uncaught NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'chrome-extension://fnkdaaghpmdohldlkaffhidokanjkdka/error-log.js' failed to load* (context `background.js`, line 1) and *An unknown error occurred when fetching the script.* They also asked whether the Mac helper should always run, whether the new errors were fixed, and for "the bot's decision on that hand as well" when stepping back.
+
+## What the evidence showed
+
+- **Where Chrome loads Atlas from.** The ID `fnkdaaghpmdohldlkaffhidokanjkdka` is the SHA-256 of this project's `extension` folder path, so the user's Chrome runs these files directly. The user's Chrome profile was not read (the sandbox blocks it, and nothing needed it).
+- **Not a file-permission problem.** `error-log.js` was unchanged since 5:37 PM and readable. The macOS log had no file-access denial for Chrome between 10:57 and 11:01 PM.
+- **A background did start afterwards.** The helper log shows pings every minute from 11:00 PM on. Two lines in `atlas.log` at 11:16 PM are tagged *Atlas 1.9.0*. But the line *Atlas 1.9.0 started* was missing.
+- **Reproductions** (isolated Chrome for Testing 151 profile; the user runs Chrome 157):
+  - 1.8.0 installed, files replaced with 1.9.0 in place, then Reload: 1.9.0 runs, with no errors.
+  - A worker restarted without Reload keeps its installed scripts, so edits in the folder never mix versions before a Reload.
+  - `error-log.js` unreadable during Reload: exactly the user's two errors, plus *Service worker registration failed. Status code: 15*. No background runs until the next Reload.
+  - Reload pressed twice, 15 to 300 ms apart: the background runs 1.9.0 but has no *started* line, because the version was marked as announced before the line was saved. At 40 ms Chrome also reported *An unknown error occurred when fetching the script.* This matches the user's `atlas.log`.
+  - Most likely cause: two reloads close together (Reload twice, or Reload then the Extensions page's Update). It is not proven in the user's Chrome.
+- **PokerNow refusals.** Two 429s at 11:16:30 and 11:16:31 PM, the second doubling the wait to 20 s. A refusal set the wait, but the same poll went on to the next table and to a closed tab's hands without checking it. A regular poll also sent up to five requests back to back.
+- **A new warning at 11:39 PM.** `atlas.log` gained *helper: Unexpected terminal node [river, …]* and *solver: Unexpected terminal node [river, in the browser after the helper failed]*. The helper log shows the same river decision solved at 11:39:12 PM, then a second river solve one second later that failed. A replay through `fill()`, `prepare()` and the WASM core reproduced it exactly. The other player checked, the user checked behind, and the table still showed the user's turn for a moment. `fill()` kept walking the acting order past the closed street and added *Vil checks*, which made the line check, check, check. The solver met the end of the hand before the line's last action. A fuzz of 4,142 random river decisions, including stale turns after a street closed, gave on 1.9.0:
+  - 127 *Unexpected terminal node*, all this pattern;
+  - 131 solver trees built for a street that was already over (they fail later as *Not a decision node*);
+  - none of either with the fix.
+- **The Mac helper's start-up.** Run the way Chrome runs it (`atlas-helper-launch`, a new process per message, logs redirected to a scratch folder): a ping answers in 7 to 9 ms. Building the tree and allocating memory took under 0.1 s, even for a 2 GB flop. Tonight's deep flops took 8 to 31 s at 1.3 to 3 GB (two hit the 30 s limit unconverged), against 1.7 to 2.7 s at 8 PM. The time is in the solve, not the start.
+- **Disclosure.** That timing run (11:19:46 to 11:21:18 PM, three 30 s solves) overlapped the user's live flop solves at 11:20:29 and 11:21:09 PM. Both stopped at the 30 s limit unconverged. The first was already as large as the slow solves before it. Later heavy checks ran at macOS background priority (`taskpolicy -b`) or at `nice 15`, below the helper's `nice 10`.
+
+## What changed
+
+- **Reloading.**
+  - `background.js` catches a failed `importScripts` (a `NetworkError` only; other errors still fail as before). It records the failure and reloads Atlas a second later, at most three times in ten minutes. A start that could not load registers no listeners, so the table gets *Receiving end does not exist*. The card shows that as *Atlas’s background is not running. Press Reload on Atlas in chrome://extensions, then reload this tab.*
+  - The next good start logs a warning: *Atlas's background could not read error-log.js while starting; it reloaded itself*. After four failures it adds *three times, then waited for Reload*.
+  - The version's first line is recorded and saved at once (`AtlasLog.flush`) before `atlas:errors-started` is set.
+  - The card says *Reload this tab to reconnect* only when a Reload has cut the tab off.
+- **PokerNow's log.** `recorder.js` sends every log request through `request()`:
+  - at least 0.6 s after the previous one;
+  - none while a refusal's wait lasts, so a refusal ends the poll, including other tables and closed tabs;
+  - a regular poll stops before its next request when your turn asks for the current hand (`urgentWanted`);
+  - your turn's poll fetches only the current hand, and closed tabs are left to the regular polls.
+  - The wait is injectable, so tests run on a fake clock.
+- **A closed street.** `fill()` adds nothing to a street the log has already closed, meaning everyone still in has answered the last bet, or all checked. `prepare()` ends the line at two checks in a row with *Waiting for a new decision*, which the card shows as *Catching up with the hand log*.
+- **Between turns.** The card's review uses the live card's markup (`strategyHTML`): the play and size, the mix bar and each play's frequency when Atlas mixes, and the method line. Before, it showed only the top play.
+
+## Validation
+
+- `npm test`: 86 tests pass. New: a river the log has closed while the table still shows your turn (no added line, no solve), `AtlasLog.flush`, a refusal ending the poll (one request, one 429, a 10 s wait), requests 0.6 s apart, a catch-up poll giving way to your turn, your turn's poll fetching only the current hand, and the *background is not running* wording. The four new recorder tests fail on the 1.9.0 recorder, and the closed-street test fails on 1.9.0's `decision-core.js`.
+- `scripts/reload-check.mjs` (new, isolated profile): 9 of 9 pass. On the 1.9.0 extension, 8 of 9 fail: the *started* line is lost after a double Reload, and no background runs after an unreadable file.
+- `scripts/ui-check.mjs`: 720 of 720 pass. New: the review block equals the live block for the same spot (play, sizes, mix, method), and an earlier decision worked out between turns shows its method line.
+- `scripts/extension-check.mjs`: 14 of 14 pass.
+- Under load (the user playing, so checks ran at background priority or `nice 15`), two earlier full runs each timed out once in a fixture journal's setup. That setup seeds and uploads the test archive inside the page, which the real journal never does. Alone, each scenario passed (24 of 24 for the stress library), and the final full run passed every check.
+- Not tested: the user's own Chrome 157. The reload behaviour was reproduced in Chrome for Testing 151.
+
 # Atlas 1.9.0: your decisions between turns, and a simpler journal — November 6, 2026
 
 The user asked for two things. First: "even if I folded, it should still show the action that I should have taken so that I know whether what I did is right or not", and arrows to "go back and forth … to see the previous actions (pre-flop, flop, turn, river, etc.) and previous hand … live in a match because sometimes, I just make decisions before the bot would have time to calculate everything." Second, through the emil-design process, a simpler and sleeker journal: "this hand history bar doesn't separate out the game, making it super confusing", and "I couldn't see the board … Can the bot even see the board?"

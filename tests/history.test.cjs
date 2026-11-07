@@ -6,11 +6,11 @@ globalThis.AtlasHistory=H;require('../extension/recorder.js');
 const realLog=require('./hand5-complete.json');
 const origin='https://www.pokernow.com',gameId='test_table',heroId='yBVkcZtgdn';
 const hand=()=>H.parse({origin,gameId,entries:realLog,heroId})[0];
-function setup(context,overrideFetch,now=()=>Date.now()){
+function setup(context,overrideFetch,now=()=>Date.now(),wait){
   const state={'atlas:cloud':{endpoint:'https://frugal-mongoose-110.convex.site',deployment:'frugal-mongoose-110',token:'atlas_'+'x'.repeat(43)}},cloud=new Map();
   const chrome={storage:{local:{get:async keys=>Object.fromEntries((typeof keys==='string'?[keys]:keys).map(k=>[k,state[k]])),set:async values=>Object.assign(state,structuredClone(values))}},runtime:{getURL:p=>'chrome-extension://unit/'+p},tabs:{get:async()=>({url:origin+'/games/'+gameId}),sendMessage:async()=>{}}};
   const fallback=async(url,options)=>{if(String(url).includes('/api/games/'))return Response.json(realLog);if(String(url).endsWith('/v1/archive'))return Response.json({hands:[...cloud.values()],games:[],done:true,cursor:null});const body=JSON.parse(options.body);body.hands.forEach(h=>cloud.set(h.key,h));return Response.json({acknowledged:body.hands.map(h=>h.key),games:body.games.map(g=>g.key)});};
-  const db=new DB('AtlasTest-'+crypto.randomUUID()),recorder=new AtlasRecorder({db,chrome,fetch:overrideFetch||fallback,now});
+  const db=new DB('AtlasTest-'+crypto.randomUUID()),recorder=new AtlasRecorder({db,chrome,fetch:overrideFetch||fallback,now,...(wait?{wait}:{})});
   context.after(()=>{clearTimeout(recorder.flushTimer);clearTimeout(recorder.urgentTimer);});return {db,recorder,chrome,state,cloud,fallback};
 }
 test('lossless public replay, boards, returned chips and showdown cards',()=>{
@@ -72,7 +72,7 @@ test('a shared archive tags uploads with the recorder name and keeps it across r
 });
 test('your turn fetches the current hand at once; the regular cadence stays every 5.5 s',async context=>{
   let clock=1_000_000;const asked=[];
-  const state=setup(context,async(url,options)=>{if(String(url).includes('/api/games/')){asked.push(Number(new URL(url).searchParams.get('hand_number')));return Response.json(realLog);}return state.fallback(url,options);},()=>clock);
+  const state=setup(context,async(url,options)=>{if(String(url).includes('/api/games/')){asked.push(Number(new URL(url).searchParams.get('hand_number')));return Response.json(realLog);}return state.fallback(url,options);},()=>clock,async ms=>{clock+=ms;});  // waits between requests move the clock
   await state.recorder.observe(1,{origin,gameId,handNumber:5,heroId,heroName:'Hero'});
   await new Promise(r=>setTimeout(r,20));const first=asked.length;assert(first>=1);
   await state.recorder.poll();assert.equal(asked.length,first);                 // regular poll: too soon

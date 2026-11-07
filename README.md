@@ -1,4 +1,4 @@
-# PokerNow Atlas 1.9.0
+# PokerNow Atlas 1.9.1
 
 A decision HUD for PokerNow with a real local postflop solver, honest player statistics, automatic hand recording, and a hand journal backed up to your Convex development deployment.
 
@@ -9,6 +9,15 @@ Version 1.4.1 stops the "equity estimate unavailable: Invalid Hold’em input" w
 Version 1.5 moves Atlas into PokerNow's own interface. Its button sits at the foot of PokerNow's control column (sound, pause, stop) and copies those buttons' size, outline and colour from PokerNow's live styles. The card uses PokerNow's font, dark panels and outlined uppercase buttons by default, and never covers PokerNow's controls. When a flop is too big to solve in the browser, Atlas now says how much memory it would need. Heads-up hands use heads-up default ranges, and strategy shares never round a sliver to 0% or a near-certainty to 100%.
 
 Version 1.4.2 makes the HUD appear on games you create from PokerNow's start page. PokerNow opens these without loading a new page, and Chrome only adds extension scripts on a page load, so before this fix the table stayed blank until you reloaded it. Atlas now runs on every PokerNow page and starts when the address becomes a game. A tab left open while Atlas is reloaded shows **Reload this tab** instead of stale advice and "Extension context invalidated" errors.
+
+Version 1.9.1 makes reloading Atlas safe, stops PokerNow's double refusals, fixes a river error after checking behind, and shows Atlas's whole decision when you step back through your decisions.
+- **Reloading.** Pressing **Reload** twice close together, or Chrome reading the folder while it changed, could leave Atlas's background unable to load a file. The Extensions page then showed *importScripts … error-log.js failed to load*, and the background stayed dead until the next Reload. Now Atlas reloads itself a second later, at most three times in ten minutes, and its error log says so once it runs. If a file stays unreadable, it stops after three tries, and the card says *Atlas’s background is not running* with what to press, instead of *Reload this tab*. A double Reload also lost the version's first line in the error log (*Atlas 1.9.0 started* in `~/Library/Logs/Atlas Helper/atlas.log`). The line is now saved before the version is marked as announced.
+- **PokerNow's rate limit.** Every request for PokerNow's log now goes through one gate.
+  - Requests are at least 0.6 seconds apart, so a poll that catches up on several hands no longer sends them all at once.
+  - A refusal ends that poll. Before, the poll went on to another table, or to hands still being copied from a closed tab, and drew a second refusal a second later, which doubled the wait to 20 seconds.
+  - A poll catching up on earlier hands gives way when your turn starts, and your turn's request fetches only the current hand.
+- **No *Unexpected terminal node* after checking behind.** When you check behind on the river, the table can show your turn for a moment longer than PokerNow's log does. Atlas's catch-up, which fills in actions the log has not shown yet, then added a check for the other player after both checks. Both solvers refused the impossible line, so the error log got two warnings, and the card showed the Simple guide for that moment. Now a street the log has already closed is left alone, and two checks in a row end the line, so the card just waits for the table.
+- **Atlas's whole decision between turns.** Stepping through your decisions with **←** and **→** shows Atlas's decision exactly as the card showed it live: the play and its size, the mix with each play's frequency when Atlas mixes, and whether it came from the chart, the solver, the multiway model or the Simple guide. Before, only the top play showed.
 
 Version 1.9.0 shows what Atlas would have done at each of your decisions, even after you acted or folded, and makes the journal simpler.
 - **Your decisions, between turns.** When your turn ends, the card keeps the decision you just made: where it was (hand, street and the bet you faced), Atlas's play, and what you did, in words: *You called 30: the same as Atlas.*, *You checked: part of Atlas’s mix (31%).* or *You folded. Atlas would call 30.* Between turns, **←** and **→** step through your earlier decisions at this table, up to 60 from the last 25 hands. The arrows do nothing to Atlas on your turn or while you type. A decision you made before Atlas finished is worked out between turns from what was known at that moment, and your live spot always has the solver first. The pot and price under the play, and the Model tray, follow the decision on screen.
@@ -84,7 +93,7 @@ Atlas attaches to PokerNow game pages. Its globe button sits under PokerNow's ow
   - **Players**: VPIP, PFR and 3-bet on every row. Selecting a player shows the other measures with successes out of chances, net chips and a sample-size warning. **Export player stats (CSV)** includes each value with its successes and chances.
   - **Hands**: recording and backup status, and recent hands at this table. Choosing a hand opens it directly in the journal. Results stay hidden here while the journal's **Hide results** is on.
   - **Settings**: ranges, bet/raise sizes, rake and cap; the Mac helper's status; the error log (export, clear); look (PokerNow, or the journal's Paper, Night or System themes); two- or four-colour suits; text size S–XL; placement; seat tags; recorded-equity options; log import/export; reset of the live stats cache.
-- **Between turns.** When your turn ends, or you fold, the card keeps your last decision: Atlas's play and what you did, in one sentence. **←** and **→** step through your earlier decisions at this table, from earlier hands too. A decision made before Atlas finished is worked out between turns. On your turn the card shows the live spot again.
+- **Between turns.** When your turn ends, or you fold, the card keeps your last decision: Atlas's whole decision as it showed live (the play, the mix with each play's frequency, and how it was worked out), then what you did, in one sentence. **←** and **→** step through your earlier decisions at this table, from earlier hands too. A decision made before Atlas finished is worked out between turns. On your turn the card shows the live spot again.
 - **Table safety.** A tray never covers the betting buttons or your cards when there is room. If your turn starts while a tray would cover the board, your seat or the buttons, the tray folds away. Keys typed into Atlas fields never reach PokerNow’s single-key betting shortcuts.
 
 The solver uses Discounted CFR, not an equity threshold. It solves an abstract heads-up postflop game from the recorded street-start pot, effective stack and exact observed action sizes. Default ranges start from the preflop chart range for each player's seat and line, are widened or narrowed by that player's VPIP or PFR at this table (shrunk over the first 40 hands), and are weighted by prior-street bets and calls. A line the charts do not describe falls back to statistics alone (before any history: a heads-up opener 80% of hands, a caller 65%, a 3-bettor or 4-bettor 24%; a full table 22% and 45%). They are **estimates, not known ranges**, and the charts are starting points, not solves for the table. Your current cards select the output after the range-v-range solve; they do not shape the ranges. A model strategy is an approximate equilibrium **inside its selected ranges and betting tree**, not an unconditional answer for unrestricted poker. The official menu is a third, three quarters and one and a quarter of the pot plus all-in, with 2.5x or all-in raises, and zero rake. Flop trees are far beyond a browser's budget (0.5 to 10 GB for a heads-up flop at 48 big blinds), so the flop solves on the Mac helper with its own smaller menu; turn and river trees are typically 15 to 50 MB and solve in the browser too. See `solver/README.md`.
@@ -142,10 +151,11 @@ The extension needs no build step. To run the checks:
 
 ```sh
 npm ci
-npm test                      # 80 unit/integration tests (Node)
+npm test                      # 86 unit/integration tests (Node)
 npm run check                 # syntax checks + Convex TypeScript
-npm run test:ui               # 718 layout, interaction and design-rule assertions on the local fixture (Chrome for Testing)
+npm run test:ui               # 720 layout, interaction and design-rule assertions on the local fixture (Chrome for Testing)
 npm run test:extension        # 14 checks: the real unpacked extension in an isolated test profile (Chrome for Testing)
+npm run test:reload           # 9 checks: the real extension reloaded twice, and with a file Chrome cannot read (Chrome for Testing)
 python3 tests/preview/server.py
 node scripts/convex.mjs run archive:health
 node scripts/verify-cloud.mjs
@@ -163,13 +173,13 @@ The fixture runs at `http://127.0.0.1:8766/games/atlas-preview` (QA controls swi
 | `extension/engine.js` | Evaluator, simulations, public-log player metrics |
 | `extension/history-core.js` | Lossless log parsing, merge, replay state, seat positions, decision points, your decisions with what you did |
 | `extension/history-db.js`, `recorder.js` | Durable storage, capture/backfill, close cutoff and retry queue |
-| `extension/background.js` | Worker, validated messages, journal deep links, lifecycle events |
+| `extension/background.js` | Worker, validated messages, journal deep links, lifecycle events, reloading itself after a failed start |
 | `extension/decision-core.js`, `solver-*`, `solver/` | Range model, the table-first log fill, and the local DCFR solver |
 | `extension/preflop.js`, `preflop-data.js`, `pushfold-data.js` | Preflop charts, chart ranges by seat and line, shove-or-fold equilibria |
 | `extension/multiway.js` | The multiway model (three or more players after the flop) |
 | `extension/error-log.js` | Atlas's error log, mirrored to the Mac helper's log folder |
 | `convex/` | Schema, internal archive operations and authenticated HTTP actions |
-| `scripts/` | Deployment, provisioning, cloud verification, checks, `cdp.mjs`, `ui-check.mjs`, `extension-check.mjs`, `build-preflop.mjs`, `build-pushfold.mjs` |
+| `scripts/` | Deployment, provisioning, cloud verification, checks, `cdp.mjs`, `ui-check.mjs`, `extension-check.mjs`, `reload-check.mjs`, `build-preflop.mjs`, `build-pushfold.mjs` |
 | `helper/` | The Atlas Helper for macOS: the same solver natively on many cores, and the error log on disk |
 | `tests/` | Unit tests and the Chrome preview harness |
 

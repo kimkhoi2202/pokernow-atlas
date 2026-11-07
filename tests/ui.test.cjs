@@ -49,6 +49,9 @@ test('every solver reason is phrased as wait, scope, limit or error',()=>{
   for(const r of ['This tree exceeds 256 MB. Use fewer bet sizes or narrower ranges.','Solve exceeded 25 seconds. Narrow the ranges or tree.','Another solve is running. Try again shortly.'])assert.equal(tone(r),'limit',r);
   assert.equal(tone('Solver worker failed'),'error');assert.equal(U.reason('').tone,'error');
   assert.match(U.reason('Multiway solver unavailable').detail,/multiway model answers/);assert.equal(tone('Waiting for the solver: another spot took the Mac helper'),'wait');
+  // No background to answer: say what to press, not a raw Chrome error.
+  const dead=U.reason('Could not establish connection. Receiving end does not exist.');
+  assert.equal(dead.title,'Atlas’s background is not running');assert.match(dead.detail,/Reload on Atlas in chrome:\/\/extensions, then reload this tab/);
   assert.equal(U.sizes('50%, a'),'50% pot, all-in');
   assert.equal(U.rangeSource({basis:'unopened',sample:5}),'Default for a player who did not call or raise preflop');assert.match(U.rangeSource({basis:'history',sample:5}),/5 earlier hands/);
 });

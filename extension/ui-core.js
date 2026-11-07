@@ -195,6 +195,8 @@
     if(/outside solver limits/i.test(t))return r('scope','Stacks outside limits','The stack or pot size is outside what the solver supports.');
     if(/hand has ended/i.test(t))return r('scope','Hand finished','The hand ended before a strategy was needed.');
     if(/Dealer position|position is unknown|Action order/i.test(t))return r('wait','Reading positions','Waiting for the log to confirm the dealer and action order.');
+    // Atlas's background did not start (it reloads itself when that happens), so nothing can answer this tab.
+    if(/Receiving end does not exist|Could not establish connection/i.test(t))return r('error','Atlas’s background is not running','Press Reload on Atlas in chrome://extensions, then reload this tab.');
     return r('error','Solver unavailable',t||'The local solver did not respond.',{retry:true});
   }
 

@@ -122,6 +122,8 @@
       if(order[turn]?.id!==a.playerId)return fail('Action order is incomplete');
       const kind={checks:'check',calls:'call',folds:'fold',bets:'bet','raises to':'raise'}[a.kind];
       if(kind==='fold'||kind==='call')return fail('Waiting for a new decision');
+      // Both players checked: the street is over, and a table that still shows your turn is a moment behind the log.
+      if(kind==='check'&&line.at(-1)?.kind==='check')return fail('Waiting for a new decision');
       // An all-in is as big as the shorter stack: a bigger stack's shove only puts that much at risk, and the solver
       // reads it that way (a 300 shove against 285 behind is an all-in of 285).
       const allin=a.amount>=stack-.01&&['bet','raise'].includes(kind);
@@ -187,6 +189,13 @@
       for(const k of bets.keys())bets.set(k,0);
     }
     const order=orderOf(street),acted=behind?[]:hand.actions.filter(a=>a.street===street&&ACTS.includes(a.kind));
+    // A street the log has already closed (everyone still in has answered the last bet, or all checked) has no turn
+    // left to fill: the table is a moment behind the log, and the next card or the showdown is on its way.
+    if(acted.length){
+      const last=acted.map(a=>a.kind==='bets'||a.kind==='raises to').lastIndexOf(true),aggressor=last>=0?acted[last].playerId:null;
+      const since=new Set(acted.slice(last+1).map(a=>a.playerId)),owe=hand.players.filter(p=>!folded.has(p.id)&&left(p)>0&&p.id!==aggressor);
+      if(owe.length&&owe.every(p=>since.has(p.id)))return none;
+    }
     let max=Math.max(0,...bets.values()),i=acted.length?order.findIndex(p=>p.id===acted.at(-1).playerId)+1:0;
     for(let step=0;step<n*3;step++){
       const p=order[i%n];i++;

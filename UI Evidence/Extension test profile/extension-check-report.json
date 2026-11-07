@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-07T05:04:10.994Z",
+  "generatedAt": "2026-11-07T08:15:52.395Z",
   "surface": "Real unpacked extension (sanitized copy, no credentials) in an isolated Chrome for Testing profile; PokerNow hostnames resolved to a local HTTPS fixture. Not the user’s installed Chrome extension or data.",
   "passed": 14,
   "failed": 0,
@@ -41,7 +41,7 @@
     {
       "name": "HUD hand row opens the journal deep-linked to that hand",
       "ok": true,
-      "detail": "chrome-extension://hcmdbkhmljkjppkmojiicfiedjklaeji/review.html?hand=https%3A%2F%2Fwww.pokernow.com%7Catlas-preview%7C9%7CyBVkcZtgdn"
+      "detail": "chrome-extension://ijdcoikelmhmkmljiohclifedncogkje/review.html?hand=https%3A%2F%2Fwww.pokernow.com%7Catlas-preview%7C9%7CyBVkcZtgdn"
     },
     {
       "name": "Journal (chrome-extension:// page) selected the deep-linked hand",
@@ -64,14 +64,14 @@
         "stored": [
           {
             "method": "solver",
-            "solvedAt": 1794027831762
+            "solvedAt": 1794039333430
           },
           {
             "method": "solver",
-            "solvedAt": 1794027839312
+            "solvedAt": 1794039340915
           }
         ],
-        "openedAt": 1794027840835
+        "openedAt": 1794039342421
       }
     },
     {

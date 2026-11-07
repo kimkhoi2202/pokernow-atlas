@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-11-07T05:03:47.817Z",
+  "generatedAt": "2026-11-07T08:15:29.190Z",
   "surface": "Local fixture (tests/preview) in a throwaway headless Chrome for Testing profile. Not the installed extension; cloud transport is simulated.",
   "chrome": "/Users/khoilam/.cache/puppeteer/chrome/mac_arm-151.0.7922.47/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-  "durationSeconds": 393,
-  "passed": 718,
+  "durationSeconds": 405,
+  "passed": 720,
   "failed": 0,
   "results": [
     {
@@ -3911,7 +3911,7 @@
       "ok": true,
       "detail": {
         "ahead": "Call 30",
-        "seconds": 1.877,
+        "seconds": 2.913,
         "text": "Call 30Simple. Equity 41% against the estimated range; calling needs 30%."
       }
     },
@@ -3919,7 +3919,7 @@
       "name": "Seconds from the bet appearing to advice (table ahead of the log)",
       "ok": true,
       "info": true,
-      "detail": "1.9"
+      "detail": "2.9"
     },
     {
       "name": "River verdict",
@@ -4411,7 +4411,7 @@
       "ok": true,
       "detail": [
         "Mac helperNot installedOptional. It adds flop strategies and faster solves; see helper/install.sh.",
-        "AtlasVersion 1.9.0This tab runs this version. After pressing Reload in chrome://extensions, reload the PokerNow tab to update it."
+        "AtlasVersion 1.9.1This tab runs this version. After pressing Reload in chrome://extensions, reload the PokerNow tab to update it."
       ]
     },
     {
@@ -4595,7 +4595,7 @@
     {
       "name": "While PokerNow’s log trails the table there is nothing to press: Atlas rechecks on its own",
       "ok": true,
-      "detail": "Catching up with the hand logPokerNow’s log trails the table by a moment. Atlas rechecks on its own."
+      "detail": "Call 30Simple. Equity 41% against the estimated range; calling needs 30%."
     },
     {
       "name": "…and the advice arrives on its own",
@@ -4697,6 +4697,34 @@
       "detail": "You called 30. Atlas would raise to 75."
     },
     {
+      "name": "…with Atlas’s whole decision exactly as the live card showed it (play, sizes, mix and method)",
+      "ok": true,
+      "detail": {
+        "liveBlock": {
+          "verdict": [
+            "Raise to 75"
+          ],
+          "sub": [],
+          "mix": 0,
+          "legend": [],
+          "detail": [
+            "Complex. Solved strategy for this spot."
+          ]
+        },
+        "reviewBlock": {
+          "verdict": [
+            "Raise to 75"
+          ],
+          "sub": [],
+          "mix": 0,
+          "legend": [],
+          "detail": [
+            "Complex. Solved strategy for this spot."
+          ]
+        }
+      }
+    },
+    {
       "name": "…on a readable line of its own",
       "ok": true,
       "detail": {
@@ -4746,12 +4774,30 @@
       "ok": true,
       "detail": {
         "where": "#5 TurnQ♥︎5♥︎",
-        "verdict": "Check53%",
-        "you": "You checked: part of Atlas’s mix (53.0%).",
+        "verdict": "Bet 2053%",
+        "you": "You checked: part of Atlas’s mix (46.9%).",
         "tone": "you v-mix",
         "status": "Waiting for your turn",
         "prev": false,
         "next": true
+      }
+    },
+    {
+      "name": "…and shows Atlas’s decision the way the live card does, with how it was worked out",
+      "ok": true,
+      "detail": {
+        "verdict": [
+          "Bet 2053%"
+        ],
+        "sub": [],
+        "mix": 2,
+        "legend": [
+          "Bet 2050% pot53%",
+          "Check47%"
+        ],
+        "detail": [
+          "Complex. Did not converge. Treat this as a rough guide."
+        ]
       }
     },
     {
@@ -6147,7 +6193,7 @@
       "ok": true,
       "detail": {
         "stored": "Race check AB",
-        "status": "Saved 9:03 PM"
+        "status": "Saved 12:14 AM"
       }
     },
     {
@@ -6160,7 +6206,7 @@
           "fog": "Later actions are hidden.",
           "next": "Next street",
           "count": "Step 1",
-          "aside": "Saved 9:03 PM",
+          "aside": "Saved 12:14 AM",
           "details": "Hand detailsGameNo Limit Texas Hold'emYou played asAtlas TestPokerNow tableatlas-previewStatusCompleteSeparate recording perspectives stay separate. Private cards from other sessions are never merged.Export this hand",
           "decisions": 0
         },
@@ -6181,7 +6227,7 @@
       "ok": true,
       "detail": {
         "fog": "Later actions are hidden.",
-        "aside": "Saved 9:03 PM",
+        "aside": "Saved 12:14 AM",
         "decisions": 0
       }
     },
@@ -6189,7 +6235,7 @@
       "name": "Notes and stars persist across a reload",
       "ok": true,
       "detail": {
-        "note": "Fixture check: I checked back the river with a flush draw that got there — 1794027797373",
+        "note": "Fixture check: I checked back the river with a flush draw that got there — 1794039298949",
         "starred": "true",
         "tools": [
           "Star",
@@ -6423,19 +6469,19 @@
         {
           "open": "true",
           "name": "Thursday Night Home Game — Deep-Stacked Practice Table With An Unusually Long Name That Keeps On Going",
-          "sub": "Today, 10:30 AM, 58 hands",
+          "sub": "Yesterday, 1:41 PM, 58 hands",
           "rows": 58
         },
         {
           "open": "false",
           "name": "Owner: Atlas Test",
-          "sub": "Today, 10:31 AM, 274 hands",
+          "sub": "Yesterday, 1:43 PM, 274 hands",
           "rows": 0
         },
         {
           "open": "false",
           "name": "Owner: Maximilian-Alexander Featherstonehaugh",
-          "sub": "Today, 10:38 AM, 68 hands",
+          "sub": "Yesterday, 1:49 PM, 68 hands",
           "rows": 0
         }
       ]
@@ -6643,19 +6689,19 @@
         {
           "open": "true",
           "name": "Thursday Night Home Game — Deep-Stacked Practice Table With An Unusually Long Name That Keeps On Going",
-          "sub": "Today, 10:30 AM, 58 hands",
+          "sub": "Yesterday, 1:41 PM, 58 hands",
           "rows": 58
         },
         {
           "open": "false",
           "name": "Owner: Atlas Test",
-          "sub": "Today, 10:31 AM, 274 hands",
+          "sub": "Yesterday, 1:43 PM, 274 hands",
           "rows": 0
         },
         {
           "open": "false",
           "name": "Owner: Maximilian-Alexander Featherstonehaugh",
-          "sub": "Today, 10:38 AM, 68 hands",
+          "sub": "Yesterday, 1:49 PM, 68 hands",
           "rows": 0
         }
       ]
@@ -6992,6 +7038,10 @@
     {
       "file": "HUD review 1 after your turn.png",
       "caption": "HUD, 2000×977: after you call, the card keeps the decision you just made: Atlas’s play, what you did and whether it matched. ← and → step through your earlier decisions."
+    },
+    {
+      "file": "HUD review 2 an earlier decision.png",
+      "caption": "HUD, 2000×977: ← steps back to a decision from an earlier hand, worked out between turns. Atlas’s decision shows as it would have live (play, mix and how it was worked out), then what you did."
     },
     {
       "file": "HUD dock 1 card on the button.png",

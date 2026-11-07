@@ -203,3 +203,27 @@ test('in the browser, a live spot is solved before queued background work, after
   const failed=context.browserTurn(()=>Promise.reject(new Error('worker died')),false),after=context.browserTurn(job('next',1),true);
   await assert.rejects(failed,/worker died/);assert.equal(await after,'next');
 });
+test('a river the log has already closed is not your turn: no extra line, no solve',async()=>{
+  // You check behind on the river; for a moment the table still looks like your turn.
+  const players=[{id:'h1',name:'Hero',stack:2000},{id:'v1',name:'Vil',stack:2000}];
+  let t=179350105600000;const at=()=>String(t+=100),tag=id=>`"${players.find(p=>p.id===id).name} @ ${id}"`;
+  const entries=[{createdAt:at(),msg:`-- starting hand #6 (id: t6) No Limit Texas Hold'em (dealer: ${tag('h1')}) --`},{createdAt:at(),msg:`Player stacks: #1 ${tag('h1')} (2000) | #2 ${tag('v1')} (2000)`},
+    ...[['h1','posts a small blind of 10'],['v1','posts a big blind of 20'],['h1','calls 20'],['v1','checks'],[null,'Flop:  [8♥, 9♦, 2♠]'],['v1','checks'],['h1','checks'],[null,'Turn: 8♥, 9♦, 2♠ [K♣]'],['v1','checks'],['h1','checks'],[null,'River: 8♥, 9♦, 2♠, K♣ [4♦]'],['v1','checks'],['h1','checks']]
+      .map(([id,text])=>({createdAt:at(),msg:id?`${tag(id)} ${text}`:text}))];
+  const ps=[{id:'h1',name:'Hero',active:true,folded:false,bet:0,stack:1980,cards:[]},{id:'v1',name:'Vil',active:true,folded:false,bet:0,stack:1980,cards:[]}];
+  const state={handNumber:6,variant:"No Limit Texas Hold'em",supported:true,yourTurn:true,board:['8h','9d','2s','Kc','4d'],players:ps,hero:{...ps[0],cards:['Kd','Qd']},pot:40,toCall:0};
+  const {entries:filled,added}=D.fill(state,entries);
+  assert.equal(added,0);                                                   // no third check invented
+  const p=D.prepare(state,filled,{players:[]},{betSizes:'33%, 75%, 125%, a',raiseSizes:'2.5x, a'});
+  assert.equal(p.supported,false);assert.match(p.reason,/^Waiting for a new decision/);
+  // Out of position the same stale moment reads both checks as the line; that is no decision either.
+  const flipped=entries.map(e=>({...e,msg:e.msg.replace('(dealer: "Hero @ h1")','(dealer: "Vil @ v1")').replace(/"Hero @ h1" posts a small/,'"Hero @ h1" posts a big').replace(/"Vil @ v1" posts a big blind of 20/,'"Vil @ v1" posts a small blind of 10')}));
+  assert.equal(D.prepare(state,flipped,{players:[]},{betSizes:'33%, 75%, 125%, a',raiseSizes:'2.5x, a'}).supported,false);
+  // The same moment on the turn: before, the invented check was read past the river card, and the solve ran only to
+  // end in "Not a decision node".
+  const turnLog=entries.slice(0,entries.findIndex(e=>/^River:/.test(e.msg)));
+  const onTurn={...state,board:['8h','9d','2s','Kc']};
+  const t2=D.fill(onTurn,turnLog);assert.equal(t2.added,0);
+  const p2=D.prepare(onTurn,t2.entries,{players:[]},{betSizes:'33%, 75%, 125%, a',raiseSizes:'2.5x, a'});
+  assert.equal(p2.supported,false);assert.match(p2.reason,/^Waiting for a new decision/);
+});
