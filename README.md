@@ -1,4 +1,4 @@
-# PokerNow Atlas 1.12.0
+# PokerNow Atlas 1.12.1
 
 A decision HUD for PokerNow with a real local postflop solver, honest player statistics, automatic hand recording, and a hand journal backed up to your Convex development deployment.
 
@@ -9,6 +9,8 @@ Version 1.4.1 stops the "equity estimate unavailable: Invalid Hold’em input" w
 Version 1.5 moves Atlas into PokerNow's own interface. Its button sits at the foot of PokerNow's control column (sound, pause, stop) and copies those buttons' size, outline and colour from PokerNow's live styles. The card uses PokerNow's font, dark panels and outlined uppercase buttons by default, and never covers PokerNow's controls. When a flop is too big to solve in the browser, Atlas now says how much memory it would need. Heads-up hands use heads-up default ranges, and strategy shares never round a sliver to 0% or a near-certainty to 100%.
 
 Version 1.4.2 makes the HUD appear on games you create from PokerNow's start page. PokerNow opens these without loading a new page, and Chrome only adds extension scripts on a page load, so before this fix the table stayed blank until you reloaded it. Atlas now runs on every PokerNow page and starts when the address becomes a game. A tab left open while Atlas is reloaded shows **Reload this tab** instead of stale advice and "Extension context invalidated" errors.
+
+Version 1.12.1 evens out the spacing of the card's review between turns: one gap between every line (the play, its mix, how it was made and what you did), as on your turn, and the rule halfway between the table's state and the review. Before, the explanation sat right under the play.
 
 Version 1.12.0 keeps the card's settings to what you change at the table, moves everything else to a Settings page in the journal, makes every decision quicker to answer, and times each one.
 - **Quicker advice on every street.** Each decision used to read your whole hand archive to work out the table's player stats: about a quarter of a second per thousand saved hands, twice after the flop. Now it reads only this table's hands, once, and keeps them. Page changes such as PokerNow's turn timer no longer push back the start of a solve, and a spot that was waiting for PokerNow's log is asked again as soon as Atlas's own record of the hand takes over.

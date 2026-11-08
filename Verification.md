@@ -1,4 +1,4 @@
-# Atlas 1.12.0: a simpler Settings tray and a Settings page in the journal, quicker and timed decisions, and the fixes from the first real games — November 7–8, 2026
+# Atlas 1.12.1: even spacing in the card's review, after 1.12.0's simpler Settings, timed decisions and the fixes from the first real games — November 8, 2026
 
 The user wrote, with screenshots of the card's Settings tray: *"The Settings have too many things going on."* On a focused range field: *"I don't like the UI for this. When I click on it or when it's active, it should have a ring on it."* *"Remove things like: PokerNow matches the table. Paper, Night and System are the journal’s themes. / Mac helper … / Atlas Version … / Error log … / Table data … / Stats definition. For those we should have them in the real settings page when I click on the extension."* *"What's the difference between Auto and Pinned?"* *"The dropdown should use our own UI for the extension."* And: *"I want it to be the default placement to be the extension of the Atlas button … and you can't drag it anywhere. You can only close and open it the extension."* This is a UI release: recording, storage, the solver, the helper (1.4.0) and the Convex backend are unchanged.
 
@@ -69,3 +69,12 @@ All on the final code, November 8, 2026, with the user's Chrome, profile, PokerN
   - Each multiway decision took 70–200 ms; the preflop simulation took 46 ms.
 
 Not tested here: the live PokerNow page itself (the fixture reproduces the lingering mark the backup's records show) and the Mac helper under the new waits (the helper is unchanged, 1.4.0). The next real session's `atlas.log` speed and table lines will show both.
+
+## 1.12.1: the review's spacing
+
+The user sent a screenshot of the card between turns (*#3 Flop, facing 150*, *Raise to 450*, a three-line *Multiway.* explanation, *You called 150. Atlas would raise to 450.*): *"Help me fix the spacing here. The text below the "Raise to 480" is too close and the spacing is off."*
+
+- **Cause.** On your turn the card's lines sit in a grid with one gap (`.live`, 0.45em). The review between turns is a section inside it with no gap of its own, so its lines touched: the play, then its explanation directly under it, then only *what you did* had a small margin. A rule for the Hands tray's status rows (`.status`, margin-top 0.9em) was global and also pushed *Waiting for your turn* down from the header.
+- **Change (`hud-style.js`).** `.review` is a grid with the same 0.45em gap; the nav row and *what you did* lose their own margins. The rule sits halfway between the table's state and the review: 0.35em above and below, plus the room the arrow buttons already leave above their text. The tray's status rules are scoped to `.tray`.
+- **Measured on the fixture.** Gaps between the card's lines were about 33, 31, 31, 36, 8, 21 and 33 px (at 2×). They are now even, about 13–14 px between each line of the review, and the rule is centred. The Hands tray's status row keeps its dot layout.
+- **Validation (1.12.1).** `npm test` 126 of 126, `npm run check` passed, `scripts/ui-check.mjs` 760 of 760 and `scripts/extension-check.mjs` 19 of 19 (evidence recaptured).

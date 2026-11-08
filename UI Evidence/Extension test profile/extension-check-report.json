@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-08T13:53:37.203Z",
+  "generatedAt": "2026-11-08T14:09:10.863Z",
   "surface": "Real unpacked extension (sanitized copy, no credentials) in an isolated Chrome for Testing profile; PokerNow hostnames resolved to a local HTTPS fixture. Not the user’s installed Chrome extension or data.",
   "passed": 19,
   "failed": 0,
@@ -41,7 +41,7 @@
     {
       "name": "HUD hand row opens the journal deep-linked to that hand",
       "ok": true,
-      "detail": "chrome-extension://djpebjegohlnpbhlfdiegbplihapemaj/review.html?hand=https%3A%2F%2Fwww.pokernow.com%7Catlas-preview%7C9%7CyBVkcZtgdn"
+      "detail": "chrome-extension://gkmlhpedopplkflcghleeopennfhknho/review.html?hand=https%3A%2F%2Fwww.pokernow.com%7Catlas-preview%7C9%7CyBVkcZtgdn"
     },
     {
       "name": "Journal (chrome-extension:// page) selected the deep-linked hand",
@@ -64,30 +64,30 @@
         "stored": [
           {
             "method": "solver",
-            "solvedAt": 1794145986896
+            "solvedAt": 1794146920419
           },
           {
             "method": "solver",
-            "solvedAt": 1794145993975
+            "solvedAt": 1794146927961
           }
         ],
-        "openedAt": 1794145995515
+        "openedAt": 1794146929466
       }
     },
     {
       "name": "All settings on the card opens the journal on its Settings page",
       "ok": true,
-      "detail": "chrome-extension://djpebjegohlnpbhlfdiegbplihapemaj/review.html?view=settings&hand=https%3A%2F%2Fwww.pokernow.com%7Catlas-preview%7C9%7CyBVkcZtgdn"
+      "detail": "chrome-extension://gkmlhpedopplkflcghleeopennfhknho/review.html?view=settings&hand=https%3A%2F%2Fwww.pokernow.com%7Catlas-preview%7C9%7CyBVkcZtgdn"
     },
     {
       "name": "The Settings page shows the installed version, the Mac helper and the error log, with no native dropdown",
       "ok": true,
       "detail": {
         "heads": "Backup|Display|Mac helper|Speed|Recorded equity|Table data|Error log|Stat definitions|About",
-        "about": "AboutAtlasVersion 1.12.0After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version.",
+        "about": "AboutAtlasVersion 1.12.1After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version.",
         "helper": "Not installed",
         "errors": "No errors in the last day",
-        "version": "1.12.0",
+        "version": "1.12.1",
         "selects": 0
       }
     },
@@ -99,7 +99,7 @@
           "street": "River",
           "hand": 8,
           "first": 2226,
-          "turn": 4941,
+          "turn": 4954,
           "method": "Complex",
           "where": "this browser",
           "table": false
@@ -107,8 +107,8 @@
         {
           "street": "River",
           "hand": 9,
-          "first": 1465,
-          "turn": 2444,
+          "first": 1432,
+          "turn": 2408,
           "method": "Complex",
           "where": "this browser",
           "table": false
@@ -116,8 +116,8 @@
         {
           "street": "Flop",
           "hand": 6,
-          "first": 514,
-          "turn": 1410,
+          "first": 518,
+          "turn": 1899,
           "method": "Simple",
           "where": "",
           "table": false
@@ -134,7 +134,7 @@
       "name": "Seconds from your turn to the play, river (real extension, hand #9)",
       "ok": true,
       "info": true,
-      "detail": "1.5 (Complex, this browser)"
+      "detail": "1.4 (Complex, this browser)"
     },
     {
       "name": "Seconds from your turn to the play, flop (real extension, hand #6)",
@@ -145,7 +145,7 @@
     {
       "name": "Chrome’s Options for Atlas opens the Settings page",
       "ok": true,
-      "detail": "chrome-extension://djpebjegohlnpbhlfdiegbplihapemaj/review.html?view=settings"
+      "detail": "chrome-extension://gkmlhpedopplkflcghleeopennfhknho/review.html?view=settings"
     },
     {
       "name": "No errors on the Settings page",

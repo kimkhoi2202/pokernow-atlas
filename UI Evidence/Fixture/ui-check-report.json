@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-11-08T13:53:02.850Z",
+  "generatedAt": "2026-11-08T14:08:36.372Z",
   "surface": "Local fixture (tests/preview) in a throwaway headless Chrome for Testing profile. Not the installed extension; cloud transport is simulated.",
   "chrome": "/Users/khoilam/.cache/puppeteer/chrome/mac_arm-151.0.7922.47/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-  "durationSeconds": 394,
+  "durationSeconds": 371,
   "passed": 760,
   "failed": 0,
   "results": [
@@ -707,7 +707,7 @@
         "x": 981,
         "y": 257,
         "w": 280,
-        "h": 241
+        "h": 258
       }
     },
     {
@@ -720,7 +720,7 @@
           "x": 981,
           "y": 257,
           "w": 280,
-          "h": 241
+          "h": 258
         }
       }
     },
@@ -772,7 +772,7 @@
           "x": 981,
           "y": 257,
           "w": 280,
-          "h": 241
+          "h": 258
         },
         "betAgain": {
           "x": 981,
@@ -3911,7 +3911,7 @@
       "ok": true,
       "detail": {
         "ahead": "Fold",
-        "seconds": 1.795,
+        "seconds": 1.789,
         "text": "FoldSimple. Equity 28% against the estimated range is below the 30% a call needs."
       }
     },
@@ -3926,7 +3926,7 @@
       "ok": true,
       "detail": {
         "refused": "Raise to 50",
-        "refusedSeconds": 1.742,
+        "refusedSeconds": 1.743,
         "text": "Raise to 50Chart. Q5s is in the small blind's opening range (71% of hands)."
       }
     },
@@ -3960,10 +3960,10 @@
         {
           "street": "Flop",
           "hand": 12,
-          "first": 1601,
+          "first": 1602,
           "firstWas": "",
-          "exact": 1601,
-          "turn": 1796,
+          "exact": 1602,
+          "turn": 1791,
           "method": "Simple",
           "table": false
         },
@@ -3973,17 +3973,17 @@
           "first": 155,
           "firstWas": "",
           "exact": 155,
-          "turn": 1742,
+          "turn": 1743,
           "method": "Chart",
           "table": true
         },
         {
           "street": "River",
           "hand": 8,
-          "first": 1108,
+          "first": 1083,
           "firstWas": "",
-          "exact": 1108,
-          "turn": 1286,
+          "exact": 1083,
+          "turn": 1263,
           "method": "Complex",
           "table": false
         }
@@ -4003,8 +4003,8 @@
           {
             "street": "Turn",
             "hand": 7,
-            "first": 1959,
-            "turn": 2668,
+            "first": 1956,
+            "turn": 2667,
             "seen": 141,
             "changes": 1,
             "settled": 444,
@@ -4222,7 +4222,7 @@
       "ok": true,
       "detail": {
         "next": "Raise to 50",
-        "seconds": 0.314
+        "seconds": 0.308
       }
     },
     {
@@ -4443,7 +4443,7 @@
           "x": 1564,
           "y": 294,
           "w": 280,
-          "h": 318
+          "h": 316
         },
         "turn": {
           "x": 1564,
@@ -4686,6 +4686,7 @@
         "#12Q♥︎5♥︎6:38 AMIn progress, open in the journal",
         "#11Q♥︎5♥︎6:38 AMIn progress, open in the journal",
         "#10Q♥︎5♥︎6:38 AMIn progress, open in the journal",
+        "#9No cards6:38 AMIn progress, open in the journal",
         "#8Q♥︎5♥︎6:38 AMIn progress, open in the journal",
         "#7No cards6:37 AMIn progress, open in the journal",
         "#6Q♥︎5♥︎6:37 AMIn progress, open in the journal",
@@ -6264,7 +6265,7 @@
       "ok": true,
       "detail": {
         "stored": "Race check AB",
-        "status": "Saved 5:52 AM"
+        "status": "Saved 6:07 AM"
       }
     },
     {
@@ -6277,7 +6278,7 @@
           "fog": "Later actions are hidden.",
           "next": "Next street",
           "count": "Step 1",
-          "aside": "Saved 5:52 AM",
+          "aside": "Saved 6:07 AM",
           "details": "Hand detailsGameNo Limit Texas Hold'emYou played asAtlas TestPokerNow tableatlas-previewStatusCompleteSeparate recording perspectives stay separate. Private cards from other sessions are never merged.Export this hand",
           "decisions": 0
         },
@@ -6298,7 +6299,7 @@
       "ok": true,
       "detail": {
         "fog": "Later actions are hidden.",
-        "aside": "Saved 5:52 AM",
+        "aside": "Saved 6:07 AM",
         "decisions": 0
       }
     },
@@ -6306,7 +6307,7 @@
       "name": "Notes and stars persist across a reload",
       "ok": true,
       "detail": {
-        "note": "Fixture check: I checked back the river with a flush draw that got there — 1794145934389",
+        "note": "Fixture check: I checked back the river with a flush draw that got there — 1794146869059",
         "starred": "true",
         "tools": [
           "Star",
@@ -6530,8 +6531,8 @@
         "hands": true,
         "selects": 0,
         "dialogs": 0,
-        "version": "AboutAtlasVersion 1.12.0After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version.",
-        "manifest": "1.12.0"
+        "version": "AboutAtlasVersion 1.12.1After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version.",
+        "manifest": "1.12.1"
       }
     },
     {
@@ -6555,14 +6556,14 @@
         "hands": true,
         "selects": 0,
         "dialogs": 0,
-        "version": "AboutAtlasVersion 1.12.0After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version.",
-        "manifest": "1.12.0"
+        "version": "AboutAtlasVersion 1.12.1After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version.",
+        "manifest": "1.12.1"
       }
     },
     {
       "name": "About shows the version of Atlas that is installed",
       "ok": true,
-      "detail": "AboutAtlasVersion 1.12.0After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version."
+      "detail": "AboutAtlasVersion 1.12.1After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version."
     },
     {
       "name": "Settings page: no horizontal page overflow",
@@ -6928,17 +6929,17 @@
       "name": "The import dropdown names the archive’s tables as the hand list does, with the day",
       "ok": true,
       "detail": [
-        "Game at 4:52 AM (Today)"
+        "Game at 5:08 AM (Today)"
       ]
     },
     {
       "name": "Importing a PokerNow log adds it to the table’s saved hands and its live stats",
       "ok": true,
       "detail": {
-        "msg": "Imported 19 log entries into Game at 4:52 AM (Today).",
+        "msg": "Imported 19 log entries into Game at 5:08 AM (Today).",
         "cache": 19,
         "rows": [
-          "Game at 4:52 AMToday, 19 log entries, hands 5 to 5ExportReset"
+          "Game at 5:08 AMToday, 19 log entries, hands 5 to 5ExportReset"
         ],
         "kept": 19,
         "unique": 19
@@ -6949,7 +6950,7 @@
       "ok": true,
       "detail": {
         "line": "1 warning in the last day",
-        "latest": "Nov 8, 5:52 AMQA warning for the error log",
+        "latest": "Nov 8, 6:08 AMQA warning for the error log",
         "buttons": [
           "Export error log",
           "Clear"
@@ -7050,19 +7051,19 @@
         {
           "open": "true",
           "name": "Thursday Night Home Game — Deep-Stacked Practice Table With An Unusually Long Name That Keeps On Going",
-          "sub": "Yesterday, 7:19 PM, 58 hands",
+          "sub": "Yesterday, 7:35 PM, 58 hands",
           "rows": 58
         },
         {
           "open": "false",
           "name": "Owner: Atlas Test",
-          "sub": "Yesterday, 7:21 PM, 274 hands",
+          "sub": "Yesterday, 7:36 PM, 274 hands",
           "rows": 0
         },
         {
           "open": "false",
           "name": "Owner: Maximilian-Alexander Featherstonehaugh",
-          "sub": "Yesterday, 7:27 PM, 68 hands",
+          "sub": "Yesterday, 7:42 PM, 68 hands",
           "rows": 0
         }
       ]
@@ -7270,19 +7271,19 @@
         {
           "open": "true",
           "name": "Thursday Night Home Game — Deep-Stacked Practice Table With An Unusually Long Name That Keeps On Going",
-          "sub": "Yesterday, 7:19 PM, 58 hands",
+          "sub": "Yesterday, 7:35 PM, 58 hands",
           "rows": 58
         },
         {
           "open": "false",
           "name": "Owner: Atlas Test",
-          "sub": "Yesterday, 7:21 PM, 274 hands",
+          "sub": "Yesterday, 7:36 PM, 274 hands",
           "rows": 0
         },
         {
           "open": "false",
           "name": "Owner: Maximilian-Alexander Featherstonehaugh",
-          "sub": "Yesterday, 7:27 PM, 68 hands",
+          "sub": "Yesterday, 7:42 PM, 68 hands",
           "rows": 0
         }
       ]

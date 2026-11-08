@@ -111,12 +111,14 @@ ul,ol{padding:0;list-style:none}
    Colour is meaning only: the play mix (strategy and chart grids) or how much of a class a range holds. */
 /* Your last decision, reviewed between turns: the table's state above it, then where the decision was, Atlas's
    play and what you did. The verdict is spelled out; colour only repeats it. */
-.status{margin:0 0 .5em;color:var(--ink-3);font-size:.8125em}
-.review{padding-top:.5em;border-top:1px solid var(--rule)}
-.rnav{display:flex;align-items:center;gap:.25em;margin:0 -.4em .25em;font-size:.8125em;color:var(--ink-2)}
+/* One gap between every line of the review, the same as the live card's, and the rule halfway between the table's
+   state and the review: its top padding is smaller by the room the arrow buttons already leave above their text. */
+.status{margin:0;color:var(--ink-3);font-size:.8125em}
+.review{display:grid;gap:.45em;margin-top:.35em;padding-top:.35em;border-top:1px solid var(--rule)}
+.rnav{display:flex;align-items:center;gap:.25em;margin:0 -.4em;font-size:.8125em;color:var(--ink-2)}
 .rnav .rpos{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:0 .55em;text-align:center}
 .rnav .ib:disabled{opacity:.35;cursor:default}
-.review .you{margin:.35em 0 0;font-size:.8125em;color:var(--ink-2)}
+.review .you{font-size:.8125em;color:var(--ink-2)}
 .review .you.v-same{color:var(--win)}.review .you.v-differs{color:var(--loss)}
 .grid13{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:1px;margin:.45em 0 .3em;font:700 .5em/1 var(--sans);letter-spacing:-.04em;user-select:none}
 .grid13 i{display:flex;align-items:center;justify-content:center;aspect-ratio:1;min-width:0;overflow:hidden;font-style:normal;color:#fff;text-shadow:0 0 .3em rgba(0,0,0,.65);background:var(--cell);border-radius:1px}
@@ -173,10 +175,10 @@ ul,ol{padding:0;list-style:none}
 .links{display:grid;justify-items:start;gap:.1em;margin-top:.5em;margin-left:-.4em}
 .textbtn{display:inline-flex;align-items:center;min-height:max(26px,2.1em);padding:0 .4em;border:0;border-radius:.4em;background:none;color:var(--ink);font:550 .8125em/1.3 var(--sans);text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:.2em}
 .textbtn.danger{color:var(--loss)}
-.status{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:.1em .55em;margin-top:.9em;font-size:.8125em}
-.status .dot{transform:translateY(-.05em)}
-.status b{font-weight:600}
-.status .detail{grid-column:2;font-size:1em;color:var(--ink-3)}
+.tray .status{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:.1em .55em;margin-top:.9em;font-size:.8125em;color:inherit}
+.tray .status .dot{transform:translateY(-.05em)}
+.tray .status b{font-weight:600}
+.tray .status .detail{grid-column:2;font-size:1em;color:var(--ink-3)}
 
 /* Players */
 .plist,.hlist{display:grid;gap:.1em;margin:0 -.4em}
