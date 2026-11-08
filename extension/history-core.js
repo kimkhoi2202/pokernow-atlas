@@ -17,9 +17,13 @@
     }
     return groups.map(derive);
   }
+  /* A hand reads PokerNow's log when it has it, and until then Atlas's own record of the table (tableEntries, from
+     table-log.js). The record never mixes into rawEntries, so PokerNow's log stays exactly as PokerNow wrote it; a hand
+     read from the record has no result until the log arrives. */
   function derive(record){
     const players=Object.create(null),actions=[];let street='preflop',board=[],pot=0,largestPot=0,complete=false;
-    for(const e of sortEntries(record.rawEntries||[])){
+    const source=(record.rawEntries||[]).length?'pokernow':(record.tableEntries||[]).length?'table':'';
+    for(const e of sortEntries(source==='table'?record.tableEntries:record.rawEntries||[])){
       const msg=e.msg,person=who(msg);let m,kind='info',amount=null;
       if(/^Player stacks:/.test(msg))for(const match of msg.matchAll(/#(\d+) "(.*?) @ ([^"]+)" \(([\d.,]+)\)/g))players[match[3]]={id:match[3],name:match[2],seat:Number(match[1]),startStack:Number(match[4].replace(/,/g,'')),invested:0,collected:0,streetBet:0,folded:false,cards:[]};
       if((m=msg.match(/^(Flop|Turn|River):/i))){street=m[1].toLowerCase();board=cards(msg);kind='street';for(const p of Object.values(players))p.streetBet=0;}
@@ -36,19 +40,22 @@
       largestPot=Math.max(largestPot,pot);
       actions.push({id:String(e.createdAt),at:time(e.createdAt),street,kind,amount,playerId:person?.id||null,name:person?.name||'',msg,board:[...board],pot:Math.max(0,pot),heroAction:!!record.heroId&&person?.id===record.heroId&&['checks','folds','calls','bets','raises to'].includes(kind)});
     }
-    const roster=Object.values(players).map(p=>({...p,net:p.collected-p.invested,endStack:p.startStack-p.invested+p.collected}));
+    const fromTable=source==='table';
+    const roster=Object.values(players).map(p=>({...p,net:fromTable?null:p.collected-p.invested,endStack:fromTable?null:p.startStack-p.invested+p.collected}));
     const latest=record.snapshots?.at(-1);if(latest?.board?.length>board.length)board=[...latest.board];
     const hero=roster.find(p=>p.id===record.heroId),knownHero=hero?.cards?.length?hero.cards:record.heroCards||[];
-    return {...record,players:roster,actions,board,status:complete?'complete':record.status==='interrupted'?'interrupted':'in-progress',endedAt:complete?actions.at(-1)?.at:null,heroName:record.heroName||hero?.name||'',heroCards:knownHero,net:hero?hero.net:null,pot:largestPot,rawEntries:sortEntries(record.rawEntries||[])};
+    return {...record,players:roster,actions,board,source,status:complete?'complete':record.status==='interrupted'?'interrupted':'in-progress',endedAt:complete?actions.at(-1)?.at:null,heroName:record.heroName||hero?.name||'',heroCards:knownHero,net:hero?hero.net:null,pot:largestPot,rawEntries:sortEntries(record.rawEntries||[]),tableEntries:sortEntries(record.tableEntries||[])};
   }
   function merge(prior,incoming){
     if(!prior)return derive(incoming);
     const snapshots=[...new Map([...(prior.snapshots||[]),...(incoming.snapshots||[])].map(s=>[s.id,s])).values()].sort((a,b)=>a.at-b.at);
-    const merged={...prior,...incoming,heroCards:(prior.heroCards?.length||0)>=(incoming.heroCards?.length||0)?prior.heroCards||[]:incoming.heroCards,rawEntries:sortEntries([...(prior.rawEntries||[]),...(incoming.rawEntries||[])]),snapshots,startedAt:Math.min(prior.startedAt||Infinity,incoming.startedAt||Infinity),review:(prior.review?.updatedAt||0)>(incoming.review?.updatedAt||0)?prior.review:incoming.review||prior.review,status:prior.status==='complete'?'complete':prior.status==='interrupted'&&incoming.updatedAt<=prior.updatedAt?'interrupted':incoming.status,updatedAt:Math.max(prior.updatedAt||0,incoming.updatedAt||0)};
+    const merged={...prior,...incoming,heroCards:(prior.heroCards?.length||0)>=(incoming.heroCards?.length||0)?prior.heroCards||[]:incoming.heroCards,rawEntries:sortEntries([...(prior.rawEntries||[]),...(incoming.rawEntries||[])]),snapshots,
+      // The table's record only grows during a hand; the longer one is the later.
+      tableEntries:(incoming.tableEntries?.length||0)>=(prior.tableEntries?.length||0)?incoming.tableEntries||[]:prior.tableEntries,startedAt:Math.min(prior.startedAt||Infinity,incoming.startedAt||Infinity),review:(prior.review?.updatedAt||0)>(incoming.review?.updatedAt||0)?prior.review:incoming.review||prior.review,status:prior.status==='complete'?'complete':prior.status==='interrupted'&&incoming.updatedAt<=prior.updatedAt?'interrupted':incoming.status,updatedAt:Math.max(prior.updatedAt||0,incoming.updatedAt||0)};
     return derive(merged);
   }
-  function fromObservation(frame){
-    return derive({schemaVersion:1,key:key(frame.origin,frame.gameId,frame.handNumber,frame.heroId),origin:frame.origin,gameId:frame.gameId,number:frame.handNumber,handId:frame.handId||'',variant:frame.variant,heroId:frame.heroId,heroName:frame.heroName,heroCards:frame.hole||[],board:frame.board||[],status:'in-progress',startedAt:frame.at,endedAt:null,observedAt:frame.at,updatedAt:frame.at,rawEntries:[],snapshots:[frame],review:{note:'',starred:false,reviewed:false,updatedAt:0}});
+  function fromObservation(frame,table=null,snapshot=true){
+    return derive({schemaVersion:1,key:key(frame.origin,frame.gameId,frame.handNumber,frame.heroId),origin:frame.origin,gameId:frame.gameId,number:frame.handNumber,handId:frame.handId||'',variant:frame.variant,heroId:frame.heroId,heroName:frame.heroName,heroCards:frame.hole||[],board:frame.board||[],status:'in-progress',startedAt:frame.at,endedAt:null,observedAt:frame.at,updatedAt:frame.at,rawEntries:[],tableEntries:table||[],snapshots:snapshot?[frame]:[],review:{note:'',starred:false,reviewed:false,updatedAt:0}});
   }
   function reviewPrompts(record){
     const prompts=[],heroActions=record.actions.filter(a=>a.heroAction&&!['start','end','info','shows','collected'].includes(a.kind));

@@ -51,16 +51,18 @@
     // in the pot leaves the hand to the log. A pot not shown yet (PokerNow shows the total once chips are out) is no ante.
     const extra=(frame.pot||0)-sb.bet-bb.bet,ante=extra>.011?Math.round(extra/n*100)/100:0;
     if(ante&&!same(ante*n,extra))return {why:'the pot held more than the blinds and equal antes'};
-    const j={number:frame.handNumber,ok:true,why:'',street:'preflop',board:[],max:bb.bet,last:bb.id,acted:new Set(),folded:new Set(),lines:[],
+    const j={number:frame.handNumber,ok:true,why:'',street:'preflop',board:[],max:bb.bet,last:bb.id,acted:new Set(),folded:new Set(),lines:[],times:[],now:frame.at??Date.now(),
       ring:ring.map(p=>({id:p.id,name:p.name,seat:p.seat,start:(p.stack||0)+(p.bet||0)+ante})),
       bets:new Map(ring.map(p=>[p.id,p.bet||0])),spent:new Map(ring.map(p=>[p.id,(p.bet||0)+ante]))};
-    j.lines.push(`-- starting hand #${frame.handNumber} (id: atlas-table) No Limit Texas Hold'em (dealer: ${tag(button)}) --`);
-    j.lines.push('Player stacks: '+seats.map(p=>`#${p.seat} ${tag(p)} (${amount(j.ring.find(q=>q.id===p.id).start)})`).join(' | '));
-    if(ante)for(const p of ring)j.lines.push(`${tag(p)} posts an ante of ${amount(ante)}`);
-    j.lines.push(`${tag(sb)} posts a small blind of ${amount(sb.bet)}`,`${tag(bb)} posts a big blind of ${amount(bb.bet)}`);
+    say(j,`-- starting hand #${frame.handNumber} (id: atlas-table) No Limit Texas Hold'em (dealer: ${tag(button)}) --`);
+    say(j,'Player stacks: '+seats.map(p=>`#${p.seat} ${tag(p)} (${amount(j.ring.find(q=>q.id===p.id).start)})`).join(' | '));
+    if(ante)for(const p of ring)say(j,`${tag(p)} posts an ante of ${amount(ante)}`);
+    say(j,`${tag(sb)} posts a small blind of ${amount(sb.bet)}`,`${tag(bb)} posts a big blind of ${amount(bb.bet)}`);
     return {j};
   }
   const start=frame=>begin(frame).j||null,why=frame=>begin(frame).why||'';
+  // Each line keeps when the table showed it, so a past decision can be read with only what was known at the time.
+  function say(j,...msgs){for(const m of msgs){j.lines.push(m);j.times.push(j.now);}}
   function act(j,p,kind,to=0,allin=false){
     if(kind==='folds')j.folded.add(p.id);
     else if(kind!=='checks'){
@@ -68,7 +70,7 @@
       if(to>j.max+.011){j.max=to;j.acted=new Set();}
     }
     j.acted.add(p.id);j.last=p.id;
-    j.lines.push(`${tag(p)} ${kind}${kind==='folds'||kind==='checks'?'':' '+amount(to)+(allin?' and go all in':'')}`);
+    say(j,`${tag(p)} ${kind}${kind==='folds'||kind==='checks'?'':' '+amount(to)+(allin?' and go all in':'')}`);
   }
   /* This street so far: from the player after the last one recorded, each player who can still act, once around.
      Chips that went in are a bet, raise or call. A player whose chips did not move checked if someone after them has
@@ -108,7 +110,7 @@
   function close(j,live,frame){
     const saved={lines:j.lines.length,bets:new Map(j.bets),spent:new Map(j.spent),folded:new Set(j.folded),acted:new Set(j.acted),max:j.max,last:j.last};
     const undo=why=>{
-      if(j.ring.some(p=>(live.get(p.id)?.bet||0)>.011)){j.lines.length=saved.lines;Object.assign(j,{bets:saved.bets,spent:saved.spent,folded:saved.folded,acted:saved.acted,max:saved.max,last:saved.last});return false;}
+      if(j.ring.some(p=>(live.get(p.id)?.bet||0)>.011)){j.lines.length=saved.lines;j.times.length=saved.lines;Object.assign(j,{bets:saved.bets,spent:saved.spent,folded:saved.folded,acted:saved.acted,max:saved.max,last:saved.last});return false;}
       return fail(j,why);
     };
     const order=orderOf(j),n=order.length,from=order.findIndex(p=>p.id===j.last)+1;
@@ -124,7 +126,7 @@
     const top=j.ring.find(p=>!j.folded.has(p.id)&&same(j.bets.get(p.id),bets[0])),second=Math.max(0,...j.ring.filter(p=>p!==top).map(p=>j.bets.get(p.id)));
     if(top&&bets[0]>second+.011){
       const back=bets[0]-second;j.bets.set(top.id,second);j.spent.set(top.id,j.spent.get(top.id)-back);
-      j.lines.push(`Uncalled bet of ${amount(back)} returned to ${tag(top)}`);
+      say(j,`Uncalled bet of ${amount(back)} returned to ${tag(top)}`);
     }
     for(const p of j.ring){
       if(j.folded.has(p.id))continue;const f=live.get(p.id);
@@ -135,12 +137,13 @@
     return true;
   }
   function deal(j,street,board){
-    j.lines.push(D.streetLine(street,board));j.street=street;j.board=board.slice(0,CARDS[STREETS.indexOf(street)]);
+    say(j,D.streetLine(street,board));j.street=street;j.board=board.slice(0,CARDS[STREETS.indexOf(street)]);
     for(const p of j.ring)j.bets.set(p.id,0);j.max=0;j.last=null;j.acted=new Set();
   }
   /* The next frame of the same hand. */
   function advance(j,frame){
     if(!j?.ok||frame?.handNumber!==j.number)return j;
+    j.now=frame.at??Date.now();
     const board=frame.board||[];
     // A board that does not continue this hand's (the next deal before the counter moved, cards still turning) waits.
     if(board.length<j.board.length||j.board.some((c,i)=>board[i]!==c)||!CARDS.includes(board.length))return j;
@@ -157,7 +160,8 @@
     return j;
   }
   /* The record as log entries. Their times only keep the order; they are never stored. */
-  function entries(j){const t=179000000000000;return (j?.lines||[]).map((msg,i)=>({createdAt:String(t+i),msg}));}
+  /* The record as log entries, timed as PokerNow times its own (milliseconds × 100, plus a count to keep the order). */
+  function entries(j){let last=0;return (j?.lines||[]).map((msg,i)=>{last=Math.max(last+1,Math.round((j.times?.[i]||0)*100));return {createdAt:String(last),msg};});}
 
   /* Does PokerNow's log, as far as it goes, say what the table record says? Compared step by step: the button, the
      players in their order round the table and their stacks, then every blind, bet, call, check, fold and card.

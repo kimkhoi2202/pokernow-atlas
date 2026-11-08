@@ -13,9 +13,10 @@ function fakeHelper(version){
     h.connects++;const on={msg:[],dis:[]};let open=true;
     const port={onMessage:{addListener:f=>on.msg.push(f)},onDisconnect:{addListener:f=>on.dis.push(f)},disconnect(){open=false;},
       postMessage(m){h.sent.push(m);const reply=()=>{if(!open)return;
-        const answer=m.input?.pot===777&&!m.input.locks?{ok:false,error:'Your hand has zero reach on this line. Edit the ranges/tree.',locks:[{step:1,all:true}]}
+        const answer=m.nearest?(m.input?.pot===555?{ok:true,result:{choices:[{kind:'call',amount:0,frequency:1,ev:0}],converged:true,iterations:90,input:m.input,near:[{step:0,real:3700,tree:3300}]}}:{ok:false,error:'No solved street to answer from'})
+          :m.input?.pot===777&&!m.input.locks?{ok:false,error:'Your hand has zero reach on this line. Edit the ranges/tree.',locks:[{step:1,all:true}]}
           :m.type==='presolve'?{ok:true,result:{presolved:true,iterations:12}}:{ok:true,result:{choices:[{kind:'check',amount:0,frequency:1,ev:0}],converged:true,iterations:12,input:m.input}};
-        on.msg.forEach(f=>f({...answer,...(version==='1.3.0'&&m.id!==undefined?{id:m.id}:{})}));};
+        on.msg.forEach(f=>f({...answer,...(version!=='1.2.0'&&m.id!==undefined?{id:m.id}:{})}));};
         setTimeout(()=>h.held?h.queue.push(reply):reply(),0);}};
     return port;
   };
@@ -108,4 +109,21 @@ test('the browser solver names the step to hold too, and answers once it is held
   assert(second.choices.find(c=>c.kind==='call').frequency>.99);
   // A hold that does not fit the line is refused.
   assert.throws(()=>new mod.Solver(JSON.stringify({...input,locks:[{step:2,all:true}]})),/Invalid solver input/);
+});
+
+test('with helper 1.4.0 a size the solved street lacks gets an answer at once, read as its closest size, and says so',async()=>{
+  const prepare=state=>({supported:true,input:{pot:state.pot,hero:1,line:[{kind:'bet',amount:3700}]},model:{street:'flop'}});
+  const helper=fakeHelper('1.4.0'),ctx=service(helper,{prepare});
+  const quick=await ask(ctx,555,{quick:true});
+  assert.equal(quick.supported,true);assert.equal(quick.quick,true);
+  assert.equal(helper.sent[0].nearest,true);assert.equal(helper.sent[0].type,'solve');
+  assert.equal(U.near(quick.input,quick.near),'Their bet of 37 is read here as 33, the closest size Atlas had already solved.');
+  // Nothing solved to read from: no answer at once, and the exact solve is left to the next request.
+  const none=await ask(ctx,100,{quick:true});assert.equal(none.supported,false);assert.equal(none.reason,'No quick answer');
+  // Preflop, or a helper before 1.4.0: nothing is asked at all.
+  const sent=helper.sent.length;
+  assert.equal((await ctx.solveAtlasDecision(recorder,{source:{origin:'o',gameId:'g'},tracker:{heroId:'h1'},state:{...live(555),board:[]},options:{},table,quick:true})).reason,'No quick answer');
+  const old=fakeHelper('1.3.0'),octx=service(old,{prepare});
+  assert.equal((await ask(octx,555,{quick:true})).reason,'No quick answer');
+  assert.equal(helper.sent.length,sent);assert.equal(old.sent.length,0);
 });

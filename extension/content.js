@@ -38,7 +38,8 @@
   // The Mac helper (native app) unlocks flop solves and bigger trees; checked at start and every minute.
   let helper=null,errorLog=null;
   // Helpers from 1.3.0 keep a connection for the hand and solve the next street ahead (solver-service.js).
-  const helperCurrent=()=>{const [a=0,b=0]=String(helper?.version||'0').split('.').map(Number);return a>1||a===1&&b>=3;};
+  const helperAtLeast=(x,y)=>{const [a=0,b=0]=String(helper?.version||'0').split('.').map(Number);return a>x||a===x&&b>=y;};
+  const helperCurrent=()=>helperAtLeast(1,4);
   /* ---------- Your decisions, reviewed between turns ----------
    * After you act (or fold), the card keeps the advice for the decision you just made and says whether your play
    * matched; ← and → (or ‹ ›) step through your earlier decisions this hand and in earlier hands at this table.
@@ -144,20 +145,22 @@
   }
   // Atlas's decision for a spot: its play, the mix when it mixes, and how it was worked out. The same on your turn
   // and when you step back through earlier decisions.
-  function strategyHTML(v){
+  // refining: an answer read at the closest size is on screen while the exact one is being solved.
+  function strategyHTML(v,refining=false){
     const top=v.top,f=U.freq(top.frequency);
     return `<p class="verdict"><span>${esc(top.label)}</span>${f?`<small>${f}</small>`:''}</p>`+
       (top.potShare&&!v.mixed?`<p class="sub">${pct(top.potShare,0)} pot</p>`:'')+
       (v.mixed?`<div class="mix" role="img" aria-label="Strategy: ${esc(v.shown.map(c=>c.label+' '+(U.freq(c.frequency)||'100%')).join(', '))}">${v.shown.map(c=>`<i class="tone-${c.tone}" style="flex:${c.frequency.toFixed(4)} 1 0"></i>`).join('')}</div><ul class="legend">${v.shown.map(c=>`<li><span class="sw tone-${c.tone}"></span><span class="nm">${esc(c.label)}${c.potShare?`<em>${pct(c.potShare,0)} pot</em>`:''}</span><span class="fq">${U.freq(c.frequency)||'100%'}</span></li>`).join('')}</ul>`:'')+
       (v.method==='chart'?`<p class="detail"><b>Chart.</b> ${esc(v.why)}</p>`:v.method==='simple'?`<p class="detail"><b>Simple.</b> ${esc(v.why)}</p>`:v.method==='multiway'?`<p class="detail"><b>Multiway.</b> ${esc(v.why)}</p>`:
-        (v.converged?'<p class="detail"><b>Complex.</b> Solved strategy for this spot.</p>':'<p class="detail warn"><b>Complex.</b> Did not converge. Treat this as a rough guide.</p>')+(v.held?`<p class="detail">${esc(v.held)}</p>`:''));
+        (v.converged?'<p class="detail"><b>Complex.</b> Solved strategy for this spot.</p>':'<p class="detail warn"><b>Complex.</b> Did not converge. Treat this as a rough guide.</p>')+(v.held?`<p class="detail">${esc(v.held)}</p>`:'')+
+        (v.near?`<p class="detail">${esc(v.near)}${refining?' Solving the exact size now.':''}</p>`:''));
   }
   function liveHTML(m){
     const quiet=(title,detail='')=>`<p class="verdict quiet">${esc(title)}</p>${detail?`<p class="detail">${detail}</p>`:''}`;
     const scopeNote=!m.postflop?'Atlas shows its preflop chart when the action reaches you.':m.inHand>2?'Three or more players: Atlas weighs each play against every range when the action reaches you.':!m.solvable?'On the flop Atlas gives its Simple guide; the Mac helper adds full strategies.':'Atlas solves this spot when the action reaches you.';
     let body;
     switch(m.phase){
-      case 'ready':body=strategyHTML(m.view);break;
+      case 'ready':body=strategyHTML(m.view,!!m.d?.quick&&!!solvingKey);break;
       case 'solving':body=quiet('Solving…',`Solving on this ${helper?'Mac, up to about 30':'device, up to about 20'} seconds.`)+'<div class="progress" role="progressbar" aria-label="Solving"></div>';break;
       // Nothing here needs a click: a spot waiting for the log, or a solve that failed for a moment, is rechecked on its own.
       case 'blocked':{const i=m.info;body=quiet(i.title,esc(i.detail)+(m.auto?' Atlas rechecks on its own.':''));break;}
@@ -711,7 +714,15 @@
     // Every no-limit spot gets advice: a chart preflop, the solver where it can run, the Simple guide elsewhere.
     if(!state.supported||!/^No Limit Texas Hold'em$/i.test(state.variant)){decision={supported:false,retryable:false,reason:'No-limit Hold’em only'};decisionKey=key;attemptedKey=key;render();return;}
     solvingKey=key;attemptedKey=key;render();
-    try{const response=await chrome.runtime.sendMessage({type:'atlas:solve',state:plainState(),table:tableEntries(),options:solveOptions()});if(!response?.ok)throw new Error(response?.error||'Solver unavailable');if(spotKey()===key){decision=response.result;decisionKey=key;}}
+    // After the flop, a Mac helper from 1.4.0 first answers at once from the street it has already solved, reading a
+    // size it does not have as its closest one (it says so); the exact answer then replaces it when it is ready.
+    if(helperAtLeast(1,4)&&state.board.length>=3&&!(decisionKey===key&&decision?.supported))try{
+      const quick=await chrome.runtime.sendMessage({type:'atlas:solve',quick:true,state:plainState(),table:tableEntries(),options:solveOptions()});
+      if(quick?.ok&&quick.result?.supported&&spotKey()===key){decision=quick.result;decisionKey=key;render();}
+    }catch{}
+    try{const response=await chrome.runtime.sendMessage({type:'atlas:solve',state:plainState(),table:tableEntries(),options:solveOptions()});if(!response?.ok)throw new Error(response?.error||'Solver unavailable');
+      // An answer already on screen from the closest size stays there if the exact one could not be had this time.
+      if(spotKey()===key&&(response.result?.supported||!(decisionKey===key&&decision?.quick))){decision=response.result;decisionKey=key;}}
     catch(error){
       if(/context invalidated/i.test(error.message)||!chrome.runtime?.id){retire();return;}
       if(!lostText(error))report('error','solve',error.message);
@@ -780,8 +791,12 @@
   async function recordObservation(){
     if(!state?.handNumber||destroyed)return;
     const frame={origin:location.origin,gameId:game,handNumber:state.handNumber,heroId:state.hero?.id||null,heroName:state.hero?.name||'',hole:state.hero?.cards||[],board:state.board,pot:state.pot,toCall:state.toCall,yourTurn:state.yourTurn,position:state.hero?.position||'',bigBlind:state.bigBlind,variant:state.variant,tableName:document.querySelector('.owner-table-name')?.textContent||'PokerNow table',players:state.players.map(({id,name,seat,stack,bet,folded,active,cards,position})=>({id,name,seat,stack,bet,folded,active,cards,position:position||''})),analysis:decisionKey===spotKey()&&decision?.supported?decision:null,equity:resultKey===calculationKey()&&result?{equity:result.equity,win:result.win,tie:result.tie,loss:result.loss,iterations:result.iterations}:null};
-    const signature=JSON.stringify(frame);if(signature===frameSignature&&Date.now()-lastObservation<15000)return;frameSignature=signature;lastObservation=Date.now();
-    try{const response=await chrome.runtime.sendMessage({type:'atlas:observe',frame});if(!response?.ok)throw new Error(response?.error||'Recorder not available');archiveStatus=response.result;recorderError='';if(tray==='hands'&&Date.now()-historyLoaded>5000)refreshHistory().catch(()=>{});render();}
+    // The table's record of the hand goes with it, so the journal and the review between turns have the hand at once;
+    // verified: the tab stayed visible all hand, so no step can have been missed and PokerNow's log can wait until the
+    // hand is over.
+    const table=tableEntries(),verified=!!table&&!tableRecord.hidden;
+    const signature=JSON.stringify(frame)+'|'+(table?.length||0)+'|'+verified;if(signature===frameSignature&&Date.now()-lastObservation<15000)return;frameSignature=signature;lastObservation=Date.now();
+    try{const response=await chrome.runtime.sendMessage({type:'atlas:observe',frame,table,verified});if(!response?.ok)throw new Error(response?.error||'Recorder not available');archiveStatus=response.result;recorderError='';if(tray==='hands'&&Date.now()-historyLoaded>5000)refreshHistory().catch(()=>{});render();}
     catch(error){const lost=lostText(error);if(!lost)report('error','recorder',String(error?.message||'Recorder not available'));recorderError=lost||'Reload this tab to reconnect.';frameSignature='';render();}
   }
   async function sync(){
@@ -950,6 +965,9 @@
       tableRecord={number:state.handNumber,ok:false,trying:preflop,dealt:!!tableRecord?.dealt||preflop&&state.hero?.cards?.length===2,why:preflop?T.why(state):tableRecord?.why||'joined after the deal'};
       return;
     }
+    // A hidden tab gets fewer frames (Chrome slows its timers): the record goes on, but PokerNow's log is fetched during
+    // the hand again to check it.
+    if(document.hidden)tableRecord.hidden=true;
     const was=tableRecord.ok;T.advance(tableRecord,state);
     if(was&&!tableRecord.ok)report('info','table',`Atlas stopped following hand #${tableRecord.number} from the table (${tableRecord.why}); it waits for PokerNow’s log for the rest of it`);
   }

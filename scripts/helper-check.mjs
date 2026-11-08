@@ -49,7 +49,7 @@ const prep=(line,opts={})=>{const {state,entries}=hand(line);const p=D.prepare(s
 
 const s=connect();
 const ping=await s.ask({type:'ping',id:'p'});
-check(ping.ok&&ping.result.session===true&&/^1\.3\./.test(ping.result.version),`ping: helper ${ping.result?.version} keeps connections (session ${ping.result?.session})`);
+check(ping.ok&&ping.result.session===true&&/^1\.4\./.test(ping.result.version),`ping: helper ${ping.result?.version} keeps connections (session ${ping.result?.session})`);
 // Solved ahead while the big blind decides; their check is in the tree, so your decision comes from it at once.
 const ahead=await s.timed({type:'presolve',id:1,input:{...prep([],{presolve:true}),presolve:true},timeMs:20000});
 check(ahead.ok&&ahead.result.presolved&&ahead.result.iterations>0,`presolve of the turn before your turn: ${ahead.result?.iterations} iterations in ${Math.round(ahead.ms)} ms`);
@@ -59,9 +59,19 @@ check(afterCheck.ok&&afterCheck.result.choices.length>1&&afterCheck.ms<200,`thei
 const fresh=connect();const alone=await fresh.ask({type:'solve',id:9,input:prep([['v1','checks']]),timeMs:20000});await fresh.close();
 const same=alone.ok&&JSON.stringify(alone.result.choices.map(c=>[c.kind,c.amount]))===JSON.stringify(afterCheck.result.choices.map(c=>[c.kind,c.amount]))&&alone.result.choices.every((c,i)=>Math.abs(c.frequency-afterCheck.result.choices[i].frequency)<1e-6);
 check(same,'the answer from the kept tree equals a fresh solve of the same spot');
-// A bet the tree does not have: solved again, with that bet in the tree.
+// A bet the tree does not have: at once from the solved tree, read as its closest size (33, a third of the pot)…
+const quick=await s.timed({type:'solve',id:'q1',nearest:true,input:prep([['v1','bets 37']]),timeMs:20000});
+const read=quick.ok&&quick.result.near?.length===1?quick.result.near[0]:{};
+check(quick.ok&&quick.ms<200&&read.step===0&&read.real===3700&&read.tree===3300&&quick.result.choices.length>1,`their bet of 37, answered at once from the solved tree as 33 in ${Math.round(quick.ms)} ms`);
+// …then solved again exactly, with that bet in the tree.
 const odd=await s.timed({type:'solve',id:3,input:prep([['v1','bets 37']]),timeMs:20000});
 check(odd.ok&&odd.result.iterations>0&&odd.result.choices.some(c=>c.kind==='call'),`their bet of 37 (not in the tree): solved again in ${Math.round(odd.ms)} ms`);
+// While a street is being solved, an answer at once is refused rather than stopping it.
+const solving=s.ask({type:'solve',id:'x1',input:prep([['v1','bets 51']]),timeMs:20000});
+await new Promise(r=>setTimeout(r,300));
+const refused=await s.timed({type:'solve',id:'q2',nearest:true,input:prep([['v1','bets 57']]),timeMs:20000});
+const finished=await solving;
+check(!refused.ok&&/No solved street/.test(refused.error)&&refused.ms<1000&&finished.ok,`an answer at once during a solve is refused in ${Math.round(refused.ms)} ms, and the solve finishes`);
 // Two different spots at once: the first is replaced, the second answered.
 const [first,second]=await Promise.all([s.ask({type:'solve',id:4,input:prep([['v1','bets 41']]),timeMs:20000}),s.ask({type:'solve',id:5,input:prep([['v1','bets 63']]),timeMs:20000})]);
 check(!first.ok&&/another spot/.test(first.error)&&second.ok,`a newer spot replaces the running solve (first: ${first.error||'answered'})`);
@@ -73,6 +83,9 @@ const held=await s.ask({type:'solve',id:7,input:{...river,locks:off.locks},timeM
 check(held.ok&&held.result.choices.find(c=>c.kind==='call')?.frequency>.99,'held, solved again: call with the set');
 check(s.progress.every(m=>m.id!==undefined),`progress messages carry their request (${s.progress.length})`);
 check(await s.close(),'closing the connection ends the helper');
+// A new connection has nothing solved to answer from at once.
+const bare=connect();const none=await bare.timed({type:'solve',id:'q3',nearest:true,input:prep([['v1','checks']]),timeMs:20000});await bare.close();
+check(!none.ok&&/No solved street to answer from/.test(none.error)&&none.ms<1000,'nothing solved yet: no answer at once, and no solve started');
 // Atlas 1.9 and earlier: one request without an id per connection.
 const old=connect();const one=await old.ask({type:'solve',input:prep([['v1','checks']]),timeMs:20000});
 check(one.ok&&one.id===undefined&&one.result.choices.length>1,'one-shot request without an id, as Atlas 1.9 sends it');

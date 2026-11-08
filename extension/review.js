@@ -231,6 +231,7 @@
     let outcome='';
     if(atEnd&&h.status==='complete'&&Number.isFinite(h.net)&&h.heroName)outcome=h.net>0?`<p class="result pos">You won ${num(h.net)} chips</p>`:h.net<0?`<p class="result neg">You lost ${num(-h.net)} chips</p>`:'<p class="result">You broke even</p>';
     else if(atEnd&&h.status==='interrupted')outcome='<p class="muted">Recording stopped before the hand finished.</p>';
+    else if(atEnd&&h.source==='table')outcome='<p class="muted">Recorded from the table; PokerNow’s log of this hand has not come in yet, so there is no result.</p>';
     else if(atEnd&&h.status!=='complete')outcome='<p class="muted">The hand was still in progress when it was saved.</p>';
     // Cards not dealt yet are outlined slots, so an empty board never looks like missing cards.
     const boardLabel=rs.board.length?rs.board.map(U.cardName).join(', '):'no cards dealt yet';

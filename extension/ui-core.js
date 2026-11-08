@@ -83,7 +83,14 @@
     // against estimated ranges) or 'chart' (preflop).
     return {choices,shown,top,mixed:top.frequency<.9&&shown.length>1,converged:!!result.converged,gapPercent:Number(result.gapPercent),
       iterations:result.iterations,elapsedMs:result.elapsedMs,memory:result.memory,model:result.model,solvedAt:result.solvedAt,
-      method:result.method||'solver',chart:result.chart||'',why:result.why||'',note:result.note||'',equity:result.equity,needed:result.needed,grid:result.grid||null,range:result.range||null,held:held(result.input)};
+      method:result.method||'solver',chart:result.chart||'',why:result.why||'',note:result.note||'',equity:result.equity,needed:result.needed,grid:result.grid||null,range:result.range||null,held:held(result.input),near:near(result.input,result.near)};
+  }
+  // An answer read from a street already solved, with a size it did not have taken as its closest (helper path_near):
+  // which bet was read as which. Amounts are in hundredths of a chip.
+  function near(input,list){
+    if(!Array.isArray(list)||!list.length)return '';
+    const chips=x=>num(Math.round(x)/100);
+    return list.map(n=>`${n.step%2===input?.hero?'Your':'Their'} bet of ${chips(n.real)} is read here as ${chips(n.tree)}, the closest size Atlas had already solved.`).join(' ');
   }
   // What a solve assumed where the line left the solved strategy and a step of it was held as played (core.rs,
   // locks_needed). Step 0 is the street's first action, by the player out of position (hero 0).
@@ -287,6 +294,6 @@
 
   // How each recommendation was made, in the words the HUD and journal use.
   const METHOD={solver:'Complex',simple:'Simple',chart:'Chart',multiway:'Multiway'};
-  const api={held,METHOD,esc,num,signed,pct,share,NA,freq,evText,sizes,rangeSource,longNumber,MINUS,SUIT,valid,cardText,cardName,card,cards,cardsInline,icon,choiceLabel,strategy,reason,metricView,sampleNote,dateTime,timeOnly,dayLabel,ago,morph,handGrid,gridKey,gridIndex,gridName,gridTones,gridAction,didLabel,verdictOf,would,youVsAtlas};
+  const api={held,near,METHOD,esc,num,signed,pct,share,NA,freq,evText,sizes,rangeSource,longNumber,MINUS,SUIT,valid,cardText,cardName,card,cards,cardsInline,icon,choiceLabel,strategy,reason,metricView,sampleNote,dateTime,timeOnly,dayLabel,ago,morph,handGrid,gridKey,gridIndex,gridName,gridTones,gridAction,didLabel,verdictOf,would,youVsAtlas};
   if(typeof module!=='undefined')module.exports=api;else root.AtlasUI=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -90,8 +90,9 @@ fn limits() -> Limits {
     let path = std::env::var("HOME").map(|h| format!("{h}/Library/Application Support/Atlas Helper/config.json"));
     let mut l: Limits = path.ok().and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    // config.json may give the helper every core (it still runs at low priority, so the Mac's own work comes first).
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
-    l.threads = l.threads.clamp(1, cores.saturating_sub(2).max(1));
+    l.threads = l.threads.clamp(1, cores.max(1));
     l.memory_gb = l.memory_gb.clamp(0.25, 48.0);
     l.max_seconds = l.max_seconds.clamp(1.0, 600.0);
     l
@@ -210,6 +211,9 @@ fn quick(request: &Value, l: &Limits, caller: &str, kept: &mut Option<Kept>) -> 
 fn solve_request(request: Value, l: &Limits, caller: &str, rx: &mpsc::Receiver<Value>, kept: &mut Option<Kept>, queue: &mut VecDeque<Value>) {
     let id = request.get("id").cloned();
     let presolve = kind_of(&request) == "presolve";
+    // nearest: answer at once from the street already solved, a size it does not have read as its closest (path_near);
+    // never solves anything, so the exact solve that follows starts at once.
+    let nearest = request.get("nearest").and_then(Value::as_bool).unwrap_or(false);
     let Some(input) = request.get("input").cloned() else { return reply(&id, Err("Missing solver input".into())) };
     let text = input.to_string();
     let (street, bets, raises) = (street_of(&input), sizes(&input, "betSizes"), sizes(&input, "raiseSizes"));
@@ -223,7 +227,17 @@ fn solve_request(request: Value, l: &Limits, caller: &str, rx: &mpsc::Receiver<V
             Ok(None) => {}
             Err(e) => return reply(&id, Err(e)),
         }
+        if nearest {
+            if let Ok(Some((path, near))) = k.spot.path_near(&text) {
+                log(&format!("solve from {caller}: {street}, answered at once from the tree already solved with the closest size"));
+                return match answer(&mut k.spot, &path, &k.stats, &input) {
+                    Ok(mut r) => { r["near"] = json!(near.iter().map(|&(step, real, tree)| json!({"step": step, "real": real, "tree": tree})).collect::<Vec<_>>()); reply(&id, Ok(r)) }
+                    Err(e) => reply(&id, Err(e)),
+                };
+            }
+        }
     }
+    if nearest { return reply(&id, Err("No solved street to answer from".into())); }
     *kept = None;   // free the last tree before building the next
     let mut spot = match Spot::create(&text) {
         Ok(spot) => spot,
@@ -260,6 +274,8 @@ fn solve_request(request: Value, l: &Limits, caller: &str, rx: &mpsc::Receiver<V
             let later = m.get("input").map(Value::to_string).unwrap_or_default();
             match spot.path_for(&later) {
                 Ok(Some(path)) => waiting.push((m.get("id").cloned(), if kind_of(&m) == "presolve" { None } else { Some(path) }, m.get("input").cloned().unwrap_or(Value::Null))),
+                // A request for an answer at once never stops the street being solved.
+                _ if m.get("nearest").and_then(Value::as_bool) == Some(true) => reply(&m.get("id").cloned(), Err("No solved street to answer from yet".into())),
                 _ => {
                     // Another spot: this solve is no longer wanted.
                     for (wid, _, _) in &waiting { reply(wid, Err("Waiting for the solver: another spot took the Mac helper".into())); }

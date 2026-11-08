@@ -39,15 +39,32 @@
     digest(value){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)).then(b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join(''));}
     async save(record){let changed=false;const result=await this.db.mutate('hands',record.key,prior=>{const next=H.merge(prior?.data,record);const semantic=h=>JSON.stringify({...h,observedAt:0,updatedAt:0});if(prior&&semantic(prior.data)===semantic(next))return prior;changed=true;next.updatedAt=this.now();return {key:next.key,data:next,dirty:true,version:(prior?.version||0)+1,syncedAt:prior?.syncedAt||0};});if(changed)this.queueFlush();return result;}
     queueFlush(){clearTimeout(this.flushTimer);this.flushTimer=setTimeout(()=>this.flush().catch(()=>{}),1800);}
-    async observe(tabId,frame){
+    /* PokerNow's log has come in for a hand Atlas also recorded from the table: the log is kept as it is, and a step
+       where the two differ (table-log.js agrees) is worth knowing, once per hand. A log simply further along than the
+       record is not a difference. */
+    check(hand){
+      if(!hand?.rawEntries?.length||!hand.tableEntries?.length||!root.AtlasTableLog)return;
+      this.checked??=new Set();if(this.checked.has(hand.key))return;
+      const c=root.AtlasTableLog.agrees(hand.rawEntries,hand.tableEntries,hand.heroId,hand.number);
+      if(c.conflict){this.checked.add(hand.key);this.report('warn','table',`PokerNow’s log differs from Atlas’s record of the table (${c.conflict==='roster'?'the seats or stacks':'step '+(c.at+1)}) in hand #${hand.number}; the log is kept`);}
+      else if(hand.status==='complete')this.checked.add(hand.key);
+      if(this.checked.size>500)this.checked.delete(this.checked.values().next().value);
+    }
+    // table: Atlas's own record of the hand (table-log.js), saved with it; verified: the tab stayed visible all hand.
+    async observe(tabId,frame,{table=null,verified=false}={}){
       await this.ready;const before=this.trackers[tabId],same=before&&before.origin===frame.origin&&before.gameId===frame.gameId&&before.heroId===frame.heroId;
       if(before&&!same)await this.close(tabId,'table changed');
       const tracker=same?before:{origin:frame.origin,gameId:frame.gameId,heroId:frame.heroId,heroName:frame.heroName,handNumber:frame.handNumber,cursor:1,pending:[],startedAt:this.now(),lastPoll:0};
       const advanced=frame.handNumber!==tracker.handNumber;
       if(advanced){for(let n=tracker.handNumber;n<frame.handNumber;n++)if(!tracker.pending.includes(n))tracker.pending.push(n);}
       tracker.handNumber=frame.handNumber;tracker.lastSeen=this.now();tracker.heroName=frame.heroName||tracker.heroName;this.trackers[tabId]=tracker;
+      // A hand Atlas follows from the table in a visible tab needs nothing from PokerNow while it lasts: its log is
+      // fetched once the hand is over, to check the record (poll, capture).
+      tracker.tableHand=table&&verified?frame.handNumber:null;
       const signature=await this.digest(JSON.stringify({...frame,at:0,id:''}));
-      if(tracker.signature!==signature){tracker.signature=signature;const snapshot={...frame,at:this.now(),id:signature};await this.save(H.fromObservation(snapshot));}
+      if(tracker.signature!==signature){tracker.signature=signature;const snapshot={...frame,at:this.now(),id:signature};await this.save(H.fromObservation(snapshot,table));}
+      else if(table&&table.length!==tracker.tableLines)await this.save(H.fromObservation({...frame,at:this.now()},table,false));
+      tracker.tableLines=table?.length||0;
       const gameKey=H.gameKey(frame.origin,frame.gameId),prior=await this.db.get('games',gameKey);
       if(!prior||prior.data.status!=='recording'||this.now()-prior.data.lastSeen>15000){await this.db.put('games',{key:gameKey,data:{...(prior?.data||{}),key:gameKey,gameId:frame.gameId,origin:frame.origin,title:frame.tableName||`PokerNow · ${frame.gameId}`,heroId:frame.heroId,startedAt:prior?.data.startedAt||this.now(),lastSeen:this.now(),closedAt:null,status:'recording',updatedAt:this.now()},dirty:true,version:(prior?.version||0)+1});this.queueFlush();}
       await this.remember();if(advanced||!tracker.lastPoll)this.poll().catch(()=>{});
@@ -55,7 +72,7 @@
     }
     async capture(tracker,number,entries){
       const records=H.parse({origin:tracker.origin,gameId:tracker.gameId,entries,heroId:tracker.heroId,heroName:tracker.heroName,observedAt:this.now()});
-      for(const record of records)await this.save(record);
+      for(const record of records)this.check((await this.save(record))?.data);
       // Tell the table only when this hand's log gained entries; an unchanged fetch needs no merge or redraw.
       const sig=`${entries.length}:${Math.max(0,...entries.map(e=>Number(e.createdAt)||0))}`,logKey=`${tracker.origin}|${tracker.gameId}|${number}`;
       this.logSigs??=new Map();const fresh=!number||this.logSigs.get(logKey)!==sig;
@@ -82,7 +99,7 @@
           if(seen.has(source))continue;
           if(wait>0){if(urgent)this.deferUrgent(wait);continue;}  // too soon: an urgent fetch runs once spacing allows
           seen.add(source);t.lastPoll=this.now();if(urgent)this.urgentTimes.push(t.lastPoll);
-          const numbers=[t.handNumber,...(urgent?[]:t.pending.slice(0,3))];if(!urgent&&t.cursor<t.handNumber&&!numbers.includes(t.cursor))numbers.push(t.cursor);
+          const numbers=[...(urgent||t.tableHand!==t.handNumber?[t.handNumber]:[]),...(urgent?[]:t.pending.slice(0,3))];if(!urgent&&t.cursor<t.handNumber&&!numbers.includes(t.cursor))numbers.push(t.cursor);
           for(const n of [...new Set(numbers)]){
             if(!this.trackers[tabId]||!urgent&&this.urgentWanted)break;const controller=new AbortController();this.controllers.set(Number(tabId),controller);const timeout=setTimeout(()=>controller.abort(),10000);
             try{

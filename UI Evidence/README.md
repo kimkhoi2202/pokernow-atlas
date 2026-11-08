@@ -1,4 +1,4 @@
-# Atlas 1.10 UI evidence
+# Atlas 1.11 UI evidence
 
 Every image here is a real capture from the current code, taken by `scripts/ui-check.mjs` and `scripts/extension-check.mjs` in a **throwaway headless Chrome for Testing profile**. There are two kinds of evidence, labelled separately. Neither is the user's installed extension in their own Chrome, and no capture shows the user's real hands, account or archive.
 

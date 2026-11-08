@@ -155,6 +155,38 @@ impl Spot {
         self.game.back_to_root();
         Ok(Some(path))
     }
+    /// As path_for, but a bet, raise or all-in the tree does not have is read as the closest one it has at that point,
+    /// when that is within a factor of 1.6 of the real amount (a bet of 29 as 33, never a bet of 10 as 33). Also
+    /// returns each step read that way: (step, real amount, amount in the tree). For an answer at once from a street
+    /// already solved, while the real amounts are solved exactly.
+    pub fn path_near(&mut self, json: &str) -> Result<Option<(Vec<usize>, Vec<(usize, i32, i32)>)>, String> {
+        let i: Input = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        if key_of(&i) != self.key { return Ok(None); }
+        let sized = |a: &Action| match a { Action::Bet(v) | Action::Raise(v) | Action::AllIn(v) => Some(*v), _ => None };
+        let (mut path, mut near) = (Vec::new(), Vec::new());
+        self.game.back_to_root();
+        for (k, m) in i.line.iter().enumerate() {
+            let a = decode(m)?;
+            if self.game.is_terminal_node() || self.game.is_chance_node() { self.game.back_to_root(); return Ok(None); }
+            let actions = self.game.available_actions();
+            let index = match actions.iter().position(|&x| x == a) {
+                Some(index) => index,
+                None => {
+                    let Some(want) = sized(&a).filter(|&w| w > 0) else { self.game.back_to_root(); return Ok(None) };
+                    let off = |v: i32| (v as f64 / want as f64).ln().abs();
+                    let best = actions.iter().enumerate().filter_map(|(j, x)| sized(x).map(|v| (j, v)))
+                        .min_by(|a, b| off(a.1).partial_cmp(&off(b.1)).unwrap_or(std::cmp::Ordering::Equal));
+                    match best {
+                        Some((j, v)) if off(v) <= 1.6f64.ln() => { near.push((k, want, v)); j }
+                        _ => { self.game.back_to_root(); return Ok(None); }
+                    }
+                }
+            };
+            path.push(index); self.game.play(index);
+        }
+        self.game.back_to_root();
+        Ok(Some((path, near)))
+    }
     pub fn finish(&mut self) -> Result<String, String> { let path = self.path.clone(); self.answer(&path) }
     /// The path to the decision this spot was built for.
     pub fn path(&self) -> Vec<usize> { self.path.clone() }

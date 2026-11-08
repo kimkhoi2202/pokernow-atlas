@@ -45,6 +45,9 @@ const strongHelper=h=>!!h&&h.threads>=8;
    nothing asked of it for a minute is closed, which ends the helper and frees what it kept. Background work (the
    journal, the card's review of past decisions) keeps one connection per solve, as with older helpers. */
 const sessionHelper=h=>!!h&&atLeast(h.version,'1.3.0');
+// Helpers from 1.4.0 also answer at once from the street already solved, reading a size it does not have as its
+// closest one (path_near in solver/src/core.rs), while the exact size is solved.
+const quickHelper=h=>!!h&&atLeast(h.version,'1.4.0');
 let session=null;
 function closeSession(s,error){
   clearTimeout(s.idle);if(session===s)session=null;
@@ -63,13 +66,13 @@ function openSession(){
   return s;
 }
 function idle(s){clearTimeout(s.idle);s.idle=setTimeout(()=>{if(!s.pending.size)closeSession(s,new Error('Mac helper closed'));},60000);}
-function ask(type,input,timeMs){
+function ask(type,input,timeMs,extra={}){
   const s=session||=openSession(),id=s.next++;
   return new Promise((resolve,reject)=>{
     // The helper stops itself at its time budget; this only catches a helper that hangs.
     const timer=setTimeout(()=>{s.pending.delete(id);reject(new Error('The Mac helper did not answer in time'));closeSession(s,new Error('The Mac helper did not answer in time'));},timeMs+15000);
     s.pending.set(id,{resolve,reject,timer,type});idle(s);
-    try{s.port.postMessage({type,id,input,timeMs});}catch(error){s.pending.delete(id);clearTimeout(timer);reject(error);}
+    try{s.port.postMessage({type,id,input,timeMs,...extra});}catch(error){s.pending.delete(id);clearTimeout(timer);reject(error);}
   });
 }
 // Live work is your spot and the street being solved ahead of it; past decisions wait for both.
@@ -196,7 +199,9 @@ function liveEntries(state,logged,table){
   const base=check?.agrees?table:logged,filled=AtlasDecision.fill(state,base);
   return {entries:filled.entries,added:filled.added+(check?.agrees?check.ahead:0),fromTable:!!check?.agrees};
 }
-async function solveAtlasDecision(r,{source,tracker,state,options={},record,snapshotIndex,hud=false,table=null}){
+// quick: only the answer at once from the street the helper already solved, or nothing (content.js asks for it before
+// the exact answer).
+async function solveAtlasDecision(r,{source,tracker,state,options={},record,snapshotIndex,hud=false,table=null,quick=false}){
   await r.ready;
   let frame;
   if(record){
@@ -208,7 +213,8 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
   let current=record||(await r.db.get('hands',AtlasHistory.key(source.origin,source.gameId,state.handNumber,heroId)))?.data;
   // The log is behind the table and the table's record cannot cover it: ask PokerNow for this hand now rather than
   // at the next regular fetch.
-  const behind=()=>{if(!frame)r.poll?.({urgent:true})?.catch(()=>{});};
+  const behind=()=>{if(!frame&&!quick)r.poll?.({urgent:true})?.catch(()=>{});};
+  const noQuick={supported:false,reason:'No quick answer',retryable:false};
   // A hand followed from the deal needs nothing recorded yet.
   if(!current&&table)current={origin:source.origin,gameId:source.gameId,heroId,number:state.handNumber,key:AtlasHistory.key(source.origin,source.gameId,state.handNumber,heroId),rawEntries:[]};
   if(!current){behind();return {supported:false,reason:'Waiting for the recorded hand'};}
@@ -217,7 +223,10 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
   const stats=PokerAtlas.stats(rows.flatMap(row=>row.data.rawEntries));
   // Live advice starts from whichever comes first: the table's record of the hand, PokerNow's log, and actions the
   // table already shows that neither has yet.
-  const logged=current.rawEntries.filter(e=>!frame||Math.floor(Number(e.createdAt)/100)<=frame.at);
+  // A past decision reads PokerNow's log or, until it arrives, Atlas's own record of the table; either only up to the
+  // moment of the decision (the record's lines carry when the table showed them).
+  const recorded=frame&&!current.rawEntries?.length?current.tableEntries||[]:current.rawEntries||[];
+  const logged=recorded.filter(e=>!frame||Math.floor(Number(e.createdAt)/100)<=frame.at);
   const {entries,added,fromTable}=frame?{entries:logged,added:0,fromTable:false}:liveEntries(state,logged,table);
   if(!fromTable&&(added||!logged.length))behind();
   const save=async result=>{
@@ -234,6 +243,7 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
   // compared with the price) wherever those cannot run. A failure never leaves the spot without advice: it is
   // logged, and the next method down answers instead.
   const streets=state?.board?.length||0,alive=state.players.filter(p=>p.active&&!p.folded).length;
+  if(quick&&(frame||streets<3||alive>2))return noQuick;
   const simple=note=>AtlasDecision.simple(state,entries,stats,{note});
   if(streets<3){
     const chart=AtlasPreflop.advise(state,entries,stats);
@@ -248,9 +258,15 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
     return save(simple('Three or more players: the multiway model could not run here.'));
   }
   const helper=await helperStatus();
+  if(quick&&!quickHelper(helper))return noQuick;
   if(streets===3&&!strongHelper(helper))return save(simple(helper?'Flop strategies need the Mac helper with about 8 or more cores.':'Flop strategies need the Mac helper.'));
   let custom;({options,custom}=treeOptions(streets,helper,options));
   const prepared=AtlasDecision.prepare(state,entries,stats,options);
+  if(quick){
+    if(!prepared.supported)return noQuick;
+    try{const result=await ask('solve',prepared.input,liveBudget(prepared),{nearest:true});return {...slim(result),supported:true,model:prepared.model,solvedAt:Date.now(),quick:true};}
+    catch{return noQuick;}
+  }
   if(!prepared.supported&&/^Waiting for the (public|board|latest|action)/.test(prepared.reason))behind();
   // A spot the solver cannot model (not merely one still waiting for the log) gets the Simple guide.
   if(!prepared.supported&&!/^Waiting|ended/i.test(prepared.reason))return save(simple('The solver cannot model this spot: '+prepared.reason));
