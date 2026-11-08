@@ -1,4 +1,4 @@
-# PokerNow Atlas 1.9.1
+# PokerNow Atlas 1.10.0
 
 A decision HUD for PokerNow with a real local postflop solver, honest player statistics, automatic hand recording, and a hand journal backed up to your Convex development deployment.
 
@@ -9,6 +9,20 @@ Version 1.4.1 stops the "equity estimate unavailable: Invalid Hold’em input" w
 Version 1.5 moves Atlas into PokerNow's own interface. Its button sits at the foot of PokerNow's control column (sound, pause, stop) and copies those buttons' size, outline and colour from PokerNow's live styles. The card uses PokerNow's font, dark panels and outlined uppercase buttons by default, and never covers PokerNow's controls. When a flop is too big to solve in the browser, Atlas now says how much memory it would need. Heads-up hands use heads-up default ranges, and strategy shares never round a sliver to 0% or a near-certainty to 100%.
 
 Version 1.4.2 makes the HUD appear on games you create from PokerNow's start page. PokerNow opens these without loading a new page, and Chrome only adds extension scripts on a page load, so before this fix the table stayed blank until you reloaded it. Atlas now runs on every PokerNow page and starts when the address becomes a game. A tab left open while Atlas is reloaded shows **Reload this tab** instead of stale advice and "Extension context invalidated" errors.
+
+Version 1.10.0 follows each hand from the table itself, so advice no longer waits for PokerNow's log, and makes flop solves on the Mac helper start sooner and finish faster.
+- **Advice from the table, checked against the log.** From the deal on, Atlas keeps its own record of the hand in front of it (`extension/table-log.js`): the blinds, then each bet, raise, call and fold as the chips and cards move, and each check as the turn passes a player whose chips did not move. It writes the record as PokerNow log lines, so the charts, the solver and the other models read it exactly as they read the log. Your advice starts as soon as it is your turn.
+  - PokerNow's log still records every hand, and decides. While it agrees with the record as far as it goes, the record supplies what the log has not shown yet; where the two differ, Atlas uses the log and notes the difference in the error log. When the log says something the table does not show, Atlas waits for them to agree.
+  - A frame caught between two updates is skipped until the next one. Atlas goes back to waiting for the log for the rest of a hand when it cannot follow it: a hand already under way when the tab opened, a straddle or missed blind, or a street that closed in a way the pot and stacks contradict. The error log says so, with the reason, when a hand stops being followed part way, and once when three hands in a row could not be followed from the deal (for instance if PokerNow changes its page).
+  - Tested on 10,000 random hands of 2 to 6 players with bets, raises, all-ins and several steps reaching the page at once. At all 28,242 of your decisions the record matched PokerNow's log, and all 7,376 heads-up spots gave the solver the same input as the log.
+- **Fewer requests to PokerNow.** When the table's record covers your turn, Atlas no longer asks PokerNow for the hand at once (up to five requests in 15 seconds before). The regular fetch, about every 5.5 seconds, brings the log that checks the record. Fewer requests mean fewer *too many requests* refusals, each of which stopped the log for 10 to 20 seconds.
+- **Faster flops with helper 1.3.0** (run `sh helper/install.sh` again; Settings says *Update available* until then).
+  - *Solved ahead.* In a heads-up pot where the other player acts first, the helper starts solving the street as soon as it is dealt, while they decide.
+  - *The street is kept.* One connection stays open for the hand, and the solved street stays in memory. A later decision on that street whose line is in the tree (their check, an all-in, or a size the tree has) is answered at once: about 30 ms for a turn after their check. A bet the tree does not have is solved again with that bet in the tree, as before. The connection closes a minute after the last solve, which ends the helper and frees its memory.
+  - *Fewer measurements.* The gap the solver works to (0.5% of the pot) costs about one iteration to measure. The old helper measured it every half second, which on a big flop was every second or third iteration. Helper 1.3.0 measures where the measures so far say the target will be reached, and it allows for the solver's resets of its running average at iterations 16, 64, 256 and 1024, where the gap jumps for a while. On five flop spots built with Atlas's own ranges and menus, the same answer now takes 8% to 28% less time, the most on the biggest flops: a 2.9 GB flop is measured 14 times instead of 95.
+  - *More of the Mac.* The helper now uses up to 16 cores instead of 12, still leaving two free and at low priority. On this 18-core M5 Pro a 2.9 GB flop took 35.8 s instead of 42.2 s (15% less). Together with the fewer measurements, that flop went from about 57 s of work to about 35 s. The installer raises a thread count an earlier install chose (12 here) and keeps one you set yourself in `config.json`. Compressing the tree saves memory but was slower (45.0 s), so the helper keeps the uncompressed layout whenever it fits.
+- **Lines outside the solved strategy.** Some lines take a step the solved strategy never takes, such as a size it never uses or a raise the opponent's estimated range never makes. You then had no reach at your decision, and the error log said *Your hand has zero reach on this line* while the Simple guide answered. Now the solver names the first such step, and the spot is solved again with that step held as played, through postflop-solver's own node locking. The hold covers every hand of the player who took the step (assumed possible with any hand they held), or only your hand when the rest of your range does take the step. Holds only move later in the line, at most three. A line that still has no reach gets the Simple guide with a plain reason and an *info* line in the log instead of a warning. The strategy says what was assumed, for example *Their all-in is not in the solved strategy for the range Atlas estimated, so Atlas assumed they could make it with any hand they held.*
+- **A solver fix.** The browser solver stores its tree in 16-bit form. When a slice of regrets fell close to zero (about 1e-37, in spots that settle in a few iterations), its scale overflowed and the solve stopped with *float unrepresentable in integer range*. The Mac helper, which compresses only a tree over its memory limit, would have stored such a slice as garbage instead. The two encoders in the vendored postflop-solver now store such a slice as zeros (`solver/README.md`).
 
 Version 1.9.1 makes reloading Atlas safe, stops PokerNow's double refusals, fixes a river error after checking behind, and shows Atlas's whole decision when you step back through your decisions.
 - **Reloading.** Pressing **Reload** twice close together, or Chrome reading the folder while it changed, could leave Atlas's background unable to load a file. The Extensions page then showed *importScripts … error-log.js failed to load*, and the background stayed dead until the next Reload. Now Atlas reloads itself a second later, at most three times in ten minutes, and its error log says so once it runs. If a file stays unreadable, it stops after three tries, and the card says *Atlas’s background is not running* with what to press, instead of *Reload this tab*. A double Reload also lost the version's first line in the error log (*Atlas 1.9.0 started* in `~/Library/Logs/Atlas Helper/atlas.log`). The line is now saved before the version is marked as announced.
@@ -76,8 +90,8 @@ Version 1.5.1 makes the card grow out of the Atlas button. Open, the card sits o
 2. Select this folder’s `extension` directory:
    `/Users/khoilam/Documents/Codex/2026-10-24/i-wan/outputs/PokerNow Atlas/extension`
 3. If Atlas is already loaded, press its **Reload** button instead, then reload any open PokerNow game tabs. Content scripts only attach when a page loads.
-4. With the Mac helper, run `sh helper/install.sh` again after an update so the helper matches this version (1.2.0 for Atlas 1.8 and 1.9).
-5. Nothing needs starting after a restart. The Mac helper is not a background app: Chrome starts it whenever Atlas needs a solve and stops it when Chrome closes. **Settings** on the card shows *Mac helper: Version 1.2.0* when it answers, and the version of Atlas the tab is running.
+4. With the Mac helper, run `sh helper/install.sh` again after an update so the helper matches this version (1.3.0 for Atlas 1.10; 1.2.0 for Atlas 1.8 and 1.9). Until then **Settings** says *Update available*; an older helper still works, one solve at a time.
+5. Nothing needs starting after a restart. The Mac helper is not a background app: Chrome starts it when you play, keeps it for the hand, and it closes a minute after the last solve (or when Chrome closes). **Settings** on the card shows *Mac helper: Connected* and its version when it answers, and the version of Atlas the tab is running.
 
 The source folder on this computer already contains the private recording connection. A clean ZIP intentionally excludes credentials. If you install from the extracted ZIP, open the journal’s **Archive** dialog, choose **Connect recording file…**, and select the workspace’s `.secrets/atlas-connection.json`. Chrome’s file picker accepts **Command–Shift–G** to type a path. This is the recording connection, not the Convex deploy key.
 
@@ -139,7 +153,7 @@ Local ignored credentials live in the workspace’s `.secrets/convex.env` (deplo
 
 ## Calculation and capture limits
 
-The content script reads visible cards and the public table UI. A small MAIN-world bridge exposes only the public hand number from React UI props; it does not copy sockets, authentication or private player state. While a game is tracked, the background worker polls the numbered public hand log about every seven seconds, refetches transitions and backfills earlier hands. Chrome lifecycle throttling, network failures or unavailable PokerNow logs can delay capture; queue and cloud status stay visible.
+The content script reads visible cards and the public table UI, and from the deal on keeps a record of the hand from it (who is to act, chips, folds and the board) for live advice; the archive keeps PokerNow's own log. A small MAIN-world bridge exposes only the public hand number from React UI props; it does not copy sockets, authentication or private player state. While a game is tracked, the background worker polls the numbered public hand log about every seven seconds, refetches transitions and backfills earlier hands. Chrome lifecycle throttling, network failures or unavailable PokerNow logs can delay capture; queue and cloud status stay visible.
 
 Recorded equity samples unknown hands uniformly. Revealed cards are fixed, and folded revealed cards leave the deck. Pot math excludes fees, future action and side-pot eligibility. Live odds support standard 52-card Texas Hold’em only. Omaha, short deck, multiple boards and other variants are unsupported, and unrevealed opponent cards cannot be recovered. PokerNow markup or log changes may require adapter updates.
 
@@ -151,11 +165,12 @@ The extension needs no build step. To run the checks:
 
 ```sh
 npm ci
-npm test                      # 86 unit/integration tests (Node)
+npm test                      # 101 unit/integration tests (Node)
 npm run check                 # syntax checks + Convex TypeScript
-npm run test:ui               # 720 layout, interaction and design-rule assertions on the local fixture (Chrome for Testing)
+npm run test:ui               # 721 layout, interaction and design-rule assertions on the local fixture (Chrome for Testing)
 npm run test:extension        # 14 checks: the real unpacked extension in an isolated test profile (Chrome for Testing)
 npm run test:reload           # 9 checks: the real extension reloaded twice, and with a file Chrome cannot read (Chrome for Testing)
+npm run test:helper           # 12 checks: the Mac helper over native messaging (build it first: cargo build --release in helper/)
 python3 tests/preview/server.py
 node scripts/convex.mjs run archive:health
 node scripts/verify-cloud.mjs
@@ -174,12 +189,13 @@ The fixture runs at `http://127.0.0.1:8766/games/atlas-preview` (QA controls swi
 | `extension/history-core.js` | Lossless log parsing, merge, replay state, seat positions, decision points, your decisions with what you did |
 | `extension/history-db.js`, `recorder.js` | Durable storage, capture/backfill, close cutoff and retry queue |
 | `extension/background.js` | Worker, validated messages, journal deep links, lifecycle events, reloading itself after a failed start |
-| `extension/decision-core.js`, `solver-*`, `solver/` | Range model, the table-first log fill, and the local DCFR solver |
+| `extension/table-log.js` | The hand as the table shows it, written as PokerNow log lines, and its check against PokerNow's log |
+| `extension/decision-core.js`, `solver-*`, `solver/` | Range model, the table-first log fill, the Mac helper connection, and the local DCFR solver |
 | `extension/preflop.js`, `preflop-data.js`, `pushfold-data.js` | Preflop charts, chart ranges by seat and line, shove-or-fold equilibria |
 | `extension/multiway.js` | The multiway model (three or more players after the flop) |
 | `extension/error-log.js` | Atlas's error log, mirrored to the Mac helper's log folder |
 | `convex/` | Schema, internal archive operations and authenticated HTTP actions |
-| `scripts/` | Deployment, provisioning, cloud verification, checks, `cdp.mjs`, `ui-check.mjs`, `extension-check.mjs`, `reload-check.mjs`, `build-preflop.mjs`, `build-pushfold.mjs` |
+| `scripts/` | Deployment, provisioning, cloud verification, checks, `cdp.mjs`, `ui-check.mjs`, `extension-check.mjs`, `reload-check.mjs`, `helper-check.mjs`, `build-preflop.mjs`, `build-pushfold.mjs` |
 | `helper/` | The Atlas Helper for macOS: the same solver natively on many cores, and the error log on disk |
 | `tests/` | Unit tests and the Chrome preview harness |
 

@@ -7,6 +7,10 @@ export class Solver {
   constructor(json: string);
   grid(): string;
   step(iteration: number): void;
+  /**
+   * After a zero-reach finish: the steps to hold for a new solve, as JSON ("[]" when none).
+   */
+  locks(): string;
   finish(): string;
   memory(): number;
   allocate(): void;
@@ -21,6 +25,7 @@ export interface InitOutput {
   readonly solver_finish: (a: number) => [number, number, number, number];
   readonly solver_gap: (a: number) => number;
   readonly solver_grid: (a: number) => [number, number, number, number];
+  readonly solver_locks: (a: number) => [number, number];
   readonly solver_memory: (a: number) => number;
   readonly solver_new: (a: number, b: number) => [number, number, number];
   readonly solver_step: (a: number, b: number) => void;

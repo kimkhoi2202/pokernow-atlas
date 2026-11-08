@@ -1,0 +1,267 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const T=require('../extension/table-log.js'),D=require('../extension/decision-core.js'),H=require('../extension/history-core.js');
+
+/* A small PokerNow table: it deals, takes actions, and gives both what Atlas's adapter would read at each moment
+   (frame) and the public log PokerNow would write for the same hand (log). */
+function table({players,dealer,sb=10,bb=20,number=5}){
+  const ps=players.map((p,i)=>({id:p.id,name:p.name,seat:p.seat??i+1,stack:p.stack??2000,bet:0,folded:false,active:true}));
+  const t={ps,board:[],acting:null,pot:0,lines:[],frames:[]};
+  const tag=id=>{const p=ps.find(x=>x.id===id);return `"${p.name} @ ${p.id}"`;};
+  const seats=[...ps].sort((a,b)=>a.seat-b.seat),d=seats.findIndex(p=>p.id===dealer),ring=[...seats.slice(d),...seats.slice(0,d)];
+  const [s,b]=ring.length===2?ring:[ring[1],ring[2]];
+  t.lines.push(`-- starting hand #${number} (id: real${number}) No Limit Texas Hold'em (dealer: ${tag(dealer)}) --`,'Player stacks: '+seats.map(p=>`#${p.seat} ${tag(p.id)} (${p.stack})`).join(' | '));
+  const put=(p,to)=>{const add=to-p.bet;p.stack-=add;p.bet=to;t.pot+=add;};
+  put(s,sb);put(b,bb);t.lines.push(`${tag(s.id)} posts a small blind of ${sb}`,`${tag(b.id)} posts a big blind of ${bb}`);
+  t.frame=(extra={})=>({handNumber:number,variant:"No Limit Texas Hold'em",supported:true,dealerSeat:ps.find(p=>p.id===dealer).seat,bigBlind:bb,smallBlind:sb,board:[...t.board],pot:t.pot,acting:t.acting,
+    players:ps.map(p=>({id:p.id,name:p.name,seat:p.seat,stack:p.stack,bet:p.bet,folded:p.folded,active:!p.folded,hasCards:!p.folded})),...extra});
+  t.turn=id=>{t.acting=id;return t;};
+  t.act=(id,kind,to)=>{
+    const p=ps.find(x=>x.id===id),allin=['bets','raises to','calls'].includes(kind)&&to>=p.stack+p.bet-1e-9;
+    if(kind==='folds'){p.folded=true;}else if(kind!=='checks')put(p,Math.min(to,p.stack+p.bet));
+    t.lines.push(`${tag(id)} ${kind}${['folds','checks'].includes(kind)?'':' '+p.bet+(allin?' and go all in':'')}`);t.acting=null;return t;
+  };
+  t.deal=(cards,line)=>{for(const p of ps)p.bet=0;t.board.push(...cards);t.lines.push(line);t.acting=null;return t;};
+  t.log=()=>{let at=179350105600000;return t.lines.map(msg=>({createdAt:String(at+=100),msg}));};
+  return t;
+}
+const steps=(entries,heroId,number=5)=>{const h=H.parse({origin:'',gameId:'',entries,heroId}).find(x=>x.number===number);return h.actions.filter(a=>!['start','info','shows','collected','end','returned'].includes(a.kind)).map(a=>a.kind==='street'?a.board.join(''):`${a.playerId} ${a.kind} ${a.amount}`);};
+const HU=[{id:'h1',name:'Hero'},{id:'v1',name:'Vil'}];
+// The adapter's view at your turn: the frame plus who you are and your cards.
+const spot=(frame,hero,cards)=>({...frame,yourTurn:true,hero:{...frame.players.find(p=>p.id===hero),cards},toCall:Math.max(...frame.players.map(p=>p.bet))-frame.players.find(p=>p.id===hero).bet});
+
+test('a heads-up hand followed from the deal reads exactly as PokerNow logs it, without the log',()=>{
+  const t=table({players:HU,dealer:'h1'});
+  const j=T.start(t.turn('h1').frame());assert(j,'a fresh deal starts a record');
+  const feed=()=>T.advance(j,t.frame());
+  // Preflop: the button (small blind) raises, the big blind calls; the flop comes.
+  t.act('h1','raises to',50).turn('v1');feed();
+  t.act('v1','calls',50);feed();
+  t.deal(['8h','9d','8s'],'Flop:  [8♥, 9♦, 8♠]').turn('v1');feed();
+  // The big blind checks: the turn passes to you with no chips moved.
+  t.act('v1','checks').turn('h1');feed();
+  assert.deepEqual(steps(T.entries(j),'h1'),steps(t.log(),'h1'));
+  const state=spot(t.frame(),'h1',['Ah','Kd']);
+  const opts={betSizes:'33%, 75%',raiseSizes:'a'};
+  const fromTable=D.prepare(state,T.entries(j),{players:[]},opts),fromLog=D.prepare(state,t.log(),{players:[]},opts);
+  assert.equal(fromTable.supported,true,fromTable.reason);
+  assert.deepEqual(fromTable.input,fromLog.input);                         // the same solve as with PokerNow's log
+  // You bet, they raise, you are to act again.
+  t.act('h1','bets',33).turn('v1');feed();
+  t.act('v1','raises to',100).turn('h1');feed();
+  assert.deepEqual(steps(T.entries(j),'h1'),steps(t.log(),'h1'));
+  // You call; the turn: they bet, you call; the river: they check.
+  t.act('h1','calls',100);feed();
+  t.deal(['Ah'],'Turn: 8♥, 9♦, 8♠ [A♥]').turn('v1');feed();
+  t.act('v1','bets',150).turn('h1');feed();
+  t.act('h1','calls',150);feed();
+  t.deal(['2c'],'River: 8♥, 9♦, 8♠, A♥ [2♣]').turn('v1');feed();
+  t.act('v1','checks').turn('h1');feed();
+  assert.equal(j.ok,true,j.why);
+  assert.deepEqual(steps(T.entries(j),'h1'),steps(t.log(),'h1'));
+  const river=spot(t.frame(),'h1',['Ah','Kd']);
+  assert.deepEqual(D.prepare(river,T.entries(j),{players:[]},opts).input,D.prepare(river,t.log(),{players:[]},opts).input);
+});
+
+test('checks are read from the turn passing a player, also when several steps arrive in one frame',()=>{
+  const six=['u','h','c','b','s','g'].map((id,i)=>({id,name:'P'+i}));    // button b: u, h, c (CO), b, s, g
+  const t=table({players:six,dealer:'b'});
+  const j=T.start(t.turn('u').frame());assert(j);
+  // Three folds and an open arrive together; the small blind is to act.
+  t.act('u','folds').act('h','folds').act('c','raises to',50).act('b','folds').turn('s');T.advance(j,t.frame());
+  t.act('s','calls',50).act('g','calls',50);T.advance(j,t.frame());
+  t.deal(['Ks','7d','2c'],'Flop:  [K♠, 7♦, 2♣]').turn('s');T.advance(j,t.frame());
+  // The small blind and the big blind check in one frame; the turn is now with the opener.
+  t.act('s','checks').act('g','checks').turn('c');T.advance(j,t.frame());
+  assert.deepEqual(steps(T.entries(j),'c'),steps(t.log(),'c'));
+  // With no one marked as acting (between two updates), a player whose chips did not move is not assumed to have checked.
+  t.act('c','bets',50);T.advance(j,t.frame());
+  assert.match(T.entries(j).at(-1).msg,/"P2 @ c" bets 50$/);
+  t.act('s','folds');T.advance(j,t.frame({acting:null}));
+  assert.match(T.entries(j).at(-1).msg,/"P4 @ s" folds$/);
+  assert.equal(j.ok,true);
+});
+
+test('a frame caught between updates waits, and a street the stacks contradict ends the record',()=>{
+  const t=table({players:HU,dealer:'h1'});
+  const j=T.start(t.frame());
+  t.act('h1','raises to',60).turn('v1');
+  const half=t.frame();half.players.find(p=>p.id==='h1').bet=20;           // the stack moved, the chips not yet
+  T.advance(j,half);assert.equal(T.entries(j).length,4);assert.equal(j.ok,true);
+  T.advance(j,t.frame());assert.match(T.entries(j).at(-1).msg,/raises to 60$/);
+  // A raise and a call the record never saw: the flop's pot is bigger than a call of 60 explains.
+  t.act('v1','raises to',180).act('h1','calls',180);
+  t.deal(['8h','9d','8s'],'Flop:  [8♥, 9♦, 8♠]').turn('v1');
+  T.advance(j,t.frame());
+  assert.equal(j.ok,false);assert.match(j.why,/stacks|pot/);
+});
+
+test('a new card drawn before the bets are swept waits for the next frame',()=>{
+  const t=table({players:HU,dealer:'h1'});
+  const j=T.start(t.frame());
+  t.act('h1','raises to',50).turn('v1');T.advance(j,t.frame());
+  t.act('v1','calls',50);
+  const unswept=t.frame({board:['8h','9d','8s']});                         // the flop is out, the 50s still in front
+  T.advance(j,unswept);
+  assert.equal(j.ok,true);assert.equal(j.street,'preflop');assert.equal(T.entries(j).length,5);
+  t.deal(['8h','9d','8s'],'Flop:  [8♥, 9♦, 8♠]').turn('v1');T.advance(j,t.frame());
+  assert.equal(j.ok,true);assert.deepEqual(steps(T.entries(j),'h1'),steps(t.log(),'h1'));
+});
+
+test('only a fresh deal starts a record: a hand under way, a straddle, or an unknown button do not',()=>{
+  const t=table({players:HU,dealer:'h1'});
+  assert(T.start(t.frame()));
+  t.act('h1','calls',20);assert.equal(T.start(t.frame()),null);            // a hand already under way
+  assert.equal(T.start({...t.frame(),smallBlind:0,acting:'v1'}),null);     // the big blind to act: someone acted
+  // Seats not in the hand (folded-looking, no cards) are left out; a folded seat still showing cards means a fold.
+  const fresh=table({players:HU,dealer:'h1'}).frame(),away={id:'z9',name:'Away',seat:7,stack:900,bet:0,folded:true,active:false,hasCards:false};
+  const j=T.start({...fresh,players:[...fresh.players,away]});assert(j);assert.equal(j.ring.length,2);
+  assert.equal(T.start({...fresh,players:[...fresh.players,{...away,hasCards:true}]}),null);
+  const three=table({players:[...HU,{id:'x',name:'X'}],dealer:'h1'});
+  const straddle=three.frame();straddle.players.find(p=>p.id==='h1').bet=40;
+  assert.equal(T.start(straddle),null);
+  assert.equal(T.start({...three.frame(),dealerSeat:9}),null);
+  assert.equal(T.start({...three.frame(),board:['8h','9d','8s']}),null);
+  // Each refusal says why, for the error log.
+  assert.equal(T.why({...three.frame(),dealerSeat:9}),'the dealer button was not at a seat with cards');
+  assert.equal(T.why(straddle),'chips besides the blinds were out (a straddle, a missed blind or a bet)');
+  assert.equal(T.why({...three.frame(),board:['8h','9d','8s']}),'the hand was already past preflop');
+  assert.equal(T.why(three.frame()),'');
+});
+
+test('PokerNow’s log is followed wherever it differs from the record, and the record only runs ahead of it',()=>{
+  const t=table({players:HU,dealer:'h1'});
+  const j=T.start(t.frame());
+  t.act('h1','raises to',50).turn('v1');T.advance(j,t.frame());
+  t.act('v1','calls',50);T.advance(j,t.frame());
+  t.deal(['8h','9d','8s'],'Flop:  [8♥, 9♦, 8♠]').turn('v1');T.advance(j,t.frame());
+  t.act('v1','checks').turn('h1');T.advance(j,t.frame());
+  const log=t.log(),record=T.entries(j);
+  assert.deepEqual(T.agrees([],record,'h1',5),{agrees:true,ahead:6,conflict:''});    // no log yet: the record is all there is
+  assert.deepEqual(T.agrees(log.slice(0,5),record,'h1',5),{agrees:true,ahead:3,conflict:''});
+  assert.deepEqual(T.agrees(log,record,'h1',5),{agrees:true,ahead:0,conflict:''});
+  const other=log.map(e=>({...e,msg:e.msg.replace('raises to 50','raises to 60').replace('calls 50','calls 60')}));
+  assert.deepEqual(T.agrees(other,record,'h1',5),{agrees:false,ahead:0,conflict:'step',at:2});
+  const longer=[...log,{createdAt:String(Number(log.at(-1).createdAt)+100),msg:'"Hero @ h1" checks'}];
+  assert.deepEqual(T.agrees(longer,record,'h1',5),{agrees:false,ahead:0,conflict:''});   // the log is ahead: it decides
+  const seats=log.map(e=>({...e,msg:e.msg.replace('(2000) | #2','(1990) | #2')}));
+  assert.equal(T.agrees(seats,record,'h1',5).conflict,'roster');
+});
+
+test('an all-in bigger than the other stack comes back as PokerNow returns it, and the board runs out',()=>{
+  const t=table({players:[{id:'h1',name:'Hero',stack:2000},{id:'v1',name:'Vil',stack:800}],dealer:'h1'});
+  const j=T.start(t.frame());
+  t.act('h1','raises to',2000).turn('v1');T.advance(j,t.frame());
+  t.act('v1','calls',800);
+  // PokerNow gives back the 1200 nobody could call, then deals all five cards.
+  const h=t.ps.find(p=>p.id==='h1');h.stack+=1200;t.pot-=1200;h.bet=800;
+  t.deal(['8h','9d','8s','Ah','2c'],'Flop:  [8♥, 9♦, 8♠]');
+  T.advance(j,t.frame());
+  assert.equal(j.ok,true,j.why);
+  assert.equal(T.entries(j).filter(e=>/^Uncalled bet of 1200 returned to "Hero @ h1"$/.test(e.msg)).length,1);
+  assert.deepEqual(T.entries(j).slice(-3).map(e=>e.msg.split(':')[0]),['Flop','Turn','River']);
+});
+
+/* Random hands: 2 to 6 players, random bets, raises, calls, checks, folds and all-ins, with several steps sometimes
+   reaching the page in one frame (never one player twice), half-updated frames, and tables that mark only your turn.
+   At every one of your turns the record must say exactly what PokerNow's log says, and with two players left after
+   the flop, give the solver the same spot. */
+function rng(seed){let s=seed>>>0;return ()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/4294967296;};}
+function randomHand(seed,{onlyYourTurn=false}={}){
+  const r=rng(seed),n=2+Math.floor(r()*5),ids=['a','b','c','d','e','f'].slice(0,n);
+  const players=ids.map((id,i)=>({id,name:'P'+id,seat:[1,3,4,6,8,9][i],stack:[2000,1500,800,3000,1200,2600][(i+seed)%6]}));
+  const dealer=ids[Math.floor(r()*n)],hero=ids[Math.floor(r()*n)];
+  const t=table({players,dealer});const ps=t.ps;
+  const seats=[...ps].sort((a,b)=>a.seat-b.seat),d=seats.findIndex(p=>p.id===dealer),ring=[...seats.slice(d),...seats.slice(0,d)];
+  const order=street=>street===0?(n===2?ring:[...ring.slice(3),...ring.slice(0,3)]):(n===2?[ring[1],ring[0]]:[...ring.slice(1),ring[0]]);
+  const frames=[];let pending=new Set(),shown=false;
+  const emit=(why)=>{const f=t.frame();if(onlyYourTurn&&f.acting!==hero)f.acting=null;frames.push({frame:f,lines:t.lines.length,yourTurn:t.acting===hero,why});pending=new Set();
+    // Sometimes a frame with the stack moved but not the chips (or the reverse), which must change nothing.
+    if(r()<.15){const g=t.frame();const p=g.players[Math.floor(r()*g.players.length)];p.stack-=7;frames.push({frame:g,half:true});}};
+  emit('deal');
+  const boards=[['8h','9d','8s'],['Ah'],['2c']],texts=['Flop:  [8♥, 9♦, 8♠]','Turn: 8♥, 9♦, 8♠ [A♥]','River: 8♥, 9♦, 8♠, A♥ [2♣]'];
+  for(let street=0;street<4;street++){
+    let max=street===0?20:0,acted=new Set(),i=street===0?0:0;const o=order(street);let lastRaise=street===0?20:20;
+    const live=()=>ps.filter(p=>!p.folded);const canAct=()=>live().filter(p=>p.stack>0);
+    if(live().length<2)break;
+    for(let guard=0;guard<60;guard++){
+      const p=o[i%o.length];i++;
+      if(p.folded||p.stack<=0)continue;
+      if(acted.has(p.id)&&p.bet>=max)break;
+      if(live().length<2)break;
+      if(canAct().length<2&&p.bet>=max)break;
+      // A frame before this player acts when they acted since the last one (never twice in one frame), after a bet,
+      // a raise or any step of yours (each redraws the page while the next player thinks), or at random. Only passive
+      // steps (PokerNow's check, fold and call-any boxes act at once) arrive several to a frame.
+      t.turn(p.id);
+      if(pending.has(p.id)||p.id===hero||shown||r()<.55)emit('turn');
+      const owe=max-p.bet,roll=r(),before=t.lines.length;
+      if(owe>0&&roll<.25)t.act(p.id,'folds');
+      else if(owe>0&&roll<.7||owe>0&&p.stack<=owe)t.act(p.id,'calls',Math.min(max,p.bet+p.stack));
+      else if(owe===0&&roll<.55)t.act(p.id,'checks');
+      else{
+        const minTo=max+Math.max(lastRaise,20),cap=p.bet+p.stack;
+        if(cap<=max)t.act(p.id,'calls',cap);
+        else{const to=r()<.12||minTo>=cap?cap:Math.min(cap,minTo+Math.floor(r()*(cap-minTo)/4));lastRaise=Math.max(lastRaise,to-max);t.act(p.id,max>0?'raises to':'bets',to);max=to;acted=new Set();}
+      }
+      acted.add(p.id);pending.add(p.id);shown=p.id===hero||/ (bets|raises to) /.test(t.lines[before]||'');
+    }
+    if(live().length<2||street===3)break;
+    // An uncalled bet comes back before the next card, as PokerNow does it.
+    const bets=live().map(p=>p.bet).sort((x,y)=>y-x),top=live().find(p=>p.bet===bets[0]),second=Math.max(0,...ps.filter(p=>p!==top).map(p=>p.bet));
+    if(bets[0]>second){const back=bets[0]-second;top.stack+=back;top.bet=second;t.pot-=back;t.lines.push(`Uncalled bet of ${back} returned to "${top.name} @ ${top.id}"`);}
+    if(shown||r()<.6)emit('end of street');                               // a last call is sometimes seen with the next card
+    t.deal(boards[street],texts[street]);
+    if(canAct().length<2){for(let s=street+1;s<3;s++)t.deal(boards[s],texts[s]);emit('run out');break;}
+    // A new card always changes the page, so each street is seen before anyone acts on it.
+    const first=order(street+1).find(p=>!p.folded&&p.stack>0);t.turn(first.id);emit('deal');
+  }
+  return {t,frames,hero,n};
+}
+test('random hands: at each of your turns the record says what PokerNow’s log says',()=>{
+  let turns=0,solves=0,records=0;
+  for(const onlyYourTurn of [false,true])for(let seed=1;seed<=300;seed++){
+    const {t,frames,hero}=randomHand(seed,{onlyYourTurn}),log=t.log();
+    const j=T.start(frames[0].frame);assert(j,`seed ${seed}: a fresh deal starts a record`);records++;
+    for(const {frame,lines,yourTurn,half} of frames){
+      T.advance(j,frame);
+      assert.equal(j.ok,true,`seed ${seed}: ${j.why}`);
+      if(half||!yourTurn)continue;
+      const truth=log.slice(0,lines),mine=T.entries(j);
+      assert.deepEqual(steps(mine,hero),steps(truth,hero),`seed ${seed}${onlyYourTurn?' (only your turn marked)':''}`);
+      turns++;
+      if(frame.board.length>=3&&frame.players.filter(p=>!p.folded).length===2){
+        const state=spot(frame,hero,['Kc','Qc']);if(state.hero.stack<=0)continue;
+        const a=D.prepare(state,mine,{players:[]},{betSizes:'33%, 75%',raiseSizes:'a'}),b=D.prepare(state,truth,{players:[]},{betSizes:'33%, 75%',raiseSizes:'a'});
+        assert.deepEqual(a,b,`seed ${seed}: the same spot for the solver`);if(a.supported)solves++;
+      }
+    }
+  }
+  assert(turns>1500&&solves>150,`${turns} turns, ${solves} solver spots`);
+});
+
+test('live advice from the table’s record: no wait for the log, no extra request, and the log decides when it differs',async()=>{
+  const vm=require('node:vm'),{readFileSync}=require('node:fs'),A=require('../extension/engine.js'),P=require('../extension/preflop.js');
+  const warnings=[],context={Date,AtlasHistory:H,PokerAtlas:A,AtlasDecision:D,AtlasPreflop:P,AtlasTableLog:T,chrome:{},AtlasLog:{record:e=>warnings.push(e)}};
+  vm.runInNewContext(readFileSync(require('node:path').join(__dirname,'../extension/solver-service.js'),'utf8'),context);
+  // The button opens; the big blind (you) is to act. PokerNow's log has nothing of this hand yet.
+  const t=table({players:[{id:'h1',name:'Hero'},{id:'v1',name:'Vil'}],dealer:'h1'});
+  const j=T.start(t.turn('h1').frame());
+  t.act('h1','raises to',50).turn('v1');T.advance(j,t.frame());
+  const state=spot(t.frame(),'v1',['Ac','Kd']);
+  let record=null;const polls=[],recorder={ready:Promise.resolve(),db:{get:async()=>record&&{data:record},all:async()=>[]},trackers:{},poll:async o=>{polls.push(o);}};
+  const ask=()=>context.solveAtlasDecision(recorder,{source:{origin:'o',gameId:'g'},tracker:{heroId:'v1'},state,options:{},table:T.entries(j)});
+  const early=await ask();
+  assert.equal(early.method,'chart');assert.equal(early.choices[0].kind,'raise');assert.equal(early.provisional,true);
+  assert.equal(polls.length,0);                                              // the record covers it: no request to PokerNow
+  // The log arrives and agrees: the same advice, now settled.
+  record=H.parse({origin:'o',gameId:'g',entries:t.log(),heroId:'v1'})[0];
+  const settled=await ask();assert.equal(settled.provisional,undefined);assert.deepEqual(settled.choices,early.choices);
+  // A log that says otherwise (a raise to 60) wins, and the difference is logged once. Here the table shows 50, so
+  // neither is trusted until they agree: Atlas waits instead of advising from either.
+  record=H.parse({origin:'o',gameId:'g',entries:t.log().map(e=>({...e,msg:e.msg.replace('raises to 50','raises to 60')})),heroId:'v1'})[0];
+  const corrected=await ask();
+  assert.equal(corrected.supported,false);assert.match(corrected.reason,/^Waiting/);
+  assert.equal(warnings.filter(w=>w.source==='table').length,1);assert.match(warnings[0].message,/differs from Atlas’s record of the table \(step 3\) in hand #5; the log is used/);
+  await ask();assert.equal(warnings.filter(w=>w.source==='table').length,1);
+});

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PokerNow Atlas",
-  "version": "1.9.1",
+  "version": "1.10.0",
   "minimum_chrome_version": "120",
   "description": "PokerNow decision HUD: preflop charts, a local postflop solver, a multiway model, honest player stats and an autosaved hand journal.",
   "permissions": [
@@ -56,6 +56,7 @@
         "engine.js",
         "history-core.js",
         "decision-core.js",
+        "table-log.js",
         "adapter.js",
         "ui-core.js",
         "hud-style.js",

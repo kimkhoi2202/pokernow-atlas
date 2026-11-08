@@ -208,6 +208,12 @@ pub(crate) fn encode_signed_slice(dst: &mut [i16], slice: &[f32]) -> f32 {
     let scale = slice_absolute_max(slice);
     let scale_nonzero = if scale == 0.0 { 1.0 } else { scale };
     let encoder = i16::MAX as f32 / scale_nonzero;
+    // PokerNow Atlas: a slice so close to zero that the encoder overflows (scale below about 1e-34) is stored as
+    // zeros; otherwise infinities reach to_int_unchecked, which traps in WebAssembly.
+    if !encoder.is_finite() {
+        dst.iter_mut().for_each(|d| *d = 0);
+        return 0.0;
+    }
     dst.iter_mut()
         .zip(slice)
         .for_each(|(d, s)| *d = unsafe { (s * encoder).round().to_int_unchecked::<i32>() as i16 });
@@ -220,6 +226,11 @@ pub(crate) fn encode_unsigned_slice(dst: &mut [u16], slice: &[f32]) -> f32 {
     let scale = slice_nonnegative_max(slice);
     let scale_nonzero = if scale == 0.0 { 1.0 } else { scale };
     let encoder = u16::MAX as f32 / scale_nonzero;
+    // PokerNow Atlas: as in encode_signed_slice, a slice too close to zero to scale is stored as zeros.
+    if !encoder.is_finite() {
+        dst.iter_mut().for_each(|d| *d = 0);
+        return 0.0;
+    }
     // note: 0.49999997 + 0.49999997 = 0.99999994 < 1.0 | 0.5 + 0.49999997 = 1.0
     dst.iter_mut().zip(slice).for_each(|(d, s)| {
         *d = unsafe { (s * encoder + 0.49999997).to_int_unchecked::<i32>() as u16 }

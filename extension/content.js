@@ -31,10 +31,14 @@
   let entries=[],data=A.stats([]),state=null,result=null,resultKey='',pendingKey='',failedKey='',lastFetch=0,lastAttempt=0,fetchError='',busy=false,destroyed=false;
   let archiveStatus=null,recentHands=[],frameSignature='',lastObservation=0,historyLoaded=0;
   let decision=null,decisionKey='',solvingKey='',attemptedKey='',solveTimer,offline=false;
+  // The hand as the table shows it, followed from the deal (table-log.js), so advice need not wait for PokerNow's log.
+  let tableRecord=null;
   let pendingSince=0,tray=null,sheet=false,selected=null,confirmReset=false,fileMessage='',notice='',noticeTimer=0,announce='',lastHeadline='',wasTurn=false,drag=null,recorderError='',pendingNotice=false;
   const announcedScope=new Set();
   // The Mac helper (native app) unlocks flop solves and bigger trees; checked at start and every minute.
   let helper=null,errorLog=null;
+  // Helpers from 1.3.0 keep a connection for the hand and solve the next street ahead (solver-service.js).
+  const helperCurrent=()=>{const [a=0,b=0]=String(helper?.version||'0').split('.').map(Number);return a>1||a===1&&b>=3;};
   /* ---------- Your decisions, reviewed between turns ----------
    * After you act (or fold), the card keeps the advice for the decision you just made and says whether your play
    * matched; ← and → (or ‹ ›) step through your earlier decisions this hand and in earlier hands at this table.
@@ -146,7 +150,7 @@
       (top.potShare&&!v.mixed?`<p class="sub">${pct(top.potShare,0)} pot</p>`:'')+
       (v.mixed?`<div class="mix" role="img" aria-label="Strategy: ${esc(v.shown.map(c=>c.label+' '+(U.freq(c.frequency)||'100%')).join(', '))}">${v.shown.map(c=>`<i class="tone-${c.tone}" style="flex:${c.frequency.toFixed(4)} 1 0"></i>`).join('')}</div><ul class="legend">${v.shown.map(c=>`<li><span class="sw tone-${c.tone}"></span><span class="nm">${esc(c.label)}${c.potShare?`<em>${pct(c.potShare,0)} pot</em>`:''}</span><span class="fq">${U.freq(c.frequency)||'100%'}</span></li>`).join('')}</ul>`:'')+
       (v.method==='chart'?`<p class="detail"><b>Chart.</b> ${esc(v.why)}</p>`:v.method==='simple'?`<p class="detail"><b>Simple.</b> ${esc(v.why)}</p>`:v.method==='multiway'?`<p class="detail"><b>Multiway.</b> ${esc(v.why)}</p>`:
-        v.converged?'<p class="detail"><b>Complex.</b> Solved strategy for this spot.</p>':'<p class="detail warn"><b>Complex.</b> Did not converge. Treat this as a rough guide.</p>');
+        (v.converged?'<p class="detail"><b>Complex.</b> Solved strategy for this spot.</p>':'<p class="detail warn"><b>Complex.</b> Did not converge. Treat this as a rough guide.</p>')+(v.held?`<p class="detail">${esc(v.held)}</p>`:''));
   }
   function liveHTML(m){
     const quiet=(title,detail='')=>`<p class="verdict quiet">${esc(title)}</p>${detail?`<p class="detail">${detail}</p>`:''}`;
@@ -185,7 +189,7 @@
   function modelTray(m){
     const r=reviewShown(m)?currentReview():null,view=r?.analysis?.supported?U.strategy(r.analysis,r.toCall,r.pot):null;
     if(view)return `<p class="note">Hand #${r.number}, ${(STREET_NAME[r.street]||'').toLowerCase()}: the decision shown above.</p>`+modelBody({phase:'ready',view,d:r.analysis,cards:r.hole||[],toCall:r.toCall});
-    const early=m.phase==='ready'&&m.d?.provisional?'<p class="note">Started from the table before PokerNow’s log caught up. Atlas rechecks it when the log arrives.</p>':'';
+    const early=m.phase==='ready'&&m.d?.provisional?'<p class="note">Read from the table; PokerNow’s log has not caught up yet. Atlas checks it again when the log arrives.</p>':'';
     return early+modelBody(m);
   }
   /* ---------- Starting-hand grids ---------- */
@@ -255,7 +259,7 @@
     }
     // The card above already names this spot's limit, so the tray only says what Atlas can solve.
     return `<h3>How Atlas advises</h3><p class="note"><b>Chart</b> preflop: opening, 3-bet and 4-bet ranges by seat, and a computed shove-or-fold chart at 15 big blinds or less.</p>
-      <p class="note"><b>Complex</b> when two players are left after the flop: a solved strategy, rebuilt from the public log. The flop needs the Mac helper; the turn and river also solve in the browser.</p>
+      <p class="note"><b>Complex</b> when two players are left after the flop: a solved strategy for the hand as the table shows it, checked against PokerNow’s log when it arrives. The flop needs the Mac helper; the turn and river also solve in the browser.</p>
       <p class="note"><b>Multiway</b> with three or more players: the expected value of each play against every opponent’s estimated range. <b>Simple</b> compares your equity with the price where nothing else can run.</p>
       <p class="note">Ranges start from each player’s seat and actions on the preflop charts, then adjust to how they have played at this table. Atlas never bets for you.</p>`;
   }
@@ -301,7 +305,7 @@
       <div class="pair"><div class="field"><label for="a-bet">Bet sizes</label><input id="a-bet" type="text" data-setting="betSizes" value="${esc(prefs.betSizes)}" spellcheck="false" autocomplete="off"></div><div class="field"><label for="a-raise">Raise sizes</label><input id="a-raise" type="text" data-setting="raiseSizes" value="${esc(prefs.raiseSizes)}" spellcheck="false" autocomplete="off"></div></div>
       <div class="pair"><div class="field"><label for="a-rake">Rake %</label><input id="a-rake" type="number" min="0" max="20" step="0.5" data-setting="rake" value="${esc(prefs.rake)}"></div><div class="field"><label for="a-cap">Rake cap</label><input id="a-cap" type="number" min="0" step="1" data-setting="rakeCap" value="${esc(prefs.rakeCap)}"></div></div>
       <p class="note">Bets like 33%, 75% or a for all-in. Raises like 2.5x. More sizes mean slower solves.</p>
-      <div class="kv"><span>Mac helper</span><b>${helper?'Connected':helperProblem?'Needs attention':'Not installed'}</b><small>${helper?`Version ${esc(String(helper.version||'?'))}, ${num(helper.threads)} threads, up to ${num(helper.memoryGb)} GB.${helper.threads>=8?' Flop strategies and four bet sizes on the turn.':' Four bet sizes on the river; the flop uses the Simple guide.'} Chrome starts it for each solve; it does not stay open.`:esc(helperProblem||'Optional. It adds flop strategies and faster solves; see helper/install.sh.')}</small></div>
+      <div class="kv"><span>Mac helper</span><b>${helper?(helperCurrent()?'Connected':'Update available'):helperProblem?'Needs attention':'Not installed'}</b><small>${helper?`Version ${esc(String(helper.version||'?'))}, ${num(helper.threads)} threads, up to ${num(helper.memoryGb)} GB.${helper.threads>=8?' Flop strategies and four bet sizes on the turn.':' Four bet sizes on the river; the flop uses the Simple guide.'} ${helperCurrent()?'Chrome starts it when you play; it keeps the street it solved, so a later decision on it comes at once, and starts the next street while the other player decides. It closes a minute after the last solve.':'Run helper/install.sh from this version of Atlas to update it: it then keeps the street it solved and starts the next one while the other player decides.'}`:esc(helperProblem||'Optional. It adds flop strategies and faster solves; see helper/install.sh.')}</small></div>
       <div class="kv"><span>Atlas</span><b>Version ${esc(version)}</b><small>This tab runs this version. After pressing Reload in chrome://extensions, reload the PokerNow tab to update it.</small></div>
       ${errorRow()}
       <h3>Display</h3>
@@ -707,8 +711,7 @@
     // Every no-limit spot gets advice: a chart preflop, the solver where it can run, the Simple guide elsewhere.
     if(!state.supported||!/^No Limit Texas Hold'em$/i.test(state.variant)){decision={supported:false,retryable:false,reason:'No-limit Hold’em only'};decisionKey=key;attemptedKey=key;render();return;}
     solvingKey=key;attemptedKey=key;render();
-    const clean={...state,hero:state.hero?{...state.hero,el:undefined}:null,players:state.players.map(p=>({...p,el:undefined}))};
-    try{const response=await chrome.runtime.sendMessage({type:'atlas:solve',state:clean,options:{oopRange:prefs.oopRange,ipRange:prefs.ipRange,betSizes:prefs.betSizes,raiseSizes:prefs.raiseSizes,rake:prefs.rake,rakeCap:prefs.rakeCap}});if(!response?.ok)throw new Error(response?.error||'Solver unavailable');if(spotKey()===key){decision=response.result;decisionKey=key;}}
+    try{const response=await chrome.runtime.sendMessage({type:'atlas:solve',state:plainState(),table:tableEntries(),options:solveOptions()});if(!response?.ok)throw new Error(response?.error||'Solver unavailable');if(spotKey()===key){decision=response.result;decisionKey=key;}}
     catch(error){
       if(/context invalidated/i.test(error.message)||!chrome.runtime?.id){retire();return;}
       if(!lostText(error))report('error','solve',error.message);
@@ -734,6 +737,20 @@
     }
   }
   function queueSolve(){clearTimeout(solveTimer);solveTimer=setTimeout(()=>solveDecision().catch(()=>{}),500);}
+  const plainState=()=>({...state,hero:state.hero?{...state.hero,el:undefined}:null,players:state.players.map(p=>({...p,el:undefined}))});
+  const solveOptions=()=>({oopRange:prefs.oopRange,ipRange:prefs.ipRange,betSizes:prefs.betSizes,raiseSizes:prefs.raiseSizes,rake:prefs.rake,rakeCap:prefs.rakeCap});
+  /* A new street in a heads-up pot where the other player acts first: the Mac helper (1.3.0 or later) starts solving it
+     now, while they decide, and your decision is answered from that tree when their action is in it (a check, or a
+     size the tree has). Nothing is shown for it. Once per street; a street the log or the table cannot explain yet is
+     tried again on a later frame. */
+  let presolvedStreet='';
+  function presolve(){
+    if(!tableRecord?.ok||state.yourTurn||!state.hero?.active||state.hero.cards?.length!==2||state.board.length<3||!helper?.version)return;
+    const left=state.players.filter(p=>p.active&&!p.folded);if(left.length!==2||!left.some(p=>p.id===state.hero.id))return;
+    const key=`${state.handNumber}|${state.board.join('')}`;if(presolvedStreet===key)return;presolvedStreet=key;
+    chrome.runtime.sendMessage({type:'atlas:presolve',state:plainState(),table:tableEntries(),options:solveOptions()})
+      .then(r=>{if(r?.ok&&!r.result?.presolved&&/^Waiting/.test(r.result?.reason||'')&&presolvedStreet===key)presolvedStreet='';}).catch(()=>{});
+  }
   function calculationKey(){if(!state)return '';return JSON.stringify([state.hero?.cards,state.board,state.players.filter(p=>!p.hero&&p.active&&p.cards.length>0).map(p=>p.cards),state.players.filter(p=>!p.active&&p.cards.length>0).map(p=>p.cards),getOpponents(),prefs.iterations,state.supported,state.hero?.active]);}
   async function calculate(){
     if(!state)return;
@@ -915,11 +932,33 @@
     if(/context invalidated/i.test(m)||!chrome.runtime?.id)return 'Reload this tab to reconnect.';
     return /Receiving end does not exist|Could not establish connection/i.test(m)?'Atlas’s background is not running. Press Reload on Atlas in chrome://extensions, then reload this tab.':'';
   }
+  /* A new hand starts a record from its first frame where only the blinds are out; until then (cards still being
+     dealt) each preflop frame tries again. A hand joined part way never gets one and is left to PokerNow's log.
+     Three hands in a row seen from the deal, with you dealt in, that still got no record are worth knowing about
+     (PokerNow's page may have changed): the error log says why, once per tab. */
+  let missedHands=0,missedTold=false;
+  function followHand(){
+    const T=globalThis.AtlasTableLog;if(!T||!state?.handNumber)return;
+    if(tableRecord&&tableRecord.number!==state.handNumber){
+      if(tableRecord.ok||tableRecord.started)missedHands=0;
+      else if(tableRecord.dealt&&++missedHands>=3&&!missedTold){missedTold=true;report('info','table',`Atlas could not follow the last ${missedHands} hands from the table (${tableRecord.why}); their advice waited for PokerNow’s log`);}
+      tableRecord=null;
+    }
+    if(!tableRecord||tableRecord.trying){
+      const j=T.start(state);if(j){tableRecord=Object.assign(j,{started:true});return;}
+      const preflop=!state.board.length;
+      tableRecord={number:state.handNumber,ok:false,trying:preflop,dealt:!!tableRecord?.dealt||preflop&&state.hero?.cards?.length===2,why:preflop?T.why(state):tableRecord?.why||'joined after the deal'};
+      return;
+    }
+    const was=tableRecord.ok;T.advance(tableRecord,state);
+    if(was&&!tableRecord.ok)report('info','table',`Atlas stopped following hand #${tableRecord.number} from the table (${tableRecord.why}); it waits for PokerNow’s log for the rest of it`);
+  }
+  const tableEntries=()=>tableRecord?.ok&&tableRecord.number===state?.handNumber?globalThis.AtlasTableLog.entries(tableRecord):null;
   function tick(){
     if(destroyed)return;
     if(!chrome.runtime?.id){retire();return;}
     if(gameOf()!==game){stop();host.remove();return;}
-    state=AtlasAdapter.snapshot();render();recordObservation();calculate();queueSolve();
+    state=AtlasAdapter.snapshot();followHand();render();recordObservation();calculate();queueSolve();presolve();
   }
   window.addEventListener('resize',()=>{placed.sig='';placed.quick='';tick();});
   window.addEventListener('scroll',()=>{if(prefs.badges&&state)render();},{passive:true});

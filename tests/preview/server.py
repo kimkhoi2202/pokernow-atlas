@@ -14,7 +14,10 @@ project = Path(__file__).resolve().parents[2]
 os.chdir(project)
 FIXTURE_RUNTIME = ['/extension/error-log.js', '/extension/history-db.js', '/extension/recorder.js', '/extension/preflop-data.js', '/extension/pushfold-data.js', '/extension/preflop.js', '/extension/multiway.js', '/extension/solver-service.js', '/tests/preview/runtime.js']
 HERO, VILLAIN = '"Atlas Test @ yBVkcZtgdn"', '"River Test @ lYoq2R_pgH"'
-STREETS = {6: 'flop', 7: 'turn', 8: 'river', 9: 'bet', 10: 'preflop', 11: 'multi', 12: 'ahead', 13: 'bet'}
+STREETS = {6: 'flop', 7: 'turn', 8: 'river', 9: 'bet', 10: 'preflop', 11: 'multi', 12: 'ahead', 13: 'bet', 14: 'preflop'}
+# Hand 14 is hand 10's preflop spot, but PokerNow refuses its log (429) for the first few requests, as when it
+# rate-limits a table: advice must come from the table's own record of the hand.
+REFUSED = {14: 3}
 # Lines a QA step adds to a hand's log after it was dealt (your own action, for the review): /qa/act?hand=13&line=…
 EXTRA = {}
 THIRD = '"Third Seat @ t3rdPlayer"'
@@ -105,6 +108,13 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path.startswith('/api/games/'):
             number = int(parse_qs(urlparse(self.path).query).get('hand_number', ['1'])[0])
+            if REFUSED.get(number, 0) > 0:
+                REFUSED[number] -= 1
+                self.send_response(429)
+                self.send_header('Retry-After', '1')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
             if number in STREETS:
                 self.send_bytes(json.dumps(hand_log(number)).encode(), 'application/json')
                 return

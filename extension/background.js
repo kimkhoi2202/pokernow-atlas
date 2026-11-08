@@ -2,7 +2,7 @@
 // changing at that moment): "importScripts … failed to load", and the background stays dead until the next Reload.
 // Instead Atlas reloads itself a second later, at most three times in ten minutes. The next good start logs it.
 const START_FAILURES='atlas:start-failures';let startFailed=false;
-try{importScripts('error-log.js','engine.js','history-core.js','history-db.js','recorder.js','preflop-data.js','pushfold-data.js','preflop.js','decision-core.js','multiway.js','solver-service.js');}
+try{importScripts('error-log.js','engine.js','history-core.js','history-db.js','recorder.js','preflop-data.js','pushfold-data.js','preflop.js','decision-core.js','table-log.js','multiway.js','solver-service.js');}
 catch(error){
   if(error?.name!=='NetworkError')throw error;
   startFailed=true;
@@ -29,11 +29,14 @@ globalThis.addEventListener?.('unhandledrejection',e=>log({source:'background',m
 }catch{}})();
 let recorder;
 const getRecorder=()=>recorder||=Object.assign(new AtlasRecorder({db:new AtlasArchiveDB(),chrome}),{onError:log});
+// The table's own record of the hand (table-log.js), as log lines; anything else is ignored.
+const tableLines=list=>Array.isArray(list)&&list.length<=400&&list.every(e=>typeof e?.msg==='string'&&e.msg.length<600&&/^\d{1,20}$/.test(String(e.createdAt)))?list.map(e=>({createdAt:String(e.createdAt),msg:e.msg})):null;
 function pokerSource(sender){try{const u=new URL(sender.tab?.url);return /^https:$/.test(u.protocol)&&/^(www\.)?pokernow\.(com|club)$/.test(u.hostname)&&u.pathname.match(/^\/games\/([\w-]+)/)?{origin:u.origin,gameId:u.pathname.match(/^\/games\/([\w-]+)/)[1]}:null;}catch{return null;}}
 const extensionPage=sender=>!!chrome.runtime.id&&sender.id===chrome.runtime.id&&sender.url?.startsWith(chrome.runtime.getURL(''));
 async function handle(message,sender){
   const source=pokerSource(sender),own=extensionPage(sender),r=getRecorder();
-  if(message.type==='atlas:solve'&&source){await r.ready;return solveAtlasDecision(r,{source,tracker:r.trackers[sender.tab.id],state:message.state,options:message.options});}
+  if(message.type==='atlas:solve'&&source){await r.ready;return solveAtlasDecision(r,{source,tracker:r.trackers[sender.tab.id],state:message.state,options:message.options,table:tableLines(message.table)});}
+  if(message.type==='atlas:presolve'&&source){await r.ready;return presolveAtlasDecision(r,{source,tracker:r.trackers[sender.tab.id],state:message.state,options:message.options,table:tableLines(message.table)});}
   if(message.type==='atlas:observe'&&source){const f=message.frame;if(!f||!Number.isInteger(f.handNumber)||f.handNumber<1||f.handNumber>10000000)throw new Error('Invalid hand counter');return r.observe(sender.tab.id,{...f,...source});}
   if(message.type==='atlas:record-log'&&source){if(!Array.isArray(message.entries))throw new Error('Invalid log');await r.ready;const t=r.trackers[sender.tab.id];return r.ingest({...source,entries:message.entries,heroId:t?.heroId||null,heroName:t?.heroName||''});}
   if(message.type==='atlas:sync-table'&&source){await r.ready;await r.poll({urgent:!!message.urgent});const t=r.trackers[sender.tab.id];const entries=[];if(t)for(const n of [Math.max(1,t.handNumber-1),t.handNumber]){const row=await r.db.get('hands',AtlasHistory.key(source.origin,source.gameId,n,t.heroId));if(row)entries.push(...row.data.rawEntries);}return {entries,status:await r.status(source.gameId)};}

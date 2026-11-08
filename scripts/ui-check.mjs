@@ -119,7 +119,7 @@ async function hudPage(b,{w,h,dpr=1,font=0},query='?clean'){
   await p.waitFor(`!!document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('[data-placed] .panel,[data-placed] .ticker,[data-placed] .pill')||!!document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('.atlas[data-placed]')`);
   return p;
 }
-const PRESET_STREET={flop:'Flop',turn:'Turn',river:'River',bet:'River',preflop:'Preflop',multi:'Flop',ahead:'Flop',review:'River'};
+const PRESET_STREET={flop:'Flop',turn:'Turn',river:'River',bet:'River',preflop:'Preflop',multi:'Flop',ahead:'Flop',review:'River',refused:'Preflop'};
 async function preset(p,name){
   const state=await p.eval(`window.__qa.preset(${JSON.stringify(name)})`);
   await p.eval(`window.__atlasPreview.forcePoll()`);
@@ -262,6 +262,11 @@ async function hudStates(b){
     const started=Date.now(),ahead=await preset(p,'ahead'),aheadText=await live(),seconds=(Date.now()-started)/1000;
     check('When the table is ahead of the log, advice starts from the table instead of waiting',/Call|Fold|Raise|All-in/.test(ahead)&&!/Catching/.test(aheadText),{ahead,seconds,text:aheadText.slice(0,120)});
     note('Seconds from the bet appearing to advice (table ahead of the log)',seconds.toFixed(1));
+    // PokerNow refuses this hand's log for a while (429): the table's own record of the hand, followed from the deal,
+    // gives the chart play at once.
+    const refusedAt=Date.now(),refused=await preset(p,'refused'),refusedText=await live(),refusedSeconds=(Date.now()-refusedAt)/1000;
+    check('When PokerNow refuses the hand log, advice comes from the table’s own record of the hand',/Raise to 50/.test(refused)&&/Chart\./.test(refusedText)&&!/Catching/.test(refusedText),{refused,refusedSeconds,text:refusedText.slice(0,160)});
+    note('Seconds from the deal to advice while PokerNow refuses the log',refusedSeconds.toFixed(1));
     const river=await preset(p,'river');note('River verdict',river);
     await p.eval(`window.__qa.set({turn:false})`);await sleep(900);
     // Between turns the card may show the decision you just made, but only inside its labelled review block.

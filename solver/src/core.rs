@@ -11,14 +11,24 @@ struct Input {
     /// Smaller menus for the streets after the decision ([bets, raises]); a flop solve builds the turn and river too.
     #[serde(default)] turn_sizes: Option<[String; 2]>,
     #[serde(default)] river_sizes: Option<[String; 2]>,
+    /// Solve the street before your turn (the line may end with the other player to act); answered later.
+    #[serde(default)] presolve: bool,
+    /// Steps of the line held as played, from an earlier solve where the line left the solved strategy (see
+    /// Spot::allocate and Spot::locks_needed).
+    #[serde(default)] locks: Vec<Lock>,
 }
 #[derive(Deserialize)]
 struct Move { kind: String, amount: i32 }
+/// Step `step` of the line (0 = the street's first action) is held as played: by every hand of the player who took
+/// it (`all`), or by your hand alone.
+#[derive(Deserialize, Serialize, Clone, PartialEq, Debug)]
+pub struct Lock { pub step: usize, pub all: bool }
 #[derive(Serialize)]
 struct Choice { kind: &'static str, amount: i32, frequency: f32, ev: f32 }
 
-/// One heads-up decision: the browser (WASM) and the Mac helper (native, threaded) both run this.
-pub struct Spot { pub game: PostFlopGame, hero: usize, hand: usize, path: Vec<usize> }
+/// One heads-up street: the browser (WASM) and the Mac helper (native, threaded) both run this. The helper keeps a
+/// solved street and answers later decisions on it from the same tree when their line is in it (path_for, answer).
+pub struct Spot { pub game: PostFlopGame, hero: usize, hand: usize, path: Vec<usize>, key: String, locks: Vec<Lock>, finalized: bool }
 
 fn decode(m: &Move) -> Result<Action, String> {
     Ok(match m.kind.as_str() {
@@ -32,6 +42,10 @@ fn kind(a: Action) -> (&'static str, i32) {
         Action::Fold => ("fold",0), Action::Bet(x) => ("bet",x),
         Action::Raise(x) => ("raise",x), Action::AllIn(x) => ("allin",x),
         _ => ("unknown",0) }
+}
+/// Everything that shapes the solved tree and the hand it answers for; the line does not.
+fn key_of(i: &Input) -> String {
+    json!([i.board, i.ranges, i.pot, i.stack, i.hero, i.hole, i.bet_sizes, i.raise_sizes, i.rake, i.rake_cap, i.turn_sizes, i.river_sizes, i.locks]).to_string()
 }
 
 impl Spot {
@@ -73,14 +87,81 @@ impl Spot {
         let hand = game.private_cards(i.hero).iter().position(|&(a,b)|
             (a==hole[0]&&b==hole[1])||(a==hole[1]&&b==hole[0]))
             .ok_or("Your hand is outside the selected range. Edit ranges in Settings.")?;
-        if path.len()%2!=i.hero {
+        if !i.presolve && path.len()%2!=i.hero {
             return Err("Waiting for the public action log to match your turn".into());
         }
-        Ok(Spot {game,hero:i.hero,hand,path})
+        if i.locks.iter().any(|l| l.step >= path.len() || !l.all && l.step % 2 != i.hero) { return Err("Invalid solver input".into()); }
+        Ok(Spot {game,hero:i.hero,hand,path,key:key_of(&i),locks:i.locks,finalized:false})
     }
-    pub fn finish(&mut self) -> Result<String, String> {
-        finalize(&mut self.game);
-        self.game.apply_history(&self.path);
+    /// Allocates the tree's memory, then holds the locked steps of the line as played (see locks_needed).
+    pub fn allocate(&mut self, compress: bool) {
+        self.game.allocate_memory(compress);
+        for l in &self.locks {
+            self.game.apply_history(&self.path[..l.step]);
+            let player = self.game.current_player();
+            let (actions, hands) = (self.game.available_actions().len(), self.game.private_cards(player).len());
+            let mut strategy = vec![0f32; actions * hands];
+            for h in 0..hands { if l.all || h == self.hand { strategy[self.path[l.step] * hands + h] = 1.0; } }
+            self.game.lock_current_strategy(&strategy);
+        }
+        self.game.back_to_root();
+    }
+    /// After a solve where you have no reach at your decision (answer's zero-reach error): which step of the line left
+    /// the solved strategy, and how to hold it so a new solve can answer. Walking the line to the first such step:
+    /// - one that no hand of its player takes (for the other player, no hand your cards leave possible) is held for all
+    ///   of that player's hands: a size or raise outside the strategy, assumed possible with any hand they held;
+    /// - one of yours that your hand alone would not take is held for your hand; the rest of your range plays on.
+    /// Each new hold comes later in the line than the earlier ones, so holds never undo each other; when none can be
+    /// added this way the list is empty and the spot is left to the Simple guide.
+    pub fn locks_needed(&mut self, path: &[usize]) -> Vec<Lock> {
+        if !self.finalized { finalize(&mut self.game); self.finalized = true; }
+        let (h1, h2) = self.game.private_cards(self.hero)[self.hand];
+        let after_last = |step: usize, locks: &[Lock]| locks.iter().all(|l| step > l.step);
+        let mut found = None;
+        self.game.back_to_root();
+        for (k, &action) in path.iter().enumerate() {
+            let player = self.game.current_player();
+            let possible: Vec<bool> = self.game.private_cards(player).iter()
+                .map(|&(a, b)| player == self.hero || a != h1 && a != h2 && b != h1 && b != h2).collect();
+            let reach = |w: &[f32]| -> f32 { w.iter().zip(&possible).filter(|(_, &ok)| ok).map(|(x, _)| *x).sum() };
+            let before: Vec<f32> = self.game.weights(player).to_vec();
+            self.game.play(action);
+            let after = self.game.weights(player);
+            let (b, a) = (reach(&before), reach(after));
+            if b > 0.0 && a <= b * 1e-9 { found = Some(Lock { step: k, all: true }); break; }
+            if player == self.hero && before[self.hand] > 0.0 && after[self.hand] <= before[self.hand] * 1e-9 { found = Some(Lock { step: k, all: false }); break; }
+        }
+        self.game.back_to_root();
+        match found {
+            Some(l) if after_last(l.step, &self.locks) => { let mut locks = self.locks.clone(); locks.push(l); locks }
+            _ => Vec::new(),
+        }
+    }
+    /// For a later decision on the same street: the path to it in this tree, if the tree has every action of its
+    /// line and it is for the same spot (board, ranges, pot, stacks, menus, your seat and cards). None otherwise.
+    pub fn path_for(&mut self, json: &str) -> Result<Option<Vec<usize>>, String> {
+        let i: Input = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        if key_of(&i) != self.key { return Ok(None); }
+        let mut path = Vec::new();
+        self.game.back_to_root();
+        for m in &i.line {
+            let a = decode(m)?;
+            if self.game.is_terminal_node() || self.game.is_chance_node() { self.game.back_to_root(); return Ok(None); }
+            match self.game.available_actions().iter().position(|&x| x == a) {
+                Some(index) => { path.push(index); self.game.play(index); }
+                None => { self.game.back_to_root(); return Ok(None); }
+            }
+        }
+        self.game.back_to_root();
+        Ok(Some(path))
+    }
+    pub fn finish(&mut self) -> Result<String, String> { let path = self.path.clone(); self.answer(&path) }
+    /// The path to the decision this spot was built for.
+    pub fn path(&self) -> Vec<usize> { self.path.clone() }
+    /// Your strategy at the decision reached by `path`, from the solved tree. Can be called again for another path.
+    pub fn answer(&mut self, path: &[usize]) -> Result<String, String> {
+        if !self.finalized { finalize(&mut self.game); self.finalized = true; }
+        self.game.apply_history(path);
         if self.game.is_terminal_node() || self.game.is_chance_node() || self.game.current_player()!=self.hero {
             return Err("Not a decision node".into());
         }
@@ -97,7 +178,7 @@ impl Spot {
         }).collect();
         serde_json::to_string(&choices).map_err(|e|e.to_string())
     }
-    /// After finish(): the strategy of every hand in your range and both ranges at this decision, by starting-hand
+    /// After answer(): the strategy of every hand in your range and both ranges at this decision, by starting-hand
     /// class on the 13×13 grid (row-major, A first; pairs on the diagonal, suited above it, offsuit below).
     /// Weights are the share of a class's live combos still in the range on this line (0 to 1); a class's strategy
     /// is the average over its combos, weighted by how often each reaches here.

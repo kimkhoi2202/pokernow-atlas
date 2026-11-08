@@ -82,8 +82,10 @@
     }
     return out.join(', ');
   }
-  function prepare(state,entries,stats,options={}){
-    if(!state?.yourTurn||!state.hero?.active)return fail('Waiting for your turn');
+  // presolve: the street as it stands before your turn (the other player may be to act), for the Mac helper to solve
+  // ahead; your decision on it is then answered from that tree when its line is in it.
+  function prepare(state,entries,stats,options={},{presolve=false}={}){
+    if(!state?.yourTurn&&!presolve||!state.hero?.active)return fail('Waiting for your turn');
     if(!/^No Limit Texas Hold'em$/i.test(state.variant||''))return fail('Solver supports no-limit Hold’em');
     if(!state.supported)return fail('Multiple boards are not supported');
     if(state.hero?.cards?.length!==2)return fail('Waiting for your cards');
@@ -129,7 +131,7 @@
       const allin=a.amount>=stack-.01&&['bet','raise'].includes(kind);
       line.push({kind:allin?'allin':kind,amount:chip(allin?stack:a.amount)});turn^=1;
     }
-    if(turn!==hero)return fail('Waiting for the action log to match your turn');
+    if(turn!==hero&&!presolve)return fail('Waiting for the action log to match your turn');
     const ranges=order.map(p=>estimatedRange(p,stats?.players?.find(q=>q.id===p.id),before,parsed.players.length,parsed));
     const text=ranges.map((r,i)=>{const typed=String(options[i===0?'oopRange':'ipRange']||'').trim(),t=typed||r.text;return i===hero?withHand(t,state.hero.cards):t;});
     const bb=parsed.actions.find(a=>a.kind==='posts a big blind of')?.amount||0;
@@ -283,5 +285,5 @@
   function choices(result,toCall){
     return [...result.choices].map(c=>({...c,amount:c.amount/100,ev:c.ev/100,label:c.kind==='call'?'Call '+toCall:c.kind==='fold'?'Fold':c.kind==='check'?'Check':c.kind==='allin'?'All-in to '+c.amount/100:(c.kind==='raise'?'Raise to ':'Bet ')+c.amount/100})).sort((a,b)=>b.frequency-a.frequency);
   }
-  const api={prepare,estimatedRange,choices,legalBets,simple,fill,withHand,gridIndex,gridOf};if(typeof module!=='undefined')module.exports=api;else root.AtlasDecision=api;
+  const api={prepare,estimatedRange,choices,legalBets,simple,fill,withHand,gridIndex,gridOf,streetLine};if(typeof module!=='undefined')module.exports=api;else root.AtlasDecision=api;
 })(globalThis);

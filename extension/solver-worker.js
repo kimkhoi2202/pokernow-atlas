@@ -18,6 +18,11 @@ self.onmessage=async({data})=>{
     // Every hand's strategy and both ranges at this decision, for the Model tray's grid.
     let grid=null;try{grid=JSON.parse(solver.grid());}catch{}
     self.postMessage({ok:true,result:{choices,grid,gap:gap/100,gapPercent:gap/data.input.pot*100,converged:gap<=target,iterations,memory,elapsedMs:performance.now()-started,engine:'postflop-solver@9d1509f',input:data.input}});
-  }catch(error){self.postMessage({ok:false,error:String(error.message||error)});}
+  }catch(error){
+    // No reach where you stand: the solver also says which steps of the line to hold for another try.
+    const message=String(error.message||error);let locks=null;
+    if(/zero reach/.test(message))try{locks=JSON.parse(solver.locks());}catch{}
+    self.postMessage({ok:false,error:message,locks});
+  }
   finally{solver?.free();}
 };

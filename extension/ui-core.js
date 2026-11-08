@@ -83,7 +83,17 @@
     // against estimated ranges) or 'chart' (preflop).
     return {choices,shown,top,mixed:top.frequency<.9&&shown.length>1,converged:!!result.converged,gapPercent:Number(result.gapPercent),
       iterations:result.iterations,elapsedMs:result.elapsedMs,memory:result.memory,model:result.model,solvedAt:result.solvedAt,
-      method:result.method||'solver',chart:result.chart||'',why:result.why||'',note:result.note||'',equity:result.equity,needed:result.needed,grid:result.grid||null,range:result.range||null};
+      method:result.method||'solver',chart:result.chart||'',why:result.why||'',note:result.note||'',equity:result.equity,needed:result.needed,grid:result.grid||null,range:result.range||null,held:held(result.input)};
+  }
+  // What a solve assumed where the line left the solved strategy and a step of it was held as played (core.rs,
+  // locks_needed). Step 0 is the street's first action, by the player out of position (hero 0).
+  function held(input){
+    const locks=Array.isArray(input?.locks)?input.locks:[];if(!locks.length)return '';
+    const name=m=>({bet:'bet',raise:'raise',allin:'all-in',check:'check',call:'call'}[m?.kind]||'play');
+    return locks.map(l=>{const m=input.line?.[l.step],yours=l.step%2===input.hero;
+      return !l.all?'Your hand would not take this line in the solved strategy, so Atlas solved on from the line you played.':
+        yours?`Your ${name(m)} here is not in the solved strategy, so Atlas assumed you could make it with any hand you held.`:
+        `Their ${name(m)} is not in the solved strategy for the range Atlas estimated, so Atlas assumed they could make it with any hand they held.`;}).join(' ');
   }
   /* ---------- Starting-hand grid ----------
    * 13×13 classes, row-major with A first: pairs on the diagonal, suited above it, offsuit below (the order of
@@ -277,6 +287,6 @@
 
   // How each recommendation was made, in the words the HUD and journal use.
   const METHOD={solver:'Complex',simple:'Simple',chart:'Chart',multiway:'Multiway'};
-  const api={METHOD,esc,num,signed,pct,share,NA,freq,evText,sizes,rangeSource,longNumber,MINUS,SUIT,valid,cardText,cardName,card,cards,cardsInline,icon,choiceLabel,strategy,reason,metricView,sampleNote,dateTime,timeOnly,dayLabel,ago,morph,handGrid,gridKey,gridIndex,gridName,gridTones,gridAction,didLabel,verdictOf,would,youVsAtlas};
+  const api={held,METHOD,esc,num,signed,pct,share,NA,freq,evText,sizes,rangeSource,longNumber,MINUS,SUIT,valid,cardText,cardName,card,cards,cardsInline,icon,choiceLabel,strategy,reason,metricView,sampleNote,dateTime,timeOnly,dayLabel,ago,morph,handGrid,gridKey,gridIndex,gridName,gridTones,gridAction,didLabel,verdictOf,would,youVsAtlas};
   if(typeof module!=='undefined')module.exports=api;else root.AtlasUI=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

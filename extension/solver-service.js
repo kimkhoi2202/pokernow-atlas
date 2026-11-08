@@ -39,26 +39,73 @@ async function mirrorLog(entries){
 // Flop strategies and the four-size turn need a helper with about 8 threads to finish live; smaller Macs use the
 // two-size turn and the Simple guide on the flop. The river is small enough for four sizes everywhere.
 const strongHelper=h=>!!h&&h.threads>=8;
-function helperSolve(input,timeMs,{background=false}={}){
+/* Helpers from 1.3.0 keep one connection open for live play (helper/src/main.rs): the street just solved stays in
+   memory, so a later decision on it whose line is in the tree is answered at once, and a street can be solved before
+   your turn (presolve). A request for another spot replaces the running solve inside the helper. A connection with
+   nothing asked of it for a minute is closed, which ends the helper and frees what it kept. Background work (the
+   journal, the card's review of past decisions) keeps one connection per solve, as with older helpers. */
+const sessionHelper=h=>!!h&&atLeast(h.version,'1.3.0');
+let session=null;
+function closeSession(s,error){
+  clearTimeout(s.idle);if(session===s)session=null;
+  for(const p of s.pending.values()){clearTimeout(p.timer);p.reject(error);}
+  s.pending.clear();try{s.port.disconnect();}catch{}
+}
+function openSession(){
+  const s={port:chrome.runtime.connectNative(HELPER),pending:new Map(),next:1,idle:0};
+  s.port.onMessage.addListener(m=>{
+    if(m.progress)return;
+    const p=s.pending.get(m.id);if(!p)return;
+    s.pending.delete(m.id);clearTimeout(p.timer);idle(s);
+    if(m.ok)p.resolve(m.result);else p.reject(Object.assign(new Error(m.error||'Mac helper failed'),Array.isArray(m.locks)?{locks:m.locks}:{}));
+  });
+  s.port.onDisconnect.addListener(()=>{helperCheckedAt=0;closeSession(s,new Error(chrome.runtime.lastError?.message||'Mac helper stopped'));});
+  return s;
+}
+function idle(s){clearTimeout(s.idle);s.idle=setTimeout(()=>{if(!s.pending.size)closeSession(s,new Error('Mac helper closed'));},60000);}
+function ask(type,input,timeMs){
+  const s=session||=openSession(),id=s.next++;
+  return new Promise((resolve,reject)=>{
+    // The helper stops itself at its time budget; this only catches a helper that hangs.
+    const timer=setTimeout(()=>{s.pending.delete(id);reject(new Error('The Mac helper did not answer in time'));closeSession(s,new Error('The Mac helper did not answer in time'));},timeMs+15000);
+    s.pending.set(id,{resolve,reject,timer,type});idle(s);
+    try{s.port.postMessage({type,id,input,timeMs});}catch(error){s.pending.delete(id);clearTimeout(timer);reject(error);}
+  });
+}
+// Live work is your spot and the street being solved ahead of it; past decisions wait for both.
+const pending=type=>[...(session?.pending.values()||[])].some(p=>p.type===type);
+const liveBusy=()=>!!(helperJob&&!helperJob.background)||pending('solve')||pending('presolve');
+function helperSolve(input,timeMs,{background=false,live=false}={}){
   // Your live spot always comes first: a past decision (the HUD's review, the journal) never takes the helper from it,
   // and a live spot takes the helper from a past one, which is checked again later.
-  if(background&&helperJob&&!helperJob.background)return Promise.reject(new Error('Waiting for the solver: your current spot comes first'));
+  if(background&&liveBusy())return Promise.reject(new Error('Waiting for the solver: your current spot comes first'));
+  if(!background&&helperJob?.background)helperJob.cancel(new Error('Waiting for the solver: your current spot comes first'));
+  if(live)return ask('solve',input,timeMs);
   // A newer spot replaces the running solve. Disconnecting closes the helper's input and it exits; Chrome does not
   // report our own disconnect back to us, so the replaced request is settled here instead of waiting forever.
   helperJob?.cancel(new Error('Waiting for the solver: another spot took the Mac helper'));
   return new Promise((resolve,reject)=>{
     const port=chrome.runtime.connectNative(HELPER);let done=false;
     const settle=fn=>{if(done)return;done=true;clearTimeout(guard);if(helperJob?.port===port)helperJob=null;fn();};
-    // The helper stops itself at its time budget; this only catches a helper that hangs.
     const guard=setTimeout(()=>{try{port.disconnect();}catch{}settle(()=>reject(new Error('The Mac helper did not answer in time')));},timeMs+15000);
     helperJob={port,background,cancel:error=>{try{port.disconnect();}catch{}settle(()=>reject(error));}};
-    port.onMessage.addListener(m=>{if(m.progress)return;try{port.disconnect();}catch{}settle(()=>m.ok?resolve(m.result):reject(new Error(m.error||'Mac helper failed')));});
+    port.onMessage.addListener(m=>{if(m.progress)return;try{port.disconnect();}catch{}settle(()=>m.ok?resolve(m.result):reject(Object.assign(new Error(m.error||'Mac helper failed'),Array.isArray(m.locks)?{locks:m.locks}:{})));});
     port.onDisconnect.addListener(()=>{helperCheckedAt=0;settle(()=>reject(new Error(chrome.runtime.lastError?.message||'Mac helper stopped')));});
     port.postMessage({type:'solve',input,timeMs});
   });
 }
+const liveBudget=prepared=>prepared.model.street==='flop'?30000:25000;
 // A provisional spot rechecked once the real log arrives usually has the same inputs, so its solve is reused.
 const solved=new Map();
+/* A line that leaves the solved strategy (a size or raise it never uses, or a step your hand alone would not take)
+   leaves you with no reach at your decision. The solver then says which step to hold as played, and the spot is
+   solved again with it, at most three times (core.rs, locks_needed); the strategy says what was assumed. */
+async function runHeld(prepared,opts){
+  for(let round=0;;round++){
+    try{return await runAtlasSolver(prepared,opts);}
+    catch(error){if(!error.locks?.length||round>=2)throw error;prepared={...prepared,input:{...prepared.input,locks:error.locks}};}
+  }
+}
 async function runAtlasSolver(prepared,{helper=null,review=false,hud=false}={}){
   if(!prepared.supported)return prepared;
   const key=JSON.stringify([prepared.input,!!helper,review]);
@@ -84,7 +131,7 @@ async function browserNext(){
 async function solveOnce(prepared,{helper,review,hud}){
   if(helper){
     // The journal may take two minutes over a past decision; the HUD's review keeps the live budget.
-    const result=await helperSolve(prepared.input,review&&!hud?120000:prepared.model.street==='flop'?30000:25000,{background:review});
+    const result=await helperSolve(prepared.input,review&&!hud?120000:liveBudget(prepared),{background:review,live:!review&&sessionHelper(helper)});
     return {...result,supported:true,model:prepared.model,solvedAt:Date.now()};
   }
   const run=async()=>{
@@ -94,7 +141,7 @@ async function solveOnce(prepared,{helper,review,hud}){
       await creatingSolverHost;
     }
     const response=await chrome.runtime.sendMessage({type:'solver:run',input:prepared.input});
-    if(!response?.ok)throw new Error(response?.error||'Solver unavailable');
+    if(!response?.ok)throw Object.assign(new Error(response?.error||'Solver unavailable'),Array.isArray(response?.locks)?{locks:response.locks}:{});
     return {...response.result,supported:true,model:prepared.model,solvedAt:Date.now()};
   };
   return browserTurn(run,review);
@@ -105,7 +152,51 @@ function slim(result){
   if(!Array.isArray(result?.input?.ranges))return result;
   return {...result,input:{...result.input,ranges:result.input.ranges.map(r=>`${String(r).split(',').filter(Boolean).length} combos`)}};
 }
-async function solveAtlasDecision(r,{source,tracker,state,options={},record,snapshotIndex,hud=false}){
+// The official menu is adapted to what can finish; sizes typed in Settings are used as they are.
+function treeOptions(streets,helper,options){
+  const chosen=[options.betSizes||OFFICIAL_SIZES[0],options.raiseSizes||OFFICIAL_SIZES[1]].join('|');
+  const custom=chosen!==OFFICIAL_SIZES.join('|')&&chosen!==LEGACY_SIZES.join('|');
+  if(custom)return {options,custom};
+  if(streets===3)return {options:{...options,...(atLeast(helper?.version,'1.2.0')?FLOP_TREE:FLOP_TREE_OLD)},custom};
+  const [betSizes,raiseSizes]=streets===5||strongHelper(helper)?OFFICIAL_SIZES:LEGACY_SIZES;
+  return {options:{...options,betSizes,raiseSizes},custom};
+}
+/* A street solved before your turn (presolve in content.js), with helpers from 1.3.0: the same tree your decision
+   will need, built from the table's record of the hand, so the helper can start while the other player decides.
+   Nothing is saved or shown; a live solve already waiting is never displaced. */
+const presolved=new Set();
+async function presolveAtlasDecision(r,{source,tracker,state,options={},table}){
+  if(!table||!state?.hero?.active||(state.board?.length||0)<3)return {presolved:false,reason:'No street to solve'};
+  const helper=await helperStatus(),streets=state.board.length;
+  if(!sessionHelper(helper)||streets===3&&!strongHelper(helper)||pending('solve'))return {presolved:false,reason:'Not now'};
+  const heroId=tracker?.heroId??state.hero?.id??null;
+  const current=(await r.db.get('hands',AtlasHistory.key(source.origin,source.gameId,state.handNumber,heroId)))?.data;
+  const rows=(await r.db.all('hands')).filter(row=>row.data.origin===source.origin&&row.data.gameId===source.gameId&&row.data.heroId===heroId&&row.data.number<state.handNumber&&row.data.status==='complete');
+  const stats=PokerAtlas.stats(rows.flatMap(row=>row.data.rawEntries));
+  const {entries}=liveEntries(state,current?.rawEntries||[],table);
+  const prepared=AtlasDecision.prepare(state,entries,stats,treeOptions(streets,helper,options).options,{presolve:true});
+  if(!prepared.supported)return {presolved:false,reason:prepared.reason};
+  const key=JSON.stringify(prepared.input);if(presolved.has(key))return {presolved:true};
+  presolved.add(key);if(presolved.size>20)presolved.delete(presolved.values().next().value);
+  if(helperJob?.background)helperJob.cancel(new Error('Waiting for the solver: your current spot comes first'));
+  ask('presolve',{...prepared.input,presolve:true},liveBudget(prepared)).catch(error=>{if(!/^Waiting for the solver|Mac helper closed/.test(error.message))logError({level:'warn',source:'helper',message:'Solving ahead: '+error.message,detail:prepared.model.street});});
+  return {presolved:true};
+}
+/* Live advice reads whichever knows more of this hand: PokerNow's log, or the table's own record of it (followed from
+   the deal, table-log.js) while the log agrees with the record as far as the log goes. fill() then adds anything the
+   table shows that neither has yet. Wherever the two differ, PokerNow's log decides. */
+const disagreed=new Set();
+function liveEntries(state,logged,table){
+  const T=globalThis.AtlasTableLog,check=table&&T?T.agrees(logged,table,state.hero?.id,state.handNumber):null;
+  if(check&&!check.agrees&&logged.length&&!disagreed.has(state.handNumber)){
+    disagreed.add(state.handNumber);if(disagreed.size>50)disagreed.delete(disagreed.values().next().value);
+    // A log further along than the record is expected (the table drawn a moment late); a real difference is worth knowing.
+    if(check.conflict)logError({level:'warn',source:'table',message:`PokerNow’s log differs from Atlas’s record of the table (${check.conflict==='roster'?'the seats or stacks':'step '+(check.at+1)}) in hand #${state.handNumber}; the log is used`});
+  }
+  const base=check?.agrees?table:logged,filled=AtlasDecision.fill(state,base);
+  return {entries:filled.entries,added:filled.added+(check?.agrees?check.ahead:0),fromTable:!!check?.agrees};
+}
+async function solveAtlasDecision(r,{source,tracker,state,options={},record,snapshotIndex,hud=false,table=null}){
   await r.ready;
   let frame;
   if(record){
@@ -113,17 +204,22 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
     if(!frame?.yourTurn)throw new Error('Select a captured decision');
     state={...frame,handNumber:record.number,supported:true,hero:{...frame.players.find(p=>p.id===record.heroId),id:record.heroId,cards:frame.hole,active:true}};
   }
-  const current=record||(await r.db.get('hands',AtlasHistory.key(source.origin,source.gameId,state.handNumber,tracker?.heroId)))?.data;
-  // The log is behind the table: ask PokerNow for this hand now rather than at the next regular fetch.
+  const heroId=tracker?.heroId??state.hero?.id??null;
+  let current=record||(await r.db.get('hands',AtlasHistory.key(source.origin,source.gameId,state.handNumber,heroId)))?.data;
+  // The log is behind the table and the table's record cannot cover it: ask PokerNow for this hand now rather than
+  // at the next regular fetch.
   const behind=()=>{if(!frame)r.poll?.({urgent:true})?.catch(()=>{});};
+  // A hand followed from the deal needs nothing recorded yet.
+  if(!current&&table)current={origin:source.origin,gameId:source.gameId,heroId,number:state.handNumber,key:AtlasHistory.key(source.origin,source.gameId,state.handNumber,heroId),rawEntries:[]};
   if(!current){behind();return {supported:false,reason:'Waiting for the recorded hand'};}
   // Only earlier completed hands inform priors. Never use a later reveal or future hand.
   const rows=(await r.db.all('hands')).filter(row=>row.data.origin===current.origin&&row.data.gameId===current.gameId&&row.data.heroId===current.heroId&&row.data.number<current.number&&row.data.status==='complete');
   const stats=PokerAtlas.stats(rows.flatMap(row=>row.data.rawEntries));
-  // Live advice starts from whichever comes first: actions the table already shows fill the log's last gap.
+  // Live advice starts from whichever comes first: the table's record of the hand, PokerNow's log, and actions the
+  // table already shows that neither has yet.
   const logged=current.rawEntries.filter(e=>!frame||Math.floor(Number(e.createdAt)/100)<=frame.at);
-  const {entries,added}=frame?{entries:logged,added:0}:AtlasDecision.fill(state,logged);
-  if(added||!logged.length)behind();
+  const {entries,added,fromTable}=frame?{entries:logged,added:0,fromTable:false}:liveEntries(state,logged,table);
+  if(!fromTable&&(added||!logged.length))behind();
   const save=async result=>{
     result=slim(result);
     if(result?.supported&&added)result={...result,provisional:true};
@@ -153,30 +249,26 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
   }
   const helper=await helperStatus();
   if(streets===3&&!strongHelper(helper))return save(simple(helper?'Flop strategies need the Mac helper with about 8 or more cores.':'Flop strategies need the Mac helper.'));
-  // The official menu is adapted to what can finish; sizes typed in Settings are used as they are.
-  const chosen=[options.betSizes||OFFICIAL_SIZES[0],options.raiseSizes||OFFICIAL_SIZES[1]].join('|');
-  const custom=chosen!==OFFICIAL_SIZES.join('|')&&chosen!==LEGACY_SIZES.join('|');
-  if(!custom){
-    if(streets===3)options={...options,...(atLeast(helper?.version,'1.2.0')?FLOP_TREE:FLOP_TREE_OLD)};
-    else{const [betSizes,raiseSizes]=streets===5||strongHelper(helper)?OFFICIAL_SIZES:LEGACY_SIZES;options={...options,betSizes,raiseSizes};}
-  }
+  let custom;({options,custom}=treeOptions(streets,helper,options));
   const prepared=AtlasDecision.prepare(state,entries,stats,options);
   if(!prepared.supported&&/^Waiting for the (public|board|latest|action)/.test(prepared.reason))behind();
   // A spot the solver cannot model (not merely one still waiting for the log) gets the Simple guide.
   if(!prepared.supported&&!/^Waiting|ended/i.test(prepared.reason))return save(simple('The solver cannot model this spot: '+prepared.reason));
   if(!prepared.supported)return prepared;
-  try{return save(await runAtlasSolver(prepared,{helper,review:!!frame,hud}));}
+  try{return save(await runHeld(prepared,{helper,review:!!frame,hud}));}
   catch(error){
     if(/^Waiting for the solver/.test(error.message))return {supported:false,reason:error.message};
     // Enough to tell causes apart later, never cards: the street, the menu, and whether a range was typed in Settings.
-    logError({level:'warn',source:helper?'helper':'solver',message:error.message,detail:`${prepared.model.street}, bets ${prepared.input.betSizes}${options.oopRange||options.ipRange?', a range typed in Settings':''}${frame?', journal':''}`});
+    logError({level:/zero reach/.test(error.message)?'info':'warn',source:helper?'helper':'solver',message:/zero reach/.test(error.message)?'A line outside the solved strategy, even with its steps held; the Simple guide answered':error.message,detail:`${prepared.model.street}, bets ${prepared.input.betSizes}${options.oopRange||options.ipRange?', a range typed in Settings':''}${frame?', journal':''}`});
     // The helper failed on its own, not on a limit of the model: the browser can still solve the turn and river.
     if(helper&&streets>=4&&!/needs about|zero reach|outside the selected range|Invalid|outside tree|Duplicate/i.test(error.message)){
       try{
         const sizes=streets===5?OFFICIAL_SIZES:LEGACY_SIZES,browser=custom?prepared:AtlasDecision.prepare(state,entries,stats,{...options,betSizes:sizes[0],raiseSizes:sizes[1],streets:undefined});
-        if(browser.supported)return save(await runAtlasSolver(browser,{helper:null,review:!!frame,hud}));
+        if(browser.supported)return save(await runHeld(browser,{helper:null,review:!!frame,hud}));
       }catch(again){logError({level:'warn',source:'solver',message:again.message,detail:`${prepared.model.street}, in the browser after the helper failed`});}
     }
+    // A line the strategy never reaches, even with its steps held, is a limit of the model rather than a failure.
+    if(/zero reach/.test(error.message))return save(simple('This line leaves the solved strategy (a size or raise it never uses), so Atlas compares your equity with the price instead.'));
     return save(simple('The solver could not finish here: '+error.message));
   }
 }

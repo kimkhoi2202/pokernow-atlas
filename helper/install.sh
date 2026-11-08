@@ -2,8 +2,8 @@
 # Install the Atlas Helper on this Mac (macOS 11 or later, Apple silicon or Intel).
 #   sh helper/install.sh                      register for the Atlas copy in this folder and any other copy a browser has loaded
 #   sh helper/install.sh <extension-id> [...]  also register specific extension IDs
-# Chrome (or Edge, Brave, Chromium, Vivaldi, Arc) then starts the helper by itself whenever Atlas needs a solve;
-# nothing stays running in between. Uses only tools that ship with macOS.
+# Chrome (or Edge, Brave, Chromium, Vivaldi, Arc) then starts the helper by itself when Atlas needs a solve; it stays
+# open while you play a hand and closes a minute after the last solve. Uses only tools that ship with macOS.
 set -e
 # The real path (no symlinks such as /tmp -> /private/tmp): Chrome derives the extension ID from it.
 here="$(cd "$(dirname "$0")" && pwd -P)"
@@ -32,14 +32,18 @@ exec /usr/bin/nice -n 10 "$dest/atlas-helper" "\$@"
 EOF
 chmod 755 "$dest/atlas-helper-launch"
 
-# 2. Limits sized to this Mac (at most 12 GB and 12 cores; 40% of memory; all but two cores). An existing file is kept.
+# 2. Limits sized to this Mac (at most 12 GB and 16 cores; 40% of memory; all but two cores). An existing file is kept,
+#    except a thread count an earlier install chose for this Mac (at most 12 then), which is raised to today's.
 config="$support/Atlas Helper/config.json"
+ram=$(( $(sysctl -n hw.memsize) / 1073741824 )); cores=$(sysctl -n hw.ncpu)
+threads=$(( cores - 2 )); [ "$threads" -gt 16 ] && threads=16; [ "$threads" -lt 1 ] && threads=1
+earlier=$(( cores - 2 )); [ "$earlier" -gt 12 ] && earlier=12; [ "$earlier" -lt 1 ] && earlier=1
 if [ ! -f "$config" ]; then
   mkdir -p "$support/Atlas Helper"
-  ram=$(( $(sysctl -n hw.memsize) / 1073741824 )); cores=$(sysctl -n hw.ncpu)
   mem=$(( ram * 4 / 10 )); [ "$mem" -gt 12 ] && mem=12; [ "$mem" -lt 1 ] && mem=1
-  threads=$(( cores - 2 )); [ "$threads" -gt 12 ] && threads=12; [ "$threads" -lt 1 ] && threads=1
   printf '{\n  "memoryGb": %s,\n  "threads": %s,\n  "maxSeconds": 120\n}\n' "$mem" "$threads" > "$config"
+elif [ "$threads" -gt "$earlier" ] && grep -Eq "\"threads\": *$earlier([^0-9]|\$)" "$config"; then
+  sed -i '' -E "s/(\"threads\": *)$earlier([^0-9]|\$)/\1$threads\2/" "$config"
 fi
 
 # 3. Which copies of Atlas may use it. Chrome derives an unpacked extension's ID from its folder path, so the copy
@@ -94,6 +98,6 @@ done
 echo "Atlas Helper installed in $dest"
 echo "Browsers: ${registered#, }"
 echo "Allowed Atlas copies: $ids"
-echo "This Mac: $check"
+echo "This Mac: $("$dest/atlas-helper" --check 2>/dev/null || printf '%s' "$check")"
 echo "Limits can be changed in $config"
 echo "If you move the Atlas folder later, press Reload in chrome://extensions and run this script again."

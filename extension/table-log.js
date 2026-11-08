@@ -1,0 +1,187 @@
+/* ---------- The hand as the table shows it, written the way PokerNow's log would say it ----------
+ * PokerNow's public log trails the table, by a second or two and sometimes much longer (not at all while PokerNow
+ * refuses requests as too frequent). So from the deal on, Atlas keeps its own record of the hand in front of it: the
+ * blinds, then each bet, raise, call and fold as the chips and cards move, and each check as the turn passes a player
+ * whose chips did not. It is written as PokerNow log lines, so the decision code reads it exactly as it reads the log.
+ *
+ * A frame it cannot explain yet (the page caught between two updates) is skipped until one it can. Anything it cannot
+ * explain at all ends the record for that hand, and Atlas goes back to waiting for PokerNow's log: a hand already
+ * under way when the tab opened, a straddle or missed blind, a street that closed in a way the pot and stacks
+ * contradict, or a tab that was hidden, where Chrome slows the page's timers and steps can be missed.
+ *
+ * The record is used only for advice on the hand in progress, and only while PokerNow's log agrees with it so far
+ * (agrees() below). The archive keeps PokerNow's own log. */
+(function(root){
+  'use strict';
+  const D=typeof module!=='undefined'?require('./decision-core.js'):root.AtlasDecision;
+  const H=typeof module!=='undefined'?require('./history-core.js'):root.AtlasHistory;
+  const CARDS=[0,3,4,5],STREETS=['preflop','flop','turn','river'];
+  const same=(a,b)=>Math.abs((a||0)-(b||0))<.011,amount=x=>String(Math.round(x*100)/100);
+  const tag=p=>`"${p.name} @ ${p.id}"`;
+  const left=(j,p)=>p.start-j.spent.get(p.id);
+  // PokerNow's order of play: preflop from the player after the big blind, later streets from the player after the
+  // button. Heads-up, the button is the small blind and acts first preflop and last after.
+  const orderOf=j=>{const r=j.ring,n=r.length;return j.street==='preflop'?(n===2?r:[...r.slice(3),...r.slice(0,3)]):(n===2?[r[1],r[0]]:[...r.slice(1),r[0]]);};
+  function fail(j,why){j.ok=false;j.why=why;return false;}
+
+  /* A new hand, from a frame taken before anyone has acted: the cards are out, the two blinds are the only chips in
+     front, and nobody has folded. Anything else (a straddle, a missed blind, a hand joined part way) gives no record
+     and the hand is left to PokerNow's log; why() says which check stopped it, for the error log. */
+  function begin(frame){
+    if(!Number.isInteger(frame?.handNumber))return {why:'no hand number'};
+    if(frame.board?.length)return {why:'the hand was already past preflop'};
+    if(!frame.supported||!/^No Limit Texas Hold'em$/i.test(frame.variant||''))return {why:'not no-limit Hold’em on one board'};
+    // Dealt in: the players with cards. A folded seat without cards is someone not in this hand (PokerNow takes a
+    // folder's cards away, so it could also be an early fold, which the first-to-act check below then catches);
+    // a folded seat still showing cards means the hand is under way.
+    const players=frame.players||[],dealt=players.filter(p=>p.active);
+    if(dealt.length<2)return {why:'fewer than two players had cards'};
+    if(players.some(p=>p.folded&&p.hasCards))return {why:'someone had folded already'};
+    if(dealt.some(p=>!Number.isFinite(p.seat)))return {why:'a seat number was missing'};
+    const button=dealt.find(p=>p.seat===frame.dealerSeat);if(!button)return {why:'the dealer button was not at a seat with cards'};
+    const seats=[...dealt].sort((a,b)=>a.seat-b.seat),d=seats.indexOf(button),ring=[...seats.slice(d),...seats.slice(0,d)],n=ring.length;
+    const [sb,bb]=n===2?ring:[ring[1],ring[2]];
+    if(!(sb.bet>0&&bb.bet>=sb.bet-.011))return {why:'the blinds were not in front of the blind seats'};
+    if(ring.some(p=>p!==sb&&p!==bb&&p.bet>0))return {why:'chips besides the blinds were out (a straddle, a missed blind or a bet)'};
+    // The blinds as posted (a small blind that has completed looks like two big blinds), and, when the table shows
+    // whose turn it is, the first player to act preflop.
+    if(frame.bigBlind>0&&!same(bb.bet,frame.bigBlind)||frame.smallBlind>0&&!same(sb.bet,frame.smallBlind))return {why:'the blinds in front differed from the table’s blinds'};
+    if(frame.acting&&frame.acting!==(n===2?ring[0]:ring[3%n]).id)return {why:'the first player to act had acted already'};
+    // Antes go straight into the pot. The same ante from everyone is written as PokerNow writes it; any other amount
+    // in the pot leaves the hand to the log. A pot not shown yet (PokerNow shows the total once chips are out) is no ante.
+    const extra=(frame.pot||0)-sb.bet-bb.bet,ante=extra>.011?Math.round(extra/n*100)/100:0;
+    if(ante&&!same(ante*n,extra))return {why:'the pot held more than the blinds and equal antes'};
+    const j={number:frame.handNumber,ok:true,why:'',street:'preflop',board:[],max:bb.bet,last:bb.id,acted:new Set(),folded:new Set(),lines:[],
+      ring:ring.map(p=>({id:p.id,name:p.name,seat:p.seat,start:(p.stack||0)+(p.bet||0)+ante})),
+      bets:new Map(ring.map(p=>[p.id,p.bet||0])),spent:new Map(ring.map(p=>[p.id,(p.bet||0)+ante]))};
+    j.lines.push(`-- starting hand #${frame.handNumber} (id: atlas-table) No Limit Texas Hold'em (dealer: ${tag(button)}) --`);
+    j.lines.push('Player stacks: '+seats.map(p=>`#${p.seat} ${tag(p)} (${amount(j.ring.find(q=>q.id===p.id).start)})`).join(' | '));
+    if(ante)for(const p of ring)j.lines.push(`${tag(p)} posts an ante of ${amount(ante)}`);
+    j.lines.push(`${tag(sb)} posts a small blind of ${amount(sb.bet)}`,`${tag(bb)} posts a big blind of ${amount(bb.bet)}`);
+    return {j};
+  }
+  const start=frame=>begin(frame).j||null,why=frame=>begin(frame).why||'';
+  function act(j,p,kind,to=0,allin=false){
+    if(kind==='folds')j.folded.add(p.id);
+    else if(kind!=='checks'){
+      j.spent.set(p.id,j.spent.get(p.id)+to-j.bets.get(p.id));j.bets.set(p.id,to);
+      if(to>j.max+.011){j.max=to;j.acted=new Set();}
+    }
+    j.acted.add(p.id);j.last=p.id;
+    j.lines.push(`${tag(p)} ${kind}${kind==='folds'||kind==='checks'?'':' '+amount(to)+(allin?' and go all in':'')}`);
+  }
+  /* This street so far: from the player after the last one recorded, each player who can still act, once around.
+     Chips that went in are a bet, raise or call. A player whose chips did not move checked if someone after them has
+     acted since, or the turn has moved past them; otherwise they have not acted yet, and the walk stops there. A step
+     the frame shows only half of (a stack that moved before its chips, or the reverse) waits for the next frame. */
+  function walk(j,live,acting){
+    const order=orderOf(j),n=order.length,from=order.findIndex(p=>p.id===j.last)+1,seen=[];
+    for(let k=0;k<n;k++){
+      const p=order[(from+k)%n];if(j.folded.has(p.id)||left(j,p)<=.011)continue;
+      const f=live.get(p.id);if(!f)break;
+      const was=j.bets.get(p.id),bet=f.bet||0;
+      seen.push({p,f,move:f.folded?'fold':bet>was+.011?'chips':'none'});
+    }
+    const lastMove=seen.map(s=>s.move!=='none').lastIndexOf(true);
+    const turn=seen.findIndex((s,i)=>i>lastMove&&s.p.id===acting);
+    const upto=turn>=0?turn:lastMove+1;
+    for(let i=0;i<upto;i++){
+      const {p,f,move}=seen[i],was=j.bets.get(p.id),before=j.spent.get(p.id)-was;
+      if(move==='fold'){act(j,p,'folds');continue;}
+      if(move==='none'){
+        // A check needs nothing to call and a stack that has not moved.
+        if(!same(j.max,was)||!same(f.stack,p.start-j.spent.get(p.id)))return;
+        act(j,p,'checks');continue;
+      }
+      const bet=f.bet,allin=(f.stack||0)<=.011;
+      if(!same((f.stack||0)+bet,p.start-before))return;               // chips and stack not updated together yet
+      if(bet>j.max+.011)act(j,p,j.max>0?'raises to':'bets',bet,allin);
+      else if(same(bet,j.max)||allin)act(j,p,'calls',bet,allin);     // a call, or all-in for less
+      else return;
+    }
+  }
+  /* The table has moved to the next street. Everyone still in had to match the last bet or fold, and a player who had
+     not acted since it checked; a bet nobody could match comes back to the bettor. Kept only if every stack and the
+     pot then agree with the table. When they do not while chips still show in front of players (the new card drawn
+     a moment before the bets were swept into the pot), nothing is kept and the next frame is tried; with no chips out,
+     the record ends for this hand. */
+  function close(j,live,frame){
+    const saved={lines:j.lines.length,bets:new Map(j.bets),spent:new Map(j.spent),folded:new Set(j.folded),acted:new Set(j.acted),max:j.max,last:j.last};
+    const undo=why=>{
+      if(j.ring.some(p=>(live.get(p.id)?.bet||0)>.011)){j.lines.length=saved.lines;Object.assign(j,{bets:saved.bets,spent:saved.spent,folded:saved.folded,acted:saved.acted,max:saved.max,last:saved.last});return false;}
+      return fail(j,why);
+    };
+    const order=orderOf(j),n=order.length,from=order.findIndex(p=>p.id===j.last)+1;
+    for(let k=0;k<n;k++){
+      const p=order[(from+k)%n],was=j.bets.get(p.id);
+      if(j.folded.has(p.id)||left(j,p)<=.011||was>=j.max-.011&&j.acted.has(p.id))continue;
+      const f=live.get(p.id);if(!f)return fail(j,'a player left the table');
+      if(f.folded){act(j,p,'folds');continue;}
+      if(was<j.max-.011){const allin=left(j,p)<=j.max-was+.011;act(j,p,'calls',allin?was+left(j,p):j.max,allin);}
+      else act(j,p,'checks');
+    }
+    const bets=j.ring.filter(p=>!j.folded.has(p.id)).map(p=>j.bets.get(p.id)).sort((a,b)=>b-a);
+    const top=j.ring.find(p=>!j.folded.has(p.id)&&same(j.bets.get(p.id),bets[0])),second=Math.max(0,...j.ring.filter(p=>p!==top).map(p=>j.bets.get(p.id)));
+    if(top&&bets[0]>second+.011){
+      const back=bets[0]-second;j.bets.set(top.id,second);j.spent.set(top.id,j.spent.get(top.id)-back);
+      j.lines.push(`Uncalled bet of ${amount(back)} returned to ${tag(top)}`);
+    }
+    for(const p of j.ring){
+      if(j.folded.has(p.id))continue;const f=live.get(p.id);
+      if(!f||!same((f.stack||0)+(f.bet||0),p.start-j.spent.get(p.id)))return undo('a street closed in a way the stacks do not show');
+    }
+    const pot=[...j.spent.values()].reduce((a,b)=>a+b,0)+j.ring.reduce((t,p)=>t+(live.get(p.id)?.bet||0),0);
+    if(frame.pot>0&&!same(frame.pot,pot))return undo('a street closed in a way the pot does not show');
+    return true;
+  }
+  function deal(j,street,board){
+    j.lines.push(D.streetLine(street,board));j.street=street;j.board=board.slice(0,CARDS[STREETS.indexOf(street)]);
+    for(const p of j.ring)j.bets.set(p.id,0);j.max=0;j.last=null;j.acted=new Set();
+  }
+  /* The next frame of the same hand. */
+  function advance(j,frame){
+    if(!j?.ok||frame?.handNumber!==j.number)return j;
+    const board=frame.board||[];
+    // A board that does not continue this hand's (the next deal before the counter moved, cards still turning) waits.
+    if(board.length<j.board.length||j.board.some((c,i)=>board[i]!==c)||!CARDS.includes(board.length))return j;
+    const live=new Map((frame.players||[]).map(p=>[p.id,p]));
+    if(board.length>j.board.length){
+      const now=STREETS.indexOf(j.street),next=CARDS.indexOf(board.length);
+      if(!close(j,live,frame))return j;
+      // Two streets at once only happen when nobody can bet any more (all-in); otherwise a whole street was missed.
+      const able=j.ring.filter(p=>!j.folded.has(p.id)&&left(j,p)>.011).length;
+      if(next-now>1&&able>1){fail(j,'a street went by unseen');return j;}
+      for(let s=now+1;s<=next;s++)deal(j,STREETS[s],board);
+    }
+    walk(j,live,frame.acting);
+    return j;
+  }
+  /* The record as log entries. Their times only keep the order; they are never stored. */
+  function entries(j){const t=179000000000000;return (j?.lines||[]).map((msg,i)=>({createdAt:String(t+i),msg}));}
+
+  /* Does PokerNow's log, as far as it goes, say what the table record says? Compared step by step: the button, the
+     players in their order round the table and their stacks, then every blind, bet, call, check, fold and card.
+     `ahead` counts the steps only the record has. */
+  const STEPS=['posts a small blind of','posts a big blind of','posts an ante of','checks','bets','raises to','calls','folds','street'];
+  function steps(entries,heroId,number){
+    const hand=H.parse({origin:'',gameId:'',entries,heroId}).find(h=>h.number===number);
+    if(!hand)return null;
+    const dealer=hand.rawEntries[0]?.msg.match(/dealer: ".*? @ ([^"]+)"/)?.[1],seats=[...hand.players].sort((a,b)=>a.seat-b.seat),d=Math.max(0,seats.findIndex(p=>p.id===dealer));
+    const roster=dealer+'>'+[...seats.slice(d),...seats.slice(0,d)].map(p=>`${p.id}:${p.startStack}`).join('|');
+    return {roster,steps:hand.actions.filter(a=>STEPS.includes(a.kind)).map(a=>a.kind==='street'?'board:'+a.board.join(''):`${a.playerId}:${a.kind}:${a.amount}`)};
+  }
+  // conflict says why they do not agree: 'roster' (the button, seats or stacks), 'step' (a step that differs), or ''
+  // when the log is simply further along than the record (the table drawn a moment after the log moved on).
+  function agrees(logged,record,heroId,number){
+    const mine=steps(record,heroId,number);if(!mine)return {agrees:false,ahead:0,conflict:''};
+    const theirs=logged?.length?steps(logged,heroId,number):null;
+    if(!theirs)return {agrees:true,ahead:mine.steps.length,conflict:''};
+    if(theirs.roster!==mine.roster)return {agrees:false,ahead:0,conflict:'roster'};
+    const at=mine.steps.findIndex((x,i)=>i<theirs.steps.length&&x!==theirs.steps[i]);
+    if(at>=0)return {agrees:false,ahead:0,conflict:'step',at};
+    if(theirs.steps.length>mine.steps.length)return {agrees:false,ahead:0,conflict:''};
+    return {agrees:true,ahead:mine.steps.length-theirs.steps.length,conflict:''};
+  }
+  const api={start,why,advance,entries,agrees};
+  if(typeof module!=='undefined')module.exports=api;else root.AtlasTableLog=api;
+})(typeof globalThis!=='undefined'?globalThis:this);

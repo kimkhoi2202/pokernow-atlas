@@ -39,7 +39,8 @@ Do not press Remove: that deletes your recorded hands. If you use the Mac helper
 ## What it does
 
 - Records every hand you play into this Chrome profile. The toolbar icon opens the journal.
-- Catches up with PokerNow's hand log by itself; there is nothing to press.
+- Follows each hand from the table as it is dealt, so advice does not wait for PokerNow's hand log, and checks it
+  against that log when it arrives. It catches up with the log by itself; there is nothing to press.
 - Keeps an error log (no cards in it) in **Settings → Error log**; with the Mac helper it is also written to
   `~/Library/Logs/Atlas Helper/atlas.log`, which Console.app can open.
 
@@ -59,8 +60,10 @@ Until then, hands stay in this Chrome only and the journal says "Cloud connectio
 ## Mac helper (optional, recommended)
 
 The helper is a small app that lets Atlas use more of your Mac: flop strategies (two bet sizes), four bet sizes on
-the turn, much faster solves, and the error log on disk. Chrome starts it by itself when needed; nothing stays
-running. Atlas works without it. After updating Atlas, run the install again so the helper matches.
+the turn, much faster solves, and the error log on disk. Chrome starts it by itself when you play; it keeps the street
+it just solved, so a later decision on that street comes at once, starts the next street while the other player
+decides, and closes a minute after the last solve. Nothing needs starting, also after a restart. Atlas works without
+it. After updating Atlas, run the install again so the helper matches (Settings says *Update available* until then).
 
 Works on any Mac with macOS 11 (Big Sur) or later, Apple silicon or Intel, in Chrome, Edge, Brave, Chromium,
 Vivaldi or Arc. Windows and Linux are not supported yet; there Atlas uses its browser solver only.
@@ -69,7 +72,7 @@ Vivaldi or Arc. Windows and Linux are not supported yet; there Atlas uses its br
 2. Open Terminal, type `sh ` (with a space), drag `helper/install.sh` from this folder into the window, press Return.
 3. Reload the PokerNow tab. **Settings** then shows *Mac helper: Connected*, and the Model tray says **Solved on: Mac helper**.
 
-It sizes itself to your Mac (at most 12 GB and 12 cores, never more than 40% of memory), at low priority.
+It sizes itself to your Mac (at most 12 GB and 16 cores, never more than 40% of memory or all but two cores), at low priority.
 Limits are in `~/Library/Application Support/Atlas Helper/config.json`. If you move the Atlas folder, press
 Reload in chrome://extensions and run the install again. `sh helper/uninstall.sh` removes it.
 

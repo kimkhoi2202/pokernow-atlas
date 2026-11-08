@@ -67,7 +67,8 @@
     if(type==='atlas:decision-review'){const record=(await db.get('hands',message.key))?.data;if(!record)throw new Error('Hand not found');return solveAtlasDecision(recorder,{record,snapshotIndex:Number(message.snapshotIndex),options:message.options||{},hud:true});}
     if(type==='atlas:simulate')return PokerAtlas.simulate(message.input);
     if(type==='atlas:observe'){tableUrl=message.frame.origin+'/games/'+message.frame.gameId;return recorder.observe(1,message.frame);}
-    if(type==='atlas:solve')return solveAtlasDecision(recorder,{source:{origin,gameId:'atlas-preview'},tracker:recorder.trackers[1],state:message.state,options:message.options});
+    if(type==='atlas:solve')return solveAtlasDecision(recorder,{source:{origin,gameId:'atlas-preview'},tracker:recorder.trackers[1],state:message.state,options:message.options,table:message.table||null});
+    if(type==='atlas:presolve')return presolveAtlasDecision(recorder,{source:{origin,gameId:'atlas-preview'},tracker:recorder.trackers[1],state:message.state,options:message.options,table:message.table||null});
     if(type==='atlas:sync-table'){await recorder.poll({urgent:!!message.urgent});const rows=(await db.all('hands')).filter(r=>r.data.gameId==='atlas-preview');return {entries:rows.flatMap(r=>r.data.rawEntries),status:await recorder.status('atlas-preview')};}
     if(type==='atlas:record-log')return recorder.ingest({origin,gameId:'atlas-preview',entries:message.entries,heroId,heroName});
     if(type==='atlas:history-list')return {hands:(await db.summary('atlas-preview')).slice(0,30),status:await recorder.status('atlas-preview')};

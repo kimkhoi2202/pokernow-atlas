@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-11-07T08:15:29.190Z",
+  "generatedAt": "2026-11-08T00:52:11.898Z",
   "surface": "Local fixture (tests/preview) in a throwaway headless Chrome for Testing profile. Not the installed extension; cloud transport is simulated.",
   "chrome": "/Users/khoilam/.cache/puppeteer/chrome/mac_arm-151.0.7922.47/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-  "durationSeconds": 405,
-  "passed": 720,
+  "durationSeconds": 394,
+  "passed": 721,
   "failed": 0,
   "results": [
     {
@@ -3911,7 +3911,7 @@
       "ok": true,
       "detail": {
         "ahead": "Call 30",
-        "seconds": 2.913,
+        "seconds": 2.049,
         "text": "Call 30Simple. Equity 41% against the estimated range; calling needs 30%."
       }
     },
@@ -3919,7 +3919,22 @@
       "name": "Seconds from the bet appearing to advice (table ahead of the log)",
       "ok": true,
       "info": true,
-      "detail": "2.9"
+      "detail": "2.0"
+    },
+    {
+      "name": "When PokerNow refuses the hand log, advice comes from the table’s own record of the hand",
+      "ok": true,
+      "detail": {
+        "refused": "Raise to 50",
+        "refusedSeconds": 1.753,
+        "text": "Raise to 50Chart. Q5s is in the small blind's opening range (71% of hands)."
+      }
+    },
+    {
+      "name": "Seconds from the deal to advice while PokerNow refuses the log",
+      "ok": true,
+      "info": true,
+      "detail": "1.8"
     },
     {
       "name": "River verdict",
@@ -4348,7 +4363,7 @@
           "x": 1564,
           "y": 294,
           "w": 280,
-          "h": 307
+          "h": 318
         },
         "turn": {
           "x": 1564,
@@ -4411,7 +4426,7 @@
       "ok": true,
       "detail": [
         "Mac helperNot installedOptional. It adds flop strategies and faster solves; see helper/install.sh.",
-        "AtlasVersion 1.9.1This tab runs this version. After pressing Reload in chrome://extensions, reload the PokerNow tab to update it."
+        "AtlasVersion 1.10.0This tab runs this version. After pressing Reload in chrome://extensions, reload the PokerNow tab to update it."
       ]
     },
     {
@@ -4774,8 +4789,8 @@
       "ok": true,
       "detail": {
         "where": "#5 TurnQ♥︎5♥︎",
-        "verdict": "Bet 2053%",
-        "you": "You checked: part of Atlas’s mix (46.9%).",
+        "verdict": "Check52%",
+        "you": "You checked: part of Atlas’s mix (51.5%).",
         "tone": "you v-mix",
         "status": "Waiting for your turn",
         "prev": false,
@@ -4787,13 +4802,13 @@
       "ok": true,
       "detail": {
         "verdict": [
-          "Bet 2053%"
+          "Check52%"
         ],
         "sub": [],
         "mix": 2,
         "legend": [
-          "Bet 2050% pot53%",
-          "Check47%"
+          "Check52%",
+          "Bet 2050% pot48%"
         ],
         "detail": [
           "Complex. Did not converge. Treat this as a rough guide."
@@ -6193,7 +6208,7 @@
       "ok": true,
       "detail": {
         "stored": "Race check AB",
-        "status": "Saved 12:14 AM"
+        "status": "Saved 4:51 PM"
       }
     },
     {
@@ -6206,7 +6221,7 @@
           "fog": "Later actions are hidden.",
           "next": "Next street",
           "count": "Step 1",
-          "aside": "Saved 12:14 AM",
+          "aside": "Saved 4:51 PM",
           "details": "Hand detailsGameNo Limit Texas Hold'emYou played asAtlas TestPokerNow tableatlas-previewStatusCompleteSeparate recording perspectives stay separate. Private cards from other sessions are never merged.Export this hand",
           "decisions": 0
         },
@@ -6227,7 +6242,7 @@
       "ok": true,
       "detail": {
         "fog": "Later actions are hidden.",
-        "aside": "Saved 12:14 AM",
+        "aside": "Saved 4:51 PM",
         "decisions": 0
       }
     },
@@ -6235,7 +6250,7 @@
       "name": "Notes and stars persist across a reload",
       "ok": true,
       "detail": {
-        "note": "Fixture check: I checked back the river with a flush draw that got there — 1794039298949",
+        "note": "Fixture check: I checked back the river with a flush draw that got there — 1794099101296",
         "starred": "true",
         "tools": [
           "Star",
@@ -6469,19 +6484,19 @@
         {
           "open": "true",
           "name": "Thursday Night Home Game — Deep-Stacked Practice Table With An Unusually Long Name That Keeps On Going",
-          "sub": "Yesterday, 1:41 PM, 58 hands",
+          "sub": "Today, 6:18 AM, 58 hands",
           "rows": 58
         },
         {
           "open": "false",
           "name": "Owner: Atlas Test",
-          "sub": "Yesterday, 1:43 PM, 274 hands",
+          "sub": "Today, 6:20 AM, 274 hands",
           "rows": 0
         },
         {
           "open": "false",
           "name": "Owner: Maximilian-Alexander Featherstonehaugh",
-          "sub": "Yesterday, 1:49 PM, 68 hands",
+          "sub": "Today, 6:26 AM, 68 hands",
           "rows": 0
         }
       ]
@@ -6509,7 +6524,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 59
+        "maxHeight": 78
       }
     },
     {
@@ -6521,7 +6536,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 59
+        "maxHeight": 78
       }
     },
     {
@@ -6533,7 +6548,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 59
+        "maxHeight": 78
       }
     },
     {
@@ -6545,7 +6560,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 59
+        "maxHeight": 78
       }
     },
     {
@@ -6557,7 +6572,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 59
+        "maxHeight": 78
       }
     },
     {
@@ -6569,7 +6584,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 59
+        "maxHeight": 78
       }
     },
     {
@@ -6581,7 +6596,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 59
+        "maxHeight": 78
       }
     },
     {
@@ -6593,7 +6608,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 59
+        "maxHeight": 78
       }
     },
     {
@@ -6618,7 +6633,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 59
+        "maxHeight": 78
       }
     },
     {
@@ -6630,7 +6645,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 59
+        "maxHeight": 78
       }
     },
     {
@@ -6689,19 +6704,19 @@
         {
           "open": "true",
           "name": "Thursday Night Home Game — Deep-Stacked Practice Table With An Unusually Long Name That Keeps On Going",
-          "sub": "Yesterday, 1:41 PM, 58 hands",
+          "sub": "Today, 6:18 AM, 58 hands",
           "rows": 58
         },
         {
           "open": "false",
           "name": "Owner: Atlas Test",
-          "sub": "Yesterday, 1:43 PM, 274 hands",
+          "sub": "Today, 6:20 AM, 274 hands",
           "rows": 0
         },
         {
           "open": "false",
           "name": "Owner: Maximilian-Alexander Featherstonehaugh",
-          "sub": "Yesterday, 1:49 PM, 68 hands",
+          "sub": "Today, 6:26 AM, 68 hands",
           "rows": 0
         }
       ]
