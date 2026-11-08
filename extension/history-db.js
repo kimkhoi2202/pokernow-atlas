@@ -6,6 +6,8 @@
     async request(store,mode,operation){const db=await this.open();return new Promise((resolve,reject)=>{const tx=db.transaction(store,mode),req=operation(tx.objectStore(store));let value;req.onsuccess=()=>value=req.result;tx.oncomplete=()=>resolve(value);tx.onerror=()=>reject(tx.error||req.error);tx.onabort=()=>reject(tx.error||new Error('Archive write was interrupted'));});}
     get(store,key){return this.request(store,'readonly',s=>s.get(key));}
     all(store){return this.request(store,'readonly',s=>s.getAll());}
+    // Every row whose key starts with prefix: one table's hands are keyed origin|gameId|number|hero.
+    range(store,prefix){return this.request(store,'readonly',s=>s.getAll(IDBKeyRange.bound(prefix,prefix+'\uffff')));}
     brief(row){const h=row.data;return {key:h.key,origin:h.origin,gameId:h.gameId,number:h.number,heroId:h.heroId,heroName:h.heroName,heroCards:h.heroCards,board:h.board,variant:h.variant,status:h.status,startedAt:h.startedAt,endedAt:h.endedAt,net:h.net,pot:h.pot,review:{...h.review,note:(h.review?.note||'').slice(0,300)},dirty:row.dirty,syncedAt:row.syncedAt||0};}
     put(store,value){return this.mutate(store,value.key,()=>value);}
     async mutate(store,key,update){const db=await this.open();return new Promise((resolve,reject)=>{const tx=db.transaction(store==='hands'?['hands','summaries']:store,'readwrite'),s=tx.objectStore(store),req=s.get(key);let next;req.onsuccess=()=>{try{next=update(req.result);}catch(error){tx.abort();reject(error);return;}if(next){next.pending=next.dirty?1:0;s.put(next);if(store==='hands')tx.objectStore('summaries').put(this.brief(next));}};tx.oncomplete=()=>resolve(next);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Archive transaction aborted'));});}

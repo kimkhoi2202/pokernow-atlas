@@ -75,14 +75,22 @@
   /* This street so far: from the player after the last one recorded, each player who can still act, once around.
      Chips that went in are a bet, raise or call. A player whose chips did not move checked if someone after them has
      acted since, or the turn has moved past them; otherwise they have not acted yet, and the walk stops there. A step
-     the frame shows only half of (a stack that moved before its chips, or the reverse) waits for the next frame. */
+     the frame shows only half of (a stack that moved before its chips, or the reverse) waits for the next frame.
+     A player who has acted since the last bet or raise and matched it is done for this round: PokerNow keeps marking
+     the last player to act for a moment, and reading that as the turn going round again wrote checks nobody made.
+     With fewer than two players able to bet (the rest all-in), nobody acts until the next card. */
   function walk(j,live,acting){
+    // On a new card the mark can still be on whoever acted last before it: no turn until the mark has left them once.
+    if(j.stale){if(acting===j.stale)acting=null;else j.stale=null;}
+    const able=j.ring.filter(p=>!j.folded.has(p.id)&&left(j,p)>.011);
+    if(able.length<2&&able.every(p=>j.bets.get(p.id)>=j.max-.011))return;
     const order=orderOf(j),n=order.length,from=order.findIndex(p=>p.id===j.last)+1,seen=[];
     for(let k=0;k<n;k++){
       const p=order[(from+k)%n];if(j.folded.has(p.id)||left(j,p)<=.011)continue;
       const f=live.get(p.id);if(!f)break;
-      const was=j.bets.get(p.id),bet=f.bet||0;
-      seen.push({p,f,move:f.folded?'fold':bet>was+.011?'chips':'none'});
+      const was=j.bets.get(p.id),bet=f.bet||0,move=f.folded?'fold':bet>was+.011?'chips':'none';
+      if(move==='none'&&j.acted.has(p.id)&&same(was,j.max))continue;
+      seen.push({p,f,move});
     }
     const lastMove=seen.map(s=>s.move!=='none').lastIndexOf(true);
     const turn=seen.findIndex((s,i)=>i>lastMove&&s.p.id===acting);
@@ -114,13 +122,15 @@
       return fail(j,why);
     };
     const order=orderOf(j),n=order.length,from=order.findIndex(p=>p.id===j.last)+1;
+    // With everyone else all-in, the one player who still has chips is never asked to check.
+    const able=j.ring.filter(p=>!j.folded.has(p.id)&&left(j,p)>.011).length;
     for(let k=0;k<n;k++){
       const p=order[(from+k)%n],was=j.bets.get(p.id);
       if(j.folded.has(p.id)||left(j,p)<=.011||was>=j.max-.011&&j.acted.has(p.id))continue;
       const f=live.get(p.id);if(!f)return fail(j,'a player left the table');
       if(f.folded){act(j,p,'folds');continue;}
       if(was<j.max-.011){const allin=left(j,p)<=j.max-was+.011;act(j,p,'calls',allin?was+left(j,p):j.max,allin);}
-      else act(j,p,'checks');
+      else if(able>1)act(j,p,'checks');
     }
     const bets=j.ring.filter(p=>!j.folded.has(p.id)).map(p=>j.bets.get(p.id)).sort((a,b)=>b-a);
     const top=j.ring.find(p=>!j.folded.has(p.id)&&same(j.bets.get(p.id),bets[0])),second=Math.max(0,...j.ring.filter(p=>p!==top).map(p=>j.bets.get(p.id)));
@@ -138,6 +148,7 @@
   }
   function deal(j,street,board){
     say(j,D.streetLine(street,board));j.street=street;j.board=board.slice(0,CARDS[STREETS.indexOf(street)]);
+    if(j.last)j.stale=j.last;
     for(const p of j.ring)j.bets.set(p.id,0);j.max=0;j.last=null;j.acted=new Set();
   }
   /* The next frame of the same hand. */
@@ -167,19 +178,28 @@
      players in their order round the table and their stacks, then every blind, bet, call, check, fold and card.
      `ahead` counts the steps only the record has. */
   const STEPS=['posts a small blind of','posts a big blind of','posts an ante of','checks','bets','raises to','calls','folds','street'];
-  function steps(entries,heroId,number){
+  function steps(entries,heroId,number,without=new Set()){
     const hand=H.parse({origin:'',gameId:'',entries,heroId}).find(h=>h.number===number);
     if(!hand)return null;
-    const dealer=hand.rawEntries[0]?.msg.match(/dealer: ".*? @ ([^"]+)"/)?.[1],seats=[...hand.players].sort((a,b)=>a.seat-b.seat),d=Math.max(0,seats.findIndex(p=>p.id===dealer));
+    const dealer=hand.rawEntries[0]?.msg.match(/dealer: ".*? @ ([^"]+)"/)?.[1],seats=[...hand.players].filter(p=>!without.has(p.id)).sort((a,b)=>a.seat-b.seat),d=Math.max(0,seats.findIndex(p=>p.id===dealer));
     const roster=dealer+'>'+[...seats.slice(d),...seats.slice(0,d)].map(p=>`${p.id}:${p.startStack}`).join('|');
-    return {roster,steps:hand.actions.filter(a=>STEPS.includes(a.kind)).map(a=>a.kind==='street'?'board:'+a.board.join(''):`${a.playerId}:${a.kind}:${a.amount}`)};
+    // The players whose hand was over before anyone acted otherwise: the folds that open the action.
+    const early=new Set();for(const a of hand.actions.filter(a=>['checks','bets','raises to','calls','folds'].includes(a.kind))){if(a.kind!=='folds')break;early.add(a.playerId);}
+    return {roster,ids:new Set(hand.players.map(p=>p.id)),early,
+      steps:hand.actions.filter(a=>STEPS.includes(a.kind)&&!without.has(a.playerId)).map(a=>a.kind==='street'?'board:'+a.board.join(''):`${a.playerId}:${a.kind}:${a.amount}`)};
   }
   // conflict says why they do not agree: 'roster' (the button, seats or stacks), 'step' (a step that differs), or ''
   // when the log is simply further along than the record (the table drawn a moment after the log moved on).
   function agrees(logged,record,heroId,number){
     const mine=steps(record,heroId,number);if(!mine)return {agrees:false,ahead:0,conflict:''};
-    const theirs=logged?.length?steps(logged,heroId,number):null;
+    let theirs=logged?.length?steps(logged,heroId,number):null;
     if(!theirs)return {agrees:true,ahead:mine.steps.length,conflict:''};
+    // A player in the log but not in the record whose hand was only a fold, before anyone else acted: PokerNow folded
+    // them as the cards came out (a fold chosen in advance), before Atlas's first look at the hand.
+    if(theirs.roster!==mine.roster){
+      const unseen=[...theirs.ids].filter(id=>!mine.ids.has(id));
+      if(unseen.length&&unseen.every(id=>theirs.early.has(id)))theirs=steps(logged,heroId,number,new Set(unseen));
+    }
     if(theirs.roster!==mine.roster)return {agrees:false,ahead:0,conflict:'roster'};
     const at=mine.steps.findIndex((x,i)=>i<theirs.steps.length&&x!==theirs.steps[i]);
     if(at>=0)return {agrees:false,ahead:0,conflict:'step',at};

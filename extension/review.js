@@ -4,7 +4,7 @@
   'use strict';
   const H=AtlasHistory,U=AtlasUI,{esc,num,pct,icon}=U;
   const $=id=>document.getElementById(id);
-  const app=$('app'),list=$('list'),handEl=$('hand'),dialog=$('archive'),params=new URLSearchParams(location.search);
+  const app=$('app'),list=$('list'),handEl=$('hand'),settingsEl=$('settings'),params=new URLSearchParams(location.search);
   const STREETS=['preflop','flop','turn','river'],cap=s=>String(s||'').replace(/^./,c=>c.toUpperCase());
   const streetName=n=>['Preflop',null,null,'Flop','Turn','River'][n]||'Decision';
   const statusWord=h=>h.status==='complete'?'Complete':h.status==='interrupted'?'Interrupted':'In progress';
@@ -20,7 +20,7 @@
   const VERDICT={same:'Matches Atlas',mix:'In Atlas’s mix',differs:'Differs from Atlas'};
 
   let hands=[],games=[],status=null,loading=true,loadError='',record=null,handError='',selected=params.get('hand')||null,step=0,filter='all',limit=300;
-  let prefs={theme:'paper',suits:'two',reviewShield:true},playing=null,point=null,solving=null,solveError=null,selectSeq=0,dlgMessage='',dlgBusy='',searchTimer=0;
+  let prefs={theme:'paper',suits:'two',reviewShield:true,iterations:10000,opponents:'auto'},playing=null,point=null,solving=null,solveError=null,selectSeq=0,backupMsg='',backupBusy='',searchTimer=0;
   let note={key:null,text:'',status:'idle',at:0},noteTimer=0,pressed=null,scrubbing=false,instant=false,retryTimer=0,retryDelay=2000;
   // opened: the games shown expanded. asked: per decision, the attempts so far, the earliest next one, and whether it is settled.
   // shut: games closed by hand while searching or filtering, forgotten when the search or filter changes.
@@ -37,7 +37,9 @@
 
   /* ---------- Preferences (shared with the HUD) ---------- */
   const theme=()=>prefs.theme==='system'?(darkQuery.matches?'night':'paper'):prefs.theme==='night'?'night':'paper';
-  async function loadPrefs(){try{const p=(await chrome.storage.local.get('atlas:preferences'))['atlas:preferences']||{};prefs={theme:p.theme||'paper',suits:p.suits==='four'?'four':'two',reviewShield:p.reviewShield!==false};}catch{}applyPrefs();}
+  // Recorded equity: how many random runouts each captured decision gets, and against how many opponents.
+  const equityPrefs=p=>({iterations:[5000,10000,20000].includes(Number(p.iterations))?Number(p.iterations):10000,opponents:/^(auto|[1-9])$/.test(String(p.opponents??''))?String(p.opponents):'auto'});
+  async function loadPrefs(){try{const p=(await chrome.storage.local.get('atlas:preferences'))['atlas:preferences']||{};prefs={theme:p.theme||'paper',suits:p.suits==='four'?'four':'two',reviewShield:p.reviewShield!==false,...equityPrefs(p)};}catch{}applyPrefs();}
   async function savePref(patch){
     prefs={...prefs,...patch};applyPrefs();
     try{const current=(await chrome.storage.local.get('atlas:preferences'))['atlas:preferences']||{};await chrome.storage.local.set({'atlas:preferences':{...current,...patch}});}catch{}
@@ -58,10 +60,10 @@
     return {tone:'ok',text:s.lastCloud?`Backed up ${U.ago(s.lastCloud)}`:'Archive connected'};
   }
   function renderChrome(){
-    // Healthy backup is just a green dot on Archive; the words only appear when something needs attention.
-    const v=syncView(status),line=$('sync-text'),archive=$('open-archive');
+    // Healthy backup is just a green dot on Settings; the words only appear when something needs attention.
+    const v=syncView(status),line=$('sync-text'),link=$('open-settings');
     $('sync-dot').className='dot '+v.tone;line.textContent=v.text;line.hidden=!['warn','busy','bad'].includes(v.tone);
-    archive.setAttribute('aria-label',`Archive and display, ${v.text}`);archive.title=v.text;
+    link.setAttribute('aria-label',`Settings, ${v.text}`);link.title=v.text;
     $('shield').setAttribute('aria-checked',String(prefs.reviewShield));
     document.documentElement.style.setProperty('--mast',document.querySelector('.masthead').offsetHeight+'px');
   }
@@ -175,11 +177,12 @@
     const unsaved=pendingNotes.get(key);
     note={key,text:unsaved??loaded?.review?.note??'',status:unsaved!==undefined?'editing':'idle',at:loaded?.review?.note?loaded.review.updatedAt||0:0};
     const url=new URL(location.href);url.searchParams.set('hand',key);url.searchParams.delete('game');
-    if(isNarrow()&&!initial&&app.dataset.view!=='hand')history.pushState({view:'hand',pushed:true},'',url);else history.replaceState(isNarrow()?{...history.state,view:'hand'}:history.state,'',url);
-    if(isNarrow()){app.dataset.view='hand';window.scrollTo(0,0);}
+    if(inSettings())history.replaceState(history.state,'',url);
+    else if(isNarrow()&&!initial&&app.dataset.view!=='hand')history.pushState({view:'hand',pushed:true},'',url);else history.replaceState(isNarrow()?{...history.state,view:'hand'}:history.state,'',url);
+    if(isNarrow()&&!inSettings()){app.dataset.view='hand';window.scrollTo(0,0);}
     renderHand({reset:true});
     if(unsaved!==undefined){clearTimeout(noteTimer);noteTimer=setTimeout(flushNote,450);}
-    if(focus||isNarrow()&&!initial)handEl.focus({preventScroll:true});
+    if(!inSettings()&&(focus||isNarrow()&&!initial))handEl.focus({preventScroll:true});
   }
   function neighbor(direction){
     const rows=flatOrder(),i=rows.findIndex(h=>h.key===selected);if(i<0)return;
@@ -336,7 +339,7 @@
    * first: no button to press. A spot waiting for the solver (your live spot comes first) is asked again a few
    * seconds later; a failure is retried once. */
   function autoAnalyze(){
-    if(!record||solving||document.hidden||isNarrow()&&app.dataset.view!=='hand')return;
+    if(!record||solving||document.hidden||inSettings()||isNarrow()&&app.dataset.view!=='hand')return;
     const items=shownItems(record),chosen=items.length?chosenOf(items):null;
     const ready=it=>{if(it.analysis)return false;const a=asked.get(it.id)||{tries:0,at:0};return !a.settled&&a.tries<2&&Date.now()>=a.at;};
     const it=[chosen,...items].find(x=>x&&ready(x));if(!it)return;
@@ -381,7 +384,7 @@
   function emptyHTML(){
     if(handError)return `<div class="empty"><h2>This hand could not be opened</h2><p>${esc(handError)} Pick another hand from the list.</p></div>`;
     if(loadError&&!hands.length)return `<div class="empty"><h2>Opening your archive…</h2><p>Your saved hands could not be loaded yet. Atlas keeps trying on its own.</p></div>`;
-    if(!hands.length&&!loading)return `<div class="empty"><h2>No hands yet</h2><p>Atlas saves every hand it sees while a PokerNow table is open, and keeps it here after the tab closes.</p><ol><li>Open a PokerNow game with Atlas installed.</li><li>Play. Hands save on this device and back up to your archive.</li><li>Come back here to replay them and see Atlas’s play for your decisions.</li></ol><button class="btn" type="button" data-dlg-open>Restore from your cloud archive</button></div>`;
+    if(!hands.length&&!loading)return `<div class="empty"><h2>No hands yet</h2><p>Atlas saves every hand it sees while a PokerNow table is open, and keeps it here after the tab closes.</p><ol><li>Open a PokerNow game with Atlas installed.</li><li>Play. Hands save on this device and back up to your archive.</li><li>Come back here to replay them and see Atlas’s play for your decisions.</li></ol><button class="btn" type="button" data-open-settings>Restore from your cloud archive</button></div>`;
     return `<div class="empty"><h2>${loading?'Opening your archive…':'Pick a hand to review'}</h2><p>${loading?'Loading saved hands from this device.':prefs.reviewShield?'Choose a hand from the list. Later actions and the result stay hidden until you step to them.':'Choose a hand from the list.'}</p></div>`;
   }
   function renderHand({reset=false}={}){
@@ -453,36 +456,230 @@
   function toggleFlag(flag){if(!record)return;const value=!record.review?.[flag];record.review={...record.review,[flag]:value};renderHand();saveFlag(record.key,{[flag]:value});}
   function download(name,content){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type:'application/json'}));a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);}
 
-  /* ---------- Archive dialog ---------- */
-  function archiveHTML(){
-    const s=status||{},v=syncView(status),busy=dlgBusy?' aria-disabled="true"':'',seg=(name,options)=>`<div class="seg" role="group" aria-label="${name==='theme'?'Theme':'Suit colours'}">${options.map(([value,label])=>`<button type="button" data-pref="${name}" data-value="${value}" aria-pressed="${prefs[name]===value}">${label}</button>`).join('')}</div>`;
-    const detail=s.error?esc(s.error):!s.connected?'Connect your recording file to back up and restore hands.':'';
-    return `<form method="dialog" class="dlg" tabindex="-1" autofocus${dlgBusy?' aria-busy="true"':''}><header><h2 id="archive-title">Archive</h2><button class="btn quiet icon" value="close" aria-label="Close">${icon('close')}</button></header>
-      <div class="status-line"><span class="dot ${v.tone}"></span><b>${esc(v.text)}</b>${detail?`<span class="detail">${detail}</span>`:''}</div>
-      <div><div class="kv"><span>Hands on this device</span><b>${num(s.hands||0)}</b></div>${s.tables?`<div class="kv"><span>Tables</span><b>${num(s.tables)}</b></div>`:''}<div class="kv"><span>Waiting to back up</span><b>${num(s.pending||0)}</b></div><div class="kv"><span>Last cloud backup</span><b>${s.lastCloud?esc(U.dateTime(s.lastCloud)):'Never'}</b></div>${s.recording?'<div class="kv"><span>Recording a table now</span><b>Yes</b></div>':''}</div>
-      <div><div class="actions"><button class="btn primary" type="button" data-dlg="sync"${busy}>Back up now</button><button class="btn" type="button" data-dlg="restore"${busy}>Restore from cloud</button><button class="btn" type="button" data-dlg="connect"${busy}>Connect recording file…</button><button class="btn" type="button" data-dlg="export"${busy}>Export all hands</button></div>
-      <p class="fine" id="dlg-msg" role="status"${dlgMessage?' style="margin-top:.75rem"':''}>${esc(dlgMessage)}</p></div>
-      ${s.connected?`<label class="kv"><span>Username</span><input id="atlas-name" type="text" maxlength="40" autocomplete="off" placeholder="Khoi" value="${esc(s.name||'')}"></label>`:''}
-      <p class="fine">Hands save on this device first, and uploads retry until they are backed up. Restoring keeps newer local notes.</p>
-      <div class="display"><h3>Display</h3>${seg('theme',[['paper','Paper'],['night','Night'],['system','System']])}${seg('suits',[['two','Two-colour suits'],['four','Four-colour suits']])}</div></form>`;
+  /* ---------- Settings ----------
+   * One page for everything that is not about a hand: backup, display, the Mac helper, recorded equity, each table's
+   * public log, the error log, stat definitions and the version. The card at the table keeps only what you change
+   * while playing: the solver model and how the card looks. */
+  const inSettings=()=>app.dataset.view==='settings';
+  const TABLE_PREFIX='atlas:table:';
+  let helperState={checked:false,info:null,problem:''},errorLog=null,speedLog=null,tables=null,tableMsg='',importInto='',confirmKey='',confirmTimer=0;
+  // The open dropdown, the option the keyboard or pointer is on, and whether it opens upwards.
+  let pick={name:'',active:'',up:false};
+  const helperCurrent=()=>{const [a=0,b=0]=String(helperState.info?.version||'0').split('.').map(Number);return a>1||a===1&&b>=4;};
+  const today=()=>new Date().toISOString().slice(0,10);
+  const section=(id,title,intro,body)=>`<section class="set" aria-labelledby="set-${id}"><div class="set-intro"><h2 id="set-${id}">${title}</h2>${intro?`<p>${intro}</p>`:''}</div><div class="set-body">${body}</div></section>`;
+  const segment=(name,label,options,current)=>`<div class="seg" role="group" aria-label="${label}">${options.map(([value,text])=>`<button type="button" data-pref="${name}" data-value="${value}" aria-pressed="${String(current)===String(value)}">${text}</button>`).join('')}</div>`;
+  const line=(label,control,id='')=>`<div class="set-row"><span class="set-label"${id?` id="${id}"`:''}>${label}</span>${control}</div>`;
+  // A destructive action asks for a second press within five seconds.
+  function confirmed(key){
+    clearTimeout(confirmTimer);
+    if(confirmKey===key){confirmKey='';return true;}
+    confirmKey=key;confirmTimer=setTimeout(()=>{confirmKey='';renderSettings();},5000);renderSettings();say('Press again to confirm.');return false;
   }
-  function openArchive(){if(!dlgBusy)dlgMessage='';U.morph(dialog,archiveHTML());if(!dialog.open)dialog.showModal();}
-  async function dialogAction(kind){
-    if(dlgBusy)return;
-    if(kind==='connect'){$('connection-file').click();return;}
-    // The busy flag is part of the markup, so re-rendering the dialog keeps every action disabled until this one finishes.
-    dlgBusy=kind;
+
+  /* Atlas's own dropdown: a button that opens a list. Arrow keys, Home, End and Page keys move through it, a letter
+   * or digit jumps to the next option starting with it, Enter or Space chooses, Escape closes it and Tab moves on.
+   * Its open state is part of the markup, so a background re-render never closes it. */
+  function pickOptions(name){
+    if(name==='opponents')return [['auto','Auto'],...Array.from({length:9},(_,i)=>[String(i+1),String(i+1)])];
+    if(name==='import')return importGames().map(g=>[g.key,gameLabel(g)]);
+    return [];
+  }
+  const pickValue=name=>name==='opponents'?prefs.opponents:name==='import'?(importInto||importGames()[0]?.key||''):'';
+  function pickHTML(name,labelId){
+    const options=pickOptions(name),value=pickValue(name),open=pick.name===name;
+    const current=options.find(([v])=>String(v)===String(value))||options[0];if(!current)return '';
+    const active=open?pick.active:String(current[0]),activeIndex=options.findIndex(([v])=>String(v)===active);
+    return `<div class="pick" data-pick="${name}"><button type="button" class="pick-btn" id="pick-${name}" aria-haspopup="listbox" aria-expanded="${open}" aria-controls="pick-${name}-list" aria-labelledby="${labelId} pick-${name}"><span class="pick-value">${esc(current[1])}</span>${icon('collapse')}</button>`+
+      `<ul class="pick-list" id="pick-${name}-list" role="listbox" tabindex="-1" aria-labelledby="${labelId}"${open?` aria-activedescendant="pick-${name}-${Math.max(0,activeIndex)}"${pick.up?' data-up':''}`:' hidden'}>${options.map(([v,text],i)=>`<li class="pick-opt" id="pick-${name}-${i}" role="option" data-value="${esc(String(v))}" aria-selected="${String(v)===String(current[0])}"${open&&i===activeIndex?' data-active':''}>${icon('check')}<span>${esc(text)}</span></li>`).join('')}</ul></div>`;
+  }
+  function openPick(name){
+    const options=pickOptions(name);if(!options.length)return;
+    const value=String(pickValue(name));
+    pick={name,active:options.some(([v])=>String(v)===value)?value:String(options[0][0]),up:false};renderSettings();
+    const listEl=$(`pick-${name}-list`),button=$(`pick-${name}`);if(!listEl||!button)return;
+    // It opens upwards only when it would run off the bottom of the window and there is more room above.
+    const r=listEl.getBoundingClientRect(),b=button.getBoundingClientRect();
+    if(r.bottom>innerHeight-8&&b.top>innerHeight-b.bottom){pick.up=true;renderSettings();}
+    listEl.focus({preventScroll:true});revealActive();
+  }
+  function closePick(refocus){const name=pick.name;if(!name)return;pick={name:'',active:'',up:false};renderSettings();if(refocus)$(`pick-${name}`)?.focus({preventScroll:true});}
+  function revealActive(){settingsEl.querySelector('.pick-opt[data-active]')?.scrollIntoView({block:'nearest'});}
+  async function choosePick(name,value){
+    pick={name:'',active:'',up:false};
+    if(name==='opponents')savePref({opponents:value});
+    if(name==='import'){importInto=value;tableMsg='';}
+    renderSettings();$(`pick-${name}`)?.focus({preventScroll:true});
+  }
+
+  /* Tables: each PokerNow table's public log, kept for its live stats, and the archive's tables to import into. */
+  const importGames=()=>[...games].filter(g=>g?.key&&g.gameId).sort((a,b)=>(b.lastSeen||b.startedAt||0)-(a.lastSeen||a.startedAt||0));
+  const startOf=id=>games.filter(g=>g.gameId===id).map(g=>g.startedAt||0).filter(Boolean).sort((a,b)=>a-b)[0]||tables?.find(t=>t.id===id)?.start||0;
+  // A table is named the way the hand list names its games: by its real name, else by when it started.
+  function tableName(id){const t=startOf(id),name=realName(id);return name||(t?`Game at ${U.timeOnly(t)}`:`Table ${id.slice(-5)}`);}
+  function gameLabel(g){const t=startOf(g.gameId);return t?`${tableName(g.gameId)} (${U.dayLabel(t)})`:tableName(g.gameId);}
+  function tableSummary(id,value){
+    const entries=Array.isArray(value?.entries)?value.entries:[];let first=0,last=0,start=0;
+    for(const e of entries){
+      const m=/^-- starting hand #(\d+)/.exec(e?.msg||'');if(m){const n=Number(m[1]);if(!first||n<first)first=n;if(n>last)last=n;}
+      const t=Number(e?.createdAt)/100;if(t>0&&(!start||t<start))start=t;
+    }
+    return {id,count:entries.length,first,last,start};
+  }
+  async function loadTables(){
     try{
-      if(kind==='sync'){dlgMessage='Backing up…';U.morph(dialog,archiveHTML());status=await api('archive:sync');dlgMessage=status.error?status.error:status.pending?`${num(status.pending)} still waiting. Atlas keeps retrying.`:'Backup complete.';}
-      if(kind==='restore'){dlgMessage='Restoring from your cloud archive…';U.morph(dialog,archiveHTML());const r=await api('archive:restore');status=r.status;dlgMessage=`Loaded ${num(r.restored)} hands from your cloud archive. Newer local notes were kept.`;await load();}
+      const all=chrome.storage.local.getKeys?null:await chrome.storage.local.get(null);
+      const keys=(all?Object.keys(all):await chrome.storage.local.getKeys()).filter(k=>k.startsWith(TABLE_PREFIX));
+      const got=all||(keys.length?await chrome.storage.local.get(keys):{});
+      tables=keys.map(k=>tableSummary(k.slice(TABLE_PREFIX.length),got[k])).sort((a,b)=>b.start-a.start);
+    }catch(error){tables=tables||[];tableMsg='Table data could not be read: '+error.message;}
+  }
+  async function loadErrors(){try{errorLog=await api('atlas:errors');}catch{errorLog=errorLog||{entries:[]};}}
+  async function loadSpeed(){try{const v=(await chrome.storage.local.get('atlas:speed'))['atlas:speed'];speedLog=Array.isArray(v)?v:[];}catch{speedLog=speedLog||[];}}
+  async function loadHelper(){
+    try{const r=await api('atlas:helper');helperState={checked:true,info:r?.info||null,problem:r?.problem||''};}
+    catch{helperState={checked:true,info:null,problem:'Not checked: Atlas’s background is not answering.'};}
+  }
+  async function refreshSettings(){
+    await Promise.all([loadHelper(),loadErrors(),loadSpeed(),loadTables(),api('archive:status').then(s=>{status=s;renderChrome();},()=>{})]);
+    if(inSettings())renderSettings();
+  }
+
+  function backupHTML(){
+    const s=status||{},v=syncView(status),busy=backupBusy?' aria-disabled="true"':'';
+    const detail=s.error?esc(s.error):!s.connected?'Connect your recording file to back up and restore hands.':'';
+    return `<div class="status-line"><span class="dot ${v.tone}"></span><b>${esc(v.text)}</b>${detail?`<span class="detail">${detail}</span>`:''}</div>
+      <div><div class="kv"><span>Hands on this device</span><b>${num(s.hands||0)}</b></div>${s.tables?`<div class="kv"><span>Tables</span><b>${num(s.tables)}</b></div>`:''}<div class="kv"><span>Waiting to back up</span><b>${num(s.pending||0)}</b></div><div class="kv"><span>Last cloud backup</span><b>${s.lastCloud?esc(U.dateTime(s.lastCloud)):'Never'}</b></div>${s.recording?'<div class="kv"><span>Recording a table now</span><b>Yes</b></div>':''}</div>
+      ${s.connected?`<div class="field"><label for="atlas-name">Username</label><input id="atlas-name" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Khoi" value="${esc(s.name||'')}"></div>`:''}
+      <div class="actions">${s.connected?`<button class="btn primary" type="button" data-set="sync"${busy}>Back up now</button><button class="btn" type="button" data-set="restore"${busy}>Restore from cloud</button>`:''}${!s.connected||s.error?`<button class="btn${s.connected?'':' primary'}" type="button" data-set="connect"${busy}>Connect recording file…</button>`:''}<button class="btn" type="button" data-set="export"${busy}>Export all hands</button></div>
+      ${backupMsg?`<p class="fine" role="status">${esc(backupMsg)}</p>`:''}`;
+  }
+  function helperHTML(){
+    const h=helperState.info,current=helperCurrent();
+    const title=!helperState.checked?'Checking…':h?(current?'Connected':'Update available'):helperState.problem?'Needs attention':'Not installed';
+    const tone=!helperState.checked?'':h?(current?'ok':'warn'):helperState.problem?'bad':'';
+    const facts=h?`Version ${esc(String(h.version||'?'))}, ${num(h.threads)} threads, up to ${num(h.memoryGb)} GB`:'';
+    const note=!helperState.checked?'':h?(current?'Chrome starts it when you play, and it closes a minute after the last solve.':'Run helper/install.sh from this version of Atlas to update it.'):helperState.problem?esc(helperState.problem):'Optional. It adds flop strategies and faster solves. Install it with helper/install.sh.';
+    return `<div class="status-line"><span class="dot ${tone}"></span><b>${title}</b>${facts?`<span class="detail">${facts}</span>`:''}</div>${note?`<p class="fine">${note}</p>`:''}`;
+  }
+  // Speed: from the card's speed log, the typical (median) and slowest wait for a play on each street.
+  function speedHTML(){
+    if(!speedLog)return '<p class="fine">Reading…</p>';
+    if(!speedLog.length)return '<p class="fine">No decisions timed yet. Each decision you face at a table shows up here.</p>';
+    const recent=speedLog.slice(-100),sec=ms=>ms===null||ms===undefined?'–':(ms/1000).toFixed(1)+' s';
+    const median=list=>{const s=[...list].sort((a,b)=>a-b);return s.length?s[Math.floor((s.length-1)/2)]:null;};
+    const rows=['Preflop','Flop','Turn','River'].map(street=>{
+      const all=recent.filter(e=>e.street===street),got=all.filter(e=>Number.isFinite(e.firstMs)).map(e=>e.firstMs);if(!all.length)return '';
+      return `<tr><th scope="row">${street}</th><td>${sec(median(got))}</td><td>${sec(got.length?Math.max(...got):null)}</td><td>${num(all.length)}${all.length>got.length?` <span class="muted">(${num(all.length-got.length)} with no play)</span>`:''}</td></tr>`;}).join('');
+    const latest=speedLog.slice(-25).reverse().map(e=>`<li><time>${esc(U.dateTime(e.at))}</time><span class="msg">${esc(AtlasLog.speedLine(e))}</span></li>`).join('');
+    return `<table class="speed"><thead><tr><th scope="col">Street</th><th scope="col">Typical</th><th scope="col">Slowest</th><th scope="col">Decisions</th></tr></thead><tbody>${rows}</tbody></table>
+      <details class="more"><summary>${icon('next')}Latest decisions</summary><ol class="log">${latest}</ol></details>`;
+  }
+  function tablesHTML(){
+    if(!tables)return '<p class="fine">Reading…</p>';
+    const rows=tables.map(t=>{const sure=confirmKey==='table:'+t.id,t0=startOf(t.id);return `<li class="tbl" data-key="tbl-${esc(t.id)}"><div class="tbl-main"><b>${esc(tableName(t.id))}</b><span>${[t0?U.dayLabel(t0):'',`${num(t.count)} log ${t.count===1?'entry':'entries'}`,t.first?`hands ${num(t.first)} to ${num(t.last)}`:''].filter(Boolean).join(', ')}</span></div><div class="tbl-acts"><button class="btn quiet" type="button" data-table-export="${esc(t.id)}">Export</button><button class="btn quiet${sure?' danger':''}" type="button" data-table-reset="${esc(t.id)}">${sure?'Press again to reset':'Reset'}</button></div></li>`;}).join('');
+    const choices=pickOptions('import');
+    return `${tables.length?`<ul class="tbls">${rows}</ul>`:'<p class="fine">No table’s log is kept yet. It fills in while you play.</p>'}
+      ${choices.length?`<div class="set-row"><span class="set-label" id="lbl-import">Import a PokerNow log into</span><div class="set-ctl">${pickHTML('import','lbl-import')}<button class="btn" type="button" data-set="import">${icon('upload')}Choose file…</button></div></div>`:''}
+      ${tableMsg?`<p class="fine" role="status">${esc(tableMsg)}</p>`:''}`;
+  }
+  function errorsHTML(){
+    const list=errorLog?.entries||[],day=list.filter(e=>Date.now()-e.lastAt<864e5),count=level=>day.filter(e=>e.level===level).reduce((n,e)=>n+(e.count||1),0),errors=count('error'),warns=count('warn');
+    const title=!errorLog?'Checking…':!errors&&!warns?'No errors in the last day':[errors?`${num(errors)} ${errors===1?'error':'errors'}`:'',warns?`${num(warns)} ${warns===1?'warning':'warnings'}`:''].filter(Boolean).join(', ')+' in the last day';
+    const tone=!errorLog?'':errors?'bad':warns?'warn':'ok',recent=list.slice(-25).reverse(),sure=confirmKey==='errors';
+    const items=recent.map(e=>`<li><time>${esc(U.dateTime(e.lastAt))}</time><span class="msg">${e.level==='error'?'<b>Error.</b> ':''}${esc(e.message)}${e.count>1?` <span class="muted">(${num(e.count)} times)</span>`:''}</span></li>`).join('');
+    return `<div class="status-line"><span class="dot ${tone}"></span><b>${esc(title)}</b></div>
+      ${recent.length?`<details class="more"><summary>${icon('next')}Latest entries</summary><ol class="log">${items}</ol></details>`:''}
+      <div class="actions"><button class="btn" type="button" data-set="errors-export"${list.length?'':' disabled'}>Export error log</button><button class="btn${sure?' danger':''}" type="button" data-set="errors-clear"${list.length?'':' disabled'}>${sure?'Press again to clear':'Clear'}</button></div>
+      <p class="fine">${errorLog?.helperFile?'Also written to ~/Library/Logs/Atlas Helper/atlas.log on this Mac. ':''}It never contains cards.</p>`;
+  }
+  function settingsHTML(){
+    const version=chrome.runtime.getManifest?.().version||'';
+    const glossary=`<dl class="glossary">${Object.values(PokerAtlas.definitions).map(([n,d])=>`<div><dt>${esc(n)}</dt><dd>${esc(d)}</dd></div>`).join('')}</dl>`;
+    return `<div class="set-page"><header class="set-head"><button class="btn quiet set-back" type="button" data-set="hands">${icon('back')}Hands</button><h1 id="settings-title">Settings</h1></header>
+      ${section('backup','Backup','Hands save on this device, then back up to your cloud archive on their own.',backupHTML())}
+      ${section('display','Display','How the journal looks. The card follows it unless its look is PokerNow.',line('Theme',segment('theme','Theme',[['paper','Paper'],['night','Night'],['system','System']],prefs.theme))+line('Suits',segment('suits','Suits',[['two','Two-colour'],['four','Four-colour']],prefs.suits)))}
+      ${section('helper','Mac helper','Solves flops and bigger trees on this Mac.',helperHTML())}
+      ${section('speed','Speed',`How long Atlas took to show its play, from when your turn showed, over your last 100 decisions.${errorLog?.helperFile?' Every decision is also written to atlas.log on this Mac.':''}`,speedHTML())}
+      ${section('equity','Recorded equity','Your equity against random hands, saved with each decision for review. Never used as advice.',line('Simulations',segment('iterations','Simulations',[[5000,'5,000'],[10000,'10,000'],[20000,'20,000']],prefs.iterations))+line('Opponents',pickHTML('opponents','lbl-opponents'),'lbl-opponents')+'<p class="fine">Auto counts the players still in the hand.</p>')}
+      ${section('tables','Table data','PokerNow’s public log for each table, used for its live stats. Resetting one never touches saved hands.',tablesHTML())}
+      ${section('errors','Error log','Every failure Atlas runs into, so a problem at the table can be checked later.',errorsHTML())}
+      ${section('stats','Stat definitions','How each stat in the card’s player list is counted.',glossary)}
+      ${section('about','About','',`<div class="kv"><span>Atlas</span><b>Version ${esc(version)}</b></div><p class="fine">After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version.</p>`)}</div>`;
+  }
+  function renderSettings(){if(inSettings())U.morph(settingsEl,settingsHTML());}
+  function setView(view){
+    app.dataset.view=view;const on=view==='settings';
+    $('workspace').hidden=on;settingsEl.hidden=!on;$('shield').hidden=on;
+    if(on)$('open-settings').setAttribute('aria-current','page');else $('open-settings').removeAttribute('aria-current');
+  }
+  function openSettings({push=true}={}){
+    if(!inSettings()){flushNote();stop();}
+    setView('settings');
+    const u=new URL(location.href);u.searchParams.set('view','settings');
+    if(push&&history.state?.view!=='settings')history.pushState({view:'settings',pushed:true},'',u);else history.replaceState({...history.state,view:'settings'},'',u);
+    renderSettings();settingsEl.scrollTop=0;window.scrollTo(0,0);settingsEl.focus({preventScroll:true});refreshSettings();
+  }
+  function leaveSettings(view){
+    pick={name:'',active:'',up:false};confirmKey='';setView(view);renderList();renderHand();
+    const target=view==='hand'?handEl:list.querySelector('.row[aria-current="true"]')||$('search');
+    target?.focus({preventScroll:true});autoAnalyze();
+  }
+  function closeSettings(){
+    if(history.state?.view==='settings'&&history.state.pushed){history.back();return;}
+    const u=new URL(location.href);u.searchParams.delete('view');
+    const view=isNarrow()&&record&&u.searchParams.has('hand')?'hand':'library';
+    history.replaceState({view},'',u);leaveSettings(view);
+  }
+  async function settingsAction(kind){
+    if(kind==='hands'){closeSettings();return;}
+    if(kind==='import'){$('log-file').click();return;}
+    if(kind==='errors-export'){await loadErrors();download(`Atlas-error-log-${today()}.json`,JSON.stringify(errorLog?.entries||[],null,2));return;}
+    if(kind==='errors-clear'){
+      if(!confirmed('errors'))return;
+      try{await api('atlas:errors-clear');errorLog={...errorLog,entries:[]};say('Error log cleared.');}catch(error){banner(error.message);}
+      renderSettings();return;
+    }
+    if(backupBusy)return;
+    if(kind==='connect'){$('connection-file').click();return;}
+    // The busy flag is part of the markup, so re-rendering keeps every backup action disabled until this one finishes.
+    backupBusy=kind;
+    try{
+      if(kind==='sync'){backupMsg='Backing up…';renderSettings();status=await api('archive:sync');backupMsg=status.error?status.error:status.pending?`${num(status.pending)} still waiting. Atlas keeps retrying.`:'Backup complete.';}
+      if(kind==='restore'){backupMsg='Restoring from your cloud archive…';renderSettings();const r=await api('archive:restore');status=r.status;backupMsg=`Loaded ${num(r.restored)} hands from your cloud archive. Newer local notes were kept.`;await load();}
       if(kind==='export'){
         const keys=hands.map(h=>h.key),out=[];
-        for(let i=0;i<keys.length;i++){if(i%25===0){dlgMessage=`Preparing ${num(i)} of ${num(keys.length)} hands…`;U.morph(dialog,archiveHTML());}const r=await api('archive:get',{key:keys[i]});if(r)out.push(r);}
-        download(`Atlas-hands-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify({format:'pokernow-atlas-hands',version:1,exportedAt:new Date().toISOString(),hands:out},null,2));
-        dlgMessage=`Exported ${num(out.length)} hands as JSON. The file can include player names, your cards and notes.`;
+        for(let i=0;i<keys.length;i++){if(i%25===0){backupMsg=`Preparing ${num(i)} of ${num(keys.length)} hands…`;renderSettings();}const r=await api('archive:get',{key:keys[i]});if(r)out.push(r);}
+        download(`Atlas-hands-${today()}.json`,JSON.stringify({format:'pokernow-atlas-hands',version:1,exportedAt:new Date().toISOString(),hands:out},null,2));
+        backupMsg=`Exported ${num(out.length)} hands as JSON. The file can include player names, your cards and notes.`;
       }
-    }catch(error){dlgMessage=error.message;}
-    finally{dlgBusy='';renderChrome();if(dialog.open)U.morph(dialog,archiveHTML());}
+    }catch(error){backupMsg=error.message;}
+    finally{backupBusy='';renderChrome();renderSettings();}
+  }
+  async function exportTable(id){
+    try{const k=TABLE_PREFIX+id,v=(await chrome.storage.local.get(k))[k];download(`Atlas-${id}-public-log.json`,JSON.stringify(v?.entries||[],null,2));}
+    catch(error){tableMsg=error.message;renderSettings();}
+  }
+  async function resetTable(id){
+    if(!confirmed('table:'+id))return;
+    try{await chrome.storage.local.remove(TABLE_PREFIX+id);tableMsg=`Live stats for ${tableName(id)} were reset. Saved hands are untouched.`;}catch(error){tableMsg=error.message;}
+    await loadTables();renderSettings();
+  }
+  // A PokerNow log file goes into the chosen table's saved hands and its live stats.
+  async function importLog(file){
+    const g=importGames().find(x=>x.key===pickValue('import'));if(!g)return;
+    tableMsg='Importing…';renderSettings();
+    try{
+      if(file.size>15000000)throw new Error('Choose a log smaller than 15 MB.');
+      const entries=H.parseLogFile(await file.text(),file.name);
+      await api('archive:import',{game:g.key,entries});
+      const k=TABLE_PREFIX+g.gameId,prior=(await chrome.storage.local.get(k))[k]?.entries||[];
+      const merged=[...new Map([...prior,...entries].map(e=>[e.createdAt,e])).values()].sort((a,b)=>Number(a.createdAt)-Number(b.createdAt));
+      await chrome.storage.local.set({[k]:{version:1,entries:merged,updatedAt:Date.now()}});
+      tableMsg=`Imported ${num(entries.length)} log entries into ${gameLabel(g)}.`;
+      await Promise.all([loadTables(),load()]);
+    }catch(error){tableMsg=error instanceof SyntaxError?'That file is not a PokerNow log.':error.message;}
+    renderSettings();
   }
 
   /* ---------- Events ---------- */
@@ -515,11 +712,13 @@
   $('filters').addEventListener('click',event=>{const b=event.target.closest('[data-filter]');if(!b)return;filter=b.dataset.filter;limit=300;shut.clear();renderList();if(record)renderHand();});
   $('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{limit=300;shut.clear();renderList();if(record)renderHand();},120);});
   $('shield').addEventListener('click',()=>{savePref({reviewShield:!prefs.reviewShield});renderList();renderHand();});
-  $('open-archive').addEventListener('click',openArchive);
+  // Settings opens in place; a modified click (new tab or window) is left to the browser.
+  $('open-settings').addEventListener('click',event=>{if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();if(!inSettings())openSettings();});
+  document.querySelector('.brand').addEventListener('click',event=>{if(!inSettings()||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();closeSettings();});
   $('banner').addEventListener('click',event=>{if(event.target.closest('[data-act]')?.dataset.act==='dismiss')banner('');});
   handEl.addEventListener('click',event=>{
-    const t=event.target.closest('button,[data-step]');if(!t||!record&&!t.hasAttribute('data-dlg-open'))return;
-    if(t.hasAttribute('data-dlg-open')){openArchive();return;}
+    const t=event.target.closest('button,[data-step]');if(!t||!record&&!t.hasAttribute('data-open-settings'))return;
+    if(t.hasAttribute('data-open-settings')){openSettings();return;}
     if(t.dataset.step!==undefined){stop();go(Number(t.dataset.step));return;}
     if(t.dataset.street){stop();go(record.actions.findIndex(a=>a.street===t.dataset.street));return;}
     // Choosing a decision takes the replay to that moment.
@@ -573,25 +772,57 @@
     else if(event.key==='End'){event.preventDefault();stop();go(lastStep(record));}
     else if(event.key===' '){event.preventDefault();togglePlay();}
   });
-  dialog.addEventListener('click',event=>{
-    const t=event.target.closest('button');if(!t)return;
-    if(t.dataset.dlg)dialogAction(t.dataset.dlg);
-    if(t.dataset.pref){savePref({[t.dataset.pref]:t.dataset.value});U.morph(dialog,archiveHTML());}
+  settingsEl.addEventListener('click',event=>{
+    const opt=event.target.closest('.pick-opt');if(opt){choosePick(opt.closest('[data-pick]').dataset.pick,opt.dataset.value);return;}
+    const t=event.target.closest('button');if(!t||t.disabled)return;
+    if(t.classList.contains('pick-btn')){const name=t.closest('[data-pick]').dataset.pick;if(pick.name===name)closePick(true);else openPick(name);return;}
+    if(t.dataset.pref){const name=t.dataset.pref;savePref({[name]:name==='iterations'?Number(t.dataset.value):t.dataset.value});renderSettings();return;}
+    if(t.dataset.tableExport){exportTable(t.dataset.tableExport);return;}
+    if(t.dataset.tableReset){resetTable(t.dataset.tableReset);return;}
+    if(t.dataset.set)settingsAction(t.dataset.set);
   });
-  dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
-  dialog.addEventListener('change',async event=>{
+  settingsEl.addEventListener('keydown',event=>{
+    const button=event.target.closest?.('.pick-btn');
+    if(button&&(event.key==='ArrowDown'||event.key==='ArrowUp')){event.preventDefault();openPick(button.closest('[data-pick]').dataset.pick);return;}
+    if(!pick.name||!event.target.closest?.('.pick-list'))return;
+    const name=pick.name,options=pickOptions(name),i=Math.max(0,options.findIndex(([v])=>String(v)===pick.active));
+    const move=j=>{pick.active=String(options[Math.max(0,Math.min(options.length-1,j))][0]);renderSettings();revealActive();};
+    switch(event.key){
+      case 'ArrowDown':event.preventDefault();move(i+1);break;
+      case 'ArrowUp':event.preventDefault();if(event.altKey)choosePick(name,pick.active);else move(i-1);break;
+      case 'Home':event.preventDefault();move(0);break;
+      case 'End':event.preventDefault();move(options.length-1);break;
+      case 'PageDown':event.preventDefault();move(i+5);break;
+      case 'PageUp':event.preventDefault();move(i-5);break;
+      case 'Enter':case ' ':event.preventDefault();choosePick(name,pick.active);break;
+      case 'Escape':event.preventDefault();closePick(true);break;
+      // Focus goes back to the dropdown's button, and Tab then moves on from there.
+      case 'Tab':closePick(true);break;
+      default:
+        if(event.key.length===1&&!event.metaKey&&!event.ctrlKey&&!event.altKey){
+          const k=event.key.toLowerCase(),n=options.length;
+          for(let s=1;s<=n;s++){const o=options[(i+s)%n];if(String(o[1]).toLowerCase().startsWith(k)){move((i+s)%n);break;}}
+        }
+    }
+  });
+  settingsEl.addEventListener('pointermove',event=>{const o=event.target.closest?.('.pick-opt');if(o&&pick.name&&o.dataset.value!==pick.active){pick.active=o.dataset.value;renderSettings();}});
+  // A press anywhere outside the open dropdown closes it, and so does focus moving elsewhere.
+  document.addEventListener('pointerdown',event=>{if(pick.name&&!event.target.closest?.(`[data-pick="${pick.name}"]`))closePick(false);},true);
+  settingsEl.addEventListener('focusout',event=>{const to=event.relatedTarget;if(pick.name&&to&&!to.closest?.(`[data-pick="${pick.name}"]`))closePick(false);});
+  settingsEl.addEventListener('change',async event=>{
     if(event.target.id!=='atlas-name')return;
-    try{status=await api('archive:name',{name:event.target.value});dlgMessage=status.name?`Saved as ${status.name}.`:'Username cleared.';}catch(error){dlgMessage=error.message;}
-    if(dialog.open)U.morph(dialog,archiveHTML());
+    try{status=await api('archive:name',{name:event.target.value});backupMsg=status.name?`Saved as ${status.name}.`:'Username cleared.';}catch(error){backupMsg=error.message;}
+    renderSettings();
   });
   $('connection-file').addEventListener('change',async()=>{
     const file=$('connection-file').files[0];$('connection-file').value='';if(!file)return;
-    try{if(file.size>10000)throw new Error('Choose the Atlas recording connection file (a small JSON file).');const connection=JSON.parse(await file.text());status=await api('archive:connect',{connection});dlgMessage='Connected to your archive.';}
-    catch(error){console.warn('Atlas connection file rejected:',error.message);dlgMessage=/small JSON/.test(error.message)?error.message:'That file is not an Atlas recording connection.';}
-    renderChrome();if(dialog.open)U.morph(dialog,archiveHTML());
+    try{if(file.size>10000)throw new Error('Choose the Atlas recording connection file (a small JSON file).');const connection=JSON.parse(await file.text());status=await api('archive:connect',{connection});backupMsg='Connected to your archive.';}
+    catch(error){console.warn('Atlas connection file rejected:',error.message);backupMsg=/small JSON/.test(error.message)?error.message:'That file is not an Atlas recording connection.';}
+    renderChrome();renderSettings();
   });
+  $('log-file').addEventListener('change',()=>{const file=$('log-file').files[0];$('log-file').value='';if(file)importLog(file);});
   document.addEventListener('keydown',event=>{
-    if(event.defaultPrevented||event.metaKey||event.ctrlKey||event.altKey||dialog.open)return;
+    if(event.defaultPrevented||event.metaKey||event.ctrlKey||event.altKey||inSettings())return;
     const t=event.target,typing=/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable;
     if(event.key==='/'&&!typing){event.preventDefault();$('search').focus();return;}
     // Shortcuts work everywhere outside text fields, including after clicking a hand in the list.
@@ -606,20 +837,41 @@
     else if(event.key==='k'||event.key==='K')neighbor(-1);
     else if(event.key===' '&&(t===document.body||t===handEl||t.classList?.contains('row'))){event.preventDefault();togglePlay();}
   });
-  addEventListener('popstate',()=>{if(isNarrow()){app.dataset.view=history.state?.view==='hand'&&record?'hand':'library';if(app.dataset.view==='hand')autoAnalyze();}});
+  addEventListener('popstate',()=>{
+    const v=history.state?.view;
+    if(v==='settings'||new URL(location.href).searchParams.get('view')==='settings'){if(!inSettings())openSettings({push:false});return;}
+    const view=isNarrow()&&v==='hand'&&record?'hand':'library';
+    if(inSettings()){leaveSettings(view);return;}
+    if(isNarrow()){app.dataset.view=view;if(view==='hand')autoAnalyze();}
+  });
   // Crossing into narrow (rotation, resize, zoom) shows whichever view the address names; going wide shows both.
-  narrowQuery.addEventListener('change',()=>{renderChrome();if(isNarrow())app.dataset.view=record&&new URL(location.href).searchParams.has('hand')?'hand':'library';});
+  narrowQuery.addEventListener('change',()=>{renderChrome();if(isNarrow()&&!inSettings())app.dataset.view=record&&new URL(location.href).searchParams.has('hand')?'hand':'library';});
   darkQuery.addEventListener('change',()=>{if(prefs.theme==='system')applyPrefs();});
   addEventListener('resize',()=>{document.documentElement.style.setProperty('--mast',document.querySelector('.masthead').offsetHeight+'px');autosize();});
   addEventListener('pagehide',flushNote);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)flushNote();else autoAnalyze();});
   chrome.storage.onChanged?.addListener((changes,area)=>{
-    const next=area==='local'&&changes['atlas:preferences']?.newValue;if(!next)return;
-    const theme=next.theme||'paper',suits=next.suits==='four'?'four':'two';
-    if(theme!==prefs.theme||suits!==prefs.suits){prefs={...prefs,theme,suits};applyPrefs();}
+    if(area!=='local')return;
+    const next=changes['atlas:preferences']?.newValue;
+    if(next){
+      const theme=next.theme||'paper',suits=next.suits==='four'?'four':'two',eq=equityPrefs(next);
+      if(theme!==prefs.theme||suits!==prefs.suits){prefs={...prefs,theme,suits};applyPrefs();}
+      if(eq.iterations!==prefs.iterations||eq.opponents!==prefs.opponents){prefs={...prefs,...eq};renderSettings();}
+    }
+    if(changes['atlas:speed']?.newValue&&speedLog){speedLog=changes['atlas:speed'].newValue;renderSettings();}
+    // A table tab saving its public log, or another journal tab importing or resetting one.
+    const changed=Object.keys(changes).filter(k=>k.startsWith(TABLE_PREFIX));
+    if(tables&&changed.length){
+      for(const k of changed){const id=k.slice(TABLE_PREFIX.length),value=changes[k].newValue;tables=tables.filter(t=>t.id!==id);if(value)tables.push(tableSummary(id,value));}
+      tables.sort((a,b)=>b.start-a.start);renderSettings();
+    }
   });
 
+  // Settings can be the first thing shown: from the card's All settings link or Chrome's Options for Atlas.
+  if(params.get('view')==='settings'){setView('settings');history.replaceState({view:'settings'},'',location.href);renderSettings();refreshSettings();}
   renderChrome();renderList();renderHand();
   loadPrefs().then(load).catch(error=>{loading=false;loadError=error.message;banner('Your saved hands could not be loaded yet. Atlas keeps trying.');renderList();renderHand();clearTimeout(retryTimer);retryTimer=setTimeout(load,retryDelay);});
-  setInterval(()=>api('archive:status').then(s=>{status=s;renderChrome();if(dialog.open&&!dlgBusy)U.morph(dialog,archiveHTML());}).catch(()=>{}),8000);
+  setInterval(()=>api('archive:status').then(s=>{status=s;renderChrome();if(!backupBusy)renderSettings();}).catch(()=>{}),8000);
+  // The helper and the error log are checked again each minute while Settings is open.
+  setInterval(()=>{if(inSettings()&&!document.hidden)Promise.all([loadHelper(),loadErrors()]).then(renderSettings);},60000);
 })();

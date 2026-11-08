@@ -130,6 +130,16 @@
         hole:s.hole,board:s.board||[],pot:s.pot,toCall:s.toCall||0,at:s.at,analysis:solved?.analysis||null,did};
     });
   }
-  const api={parse,derive,merge,fromObservation,key,gameKey,cards,sortEntries,reviewPrompts,replayState,seatPositions,decisionPoints,reviewItems};
+  /* A PokerNow log file (PokerNow's CSV download with entry, at and order columns, or Atlas's JSON export) as log
+     entries, for importing on the journal's Settings page. Lines about your own cards are left out. */
+  const safeEntries=list=>list.filter(e=>e&&typeof e.msg==='string'&&e.msg.length<12000&&/^\d+$/.test(String(e.createdAt))&&!/your hand|hole cards|your cards/i.test(e.msg)).map(e=>({msg:e.msg,createdAt:String(e.createdAt)}));
+function parseCSV(text){const rows=[];let row=[],cell='',quoted=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}else if(c===','&&!quoted){row.push(cell);cell='';}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(Boolean))rows.push(row);row=[];cell='';}else cell+=c;}if(cell||row.length){row.push(cell);rows.push(row);}const header=rows.shift()?.map(s=>s.replace(/^﻿/,'').trim().toLowerCase())||[],mi=header.indexOf('entry'),oi=header.indexOf('order'),at=header.indexOf('at');if(mi<0)throw new Error('CSV needs an entry column');return rows.map((r,i)=>({msg:r[mi],createdAt:oi>=0&&/^\d+$/.test(r[oi])?r[oi]:String((Date.parse(r[at])||i)*100+(i%100))}));}
+  function parseLogFile(text,name=''){
+    const parsed=/\.json$/i.test(name)?JSON.parse(text):parseCSV(text),list=Array.isArray(parsed)?parsed:parsed?.entries;
+    const safe=Array.isArray(list)?safeEntries(list):[];
+    if(!safe.length)throw new Error('No supported public log entries found');
+    return safe;
+  }
+  const api={parse,derive,merge,fromObservation,key,gameKey,cards,sortEntries,reviewPrompts,replayState,seatPositions,decisionPoints,reviewItems,parseLogFile,safeEntries};
   if(typeof module!=='undefined')module.exports=api;else root.AtlasHistory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

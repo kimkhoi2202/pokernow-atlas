@@ -42,15 +42,17 @@ Do not press Remove: that deletes your recorded hands. If you use the Mac helper
 - Follows each hand from the table as it is dealt and saves it that way, so neither advice nor the journal waits for
   PokerNow's hand log. It fetches the log once each hand is over, checks it against what it saw, and keeps the log.
   There is nothing to press.
-- Keeps an error log (no cards in it) in **Settings → Error log**; with the Mac helper it is also written to
+- Keeps an error log (no cards in it) on the journal's **Settings** page; with the Mac helper it is also written to
   `~/Library/Logs/Atlas Helper/atlas.log`, which Console.app can open.
+- The card always opens out of the Atlas button. Its Settings hold the solver model and the card's look; **All settings**
+  opens the journal's Settings page for the rest (backup, the Mac helper, the error log, table data).
 
 ## Cloud backup (shared archive)
 
 Khoi sends you the recording file privately (not by email or a public link). Then:
 
-1. Click the Atlas toolbar icon to open the journal, and open **Archive**.
-2. Choose **Connect recording file…** and select the file.
+1. Click the Atlas toolbar icon to open the journal, and open **Settings** (top right).
+2. Under Backup, choose **Connect recording file…** and select the file.
 3. Enter your **Username**.
 
 Until then, hands stay in this Chrome only and the journal says "Cloud connection not configured".
@@ -65,14 +67,14 @@ the turn, much faster solves, and the error log on disk. Chrome starts it by its
 it just solved, so a later decision on that street comes at once (an unusual bet size is first read as the closest size
 it solved, and then solved exactly), starts the next street while the other player decides, and closes a minute after
 the last solve. Nothing needs starting, also after a restart. Atlas works without
-it. After updating Atlas, run the install again so the helper matches (Settings says *Update available* until then).
+it. After updating Atlas, run the install again so the helper matches (the journal's Settings says *Update available* until then).
 
 Works on any Mac with macOS 11 (Big Sur) or later, Apple silicon or Intel, in Chrome, Edge, Brave, Chromium,
 Vivaldi or Arc. Windows and Linux are not supported yet; there Atlas uses its browser solver only.
 
 1. Load the extension first (above), from the folder where it will stay.
 2. Open Terminal, type `sh ` (with a space), drag `helper/install.sh` from this folder into the window, press Return.
-3. Reload the PokerNow tab. **Settings** then shows *Mac helper: Connected*, and the Model tray says **Solved on: Mac helper**.
+3. Reload the PokerNow tab. The journal's **Settings** then shows *Mac helper: Connected*, and the Model tray says **Solved on: Mac helper**.
 
 It sizes itself to your Mac (at most 12 GB and 16 cores, never more than 40% of memory or all but two cores), at low priority.
 Limits are in `~/Library/Application Support/Atlas Helper/config.json`; `"threads"` may be raised to every core. If you move the Atlas folder, press

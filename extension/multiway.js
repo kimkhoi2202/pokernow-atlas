@@ -1,12 +1,17 @@
 /* Multiway model: three or more players after the flop, where no solver can run live.
  * For each play you can make (check, or bet a third or three quarters of the pot; against a bet: fold, call, or raise
  * to three times it), Atlas estimates the chips it wins on average against every opponent's estimated range:
- * - Ranges: each opponent's chart range for their seat and preflop line, adjusted to how they have played at this
- *   table and weighted by their bets and calls since (decision-core's estimatedRange).
+ * - Ranges: each opponent's chart range for their seat and preflop line (a short stack's all-in is a shove, and a
+ *   call of it a matter of price), adjusted to how they have played at this table and weighted by their bets and
+ *   calls since (decision-core's estimatedRange), a bet into an empty side pot much more than any other.
  * - Folds: facing a bet or raise, the players who have to answer it give up, together, exactly as often as the bet
  *   needs in order to profit on its own (minimum defence), each folding the weakest part of their range on this
- *   board. Opponents who already put in the bet you face always continue.
- * - Then the hand goes to showdown. Later betting, raises by opponents and side pots are left out.
+ *   board. Opponents who already put in the bet you face, and players all-in, always continue.
+ * - The next card: whoever is still in with chips may bet two thirds of the pot with the top of their range on it
+ *   (now and then as a bluff); you call when you beat enough of that betting range for the price, and fold
+ *   otherwise. The street after it, your own later bets and further raises are left out.
+ * - Showdown: each pot goes to the best hand among the players who put chips into it, so a player all-in for less
+ *   keeps a claim on the main pot and the bets above it make side pots only the others can win.
  * The play with the most expected chips is shown with every play's value. It is a model with stated assumptions,
  * never a solved strategy, and Atlas never bets for you. */
 (function(root){
@@ -34,6 +39,20 @@
     const order=list.map((_,i)=>i).sort((a,b)=>score[a]-score[b]),total=list.reduce((n,x)=>n+x.weight,0),out=new Float64Array(list.length);
     let seen=0;for(const i of order){out[i]=(seen+list[i].weight/2)/total;seen+=list[i].weight;}
     return out;
+  }
+  /* The chips you win at showdown: each pot, from the smallest stake up, goes to the best hand among the players still
+     in who put in at least that much (ties split it); chips above the largest stake still in go to the last pot.
+     heroC and oppC are what each has put in this hand, stays who is still in, me and score the hands' values. */
+  function settle(heroC,me,oppC,stays,score,deadChips=[]){
+    const levels=[heroC];for(let i=0;i<oppC.length;i++)if(stays[i])levels.push(oppC[i]);
+    const steps=[...new Set(levels)].sort((x,y)=>x-y),top=steps.at(-1);let prev=0,won=0;
+    for(const L of steps){
+      let amount=Math.min(heroC,L)-prev;for(const c of oppC)amount+=Math.max(0,Math.min(c,L)-prev);for(const d of deadChips)amount+=Math.max(0,Math.min(d,L)-prev);
+      if(L===top){for(const c of oppC)amount+=Math.max(0,c-top);for(const d of deadChips)amount+=Math.max(0,d-top);}
+      if(heroC>=L&&amount>0){let tied=1,lost=false;for(let i=0;i<oppC.length;i++){if(!stays[i]||oppC[i]<L)continue;if(score[i]>me){lost=true;break;}if(score[i]===me)tied++;}if(!lost)won+=amount/tied;}
+      prev=L;
+    }
+    return won;
   }
   function advise(state,entries,stats,{iterations=5000,seed=91847}={}){
     if(!state?.yourTurn||!state.hero?.active)return fail('Waiting for your turn');
@@ -80,13 +99,40 @@
       if(play.kind==='call'){
         // Players behind still face the original bet.
         const k=answering.length+1,potBefore=pot-opps.reduce((n,o)=>n+o.bet,0)-mine;
-        play.cut=foldShare(topBet,potBefore+topBet,k);play.answering=answering;play.must=inAlready;
+        play.cut=foldShare(topBet,potBefore+topBet,k);play.answering=answering;
       }else{
         const k=opps.filter(o=>o.stack>0).length;
-        play.cut=foldShare(put,pot+put,k);play.answering=opps.filter(o=>o.stack>0);play.must=opps.filter(o=>o.stack<=0);
+        play.cut=foldShare(put,pot+put,k);play.answering=opps.filter(o=>o.stack>0);
       }
     }
 
+    // Pots: what everyone has put in this hand (PokerNow's count), so a player all-in for less keeps a claim on the
+    // main pot and the bets above it make side pots only the others can win. Chips from players who folded are dead.
+    const invested=new Map(parsed.players.map(p=>[p.id,Math.max(0,p.invested||0)]));
+    const heroIn=invested.get(state.hero.id)??mine,oppIn=opps.map(o=>invested.get(o.p.id)??(o.bet||0));
+    const deadChips=parsed.players.filter(p=>p.id!==state.hero.id&&!opps.some(o=>o.p.id===p.id)).map(p=>invested.get(p.id)||0);
+    const counted=heroIn+oppIn.reduce((a,b)=>a+b,0)+deadChips.reduce((a,b)=>a+b,0);if(pot>counted+.5)deadChips.push(pot-counted);
+    const winnings=(heroC,me,oppC,stays,score)=>settle(heroC,me,oppC,stays,score,deadChips);
+    /* The next card's betting: with a card to come, whoever still has chips may bet two thirds of the pot, with the top
+       30% of their range on that card or, now and then, a bluff (12% of the rest); you call when your hand beats
+       enough of that betting range for the price, and fold otherwise, losing what you had put in. Your own later
+       bets, and the street after the next, are left out. Thresholds and your chances against each betting range are
+       worked out once per card. */
+    const nextStreet=board.length<5,VALUE=.3,BLUFF=.12;
+    if(nextStreet)for(const o of opps){
+      if(o.stack<=0)continue;
+      o.thr=new Float64Array(52);o.eqBet=new Float64Array(52);
+      for(let c=0;c<52;c++){
+        if(dead.has(c))continue;
+        const rows=[];let total=0;
+        for(const x of o.list){if(x.cards.includes(c))continue;rows.push({r:A.evaluate([...x.cards,...board,c]),w:x.weight});total+=x.weight;}
+        if(!rows.length)continue;
+        rows.sort((p,q)=>q.r-p.r);let acc=0,thr=rows[0].r;for(const row of rows){acc+=row.w;thr=row.r;if(acc>=VALUE*total)break;}
+        const h=A.evaluate([...heroCards,...board,c]);let num=0,den=0;
+        for(const row of rows){const w=row.r>=thr?row.w:row.w*BLUFF;den+=w;num+=w*(h>row.r?1:h===row.r?.5:0);}
+        o.thr[c]=thr;o.eqBet[c]=den?num/den:0;
+      }
+    }
     // Simulate: deal every opponent a hand from their range and the rest of the board, then score every play.
     const sums=plays.map(()=>0),squares=plays.map(()=>0);let done=0;
     for(let t=0;t<iterations;t++){
@@ -104,20 +150,41 @@
       if(hands.length!==opps.length)continue;
       const run=[...board];while(run.length<5){const c=Math.floor(rand()*52);if(!taken.has(c)){taken.add(c);run.push(c);}}
       const me=A.evaluate([...heroCards,...run]),score=opps.map((o,i)=>A.evaluate([...o.list[hands[i]].cards,...run]));
-      const share=group=>{let best=me,tied=1;for(const i of group){const s=score[i];if(s>best)return 0;if(s===best)tied++;}return 1/tied;};
-      const all=opps.map((_,i)=>i);
+      const next=run[board.length],bluffs=opps.map(()=>rand()<BLUFF);
       plays.forEach((play,j)=>{
-        let v;
-        if(play.kind==='fold')v=0;
-        else if(play.kind==='check')v=share(all)*pot;
-        else{
-          const put=play.to-mine,group=[];let added=0;
-          opps.forEach((o,i)=>{
-            if(play.must.includes(o)){group.push(i);return;}
-            if(!play.answering.includes(o))return;
-            if(o.pct[hands[i]]>=play.cut){group.push(i);added+=Math.min(o.stack,Math.max(0,play.to-o.bet));}
+        let v=0;
+        if(play.kind!=='fold'){
+          const put=play.to-mine;let heroC=heroIn+put,extra=0,folded=false;
+          const oppC=oppIn.slice(),stays=opps.map(()=>true);
+          if(play.kind!=='check')opps.forEach((o,i)=>{
+            // Players who already put in the bet you call stay; all-in players stay; the rest answer the bet.
+            const answers=play.kind==='call'?play.answering.includes(o):o.stack>0;
+            if(!answers)return;
+            if(o.pct[hands[i]]>=play.cut)oppC[i]+=Math.min(o.stack,Math.max(0,play.to-o.bet));else stays[i]=false;
           });
-          v=!group.length?pot:share(group)*(pot+put+added)-put;
+          // The next card's betting, when you and someone still in both have chips behind.
+          const heroLeft=total-play.to;
+          if(nextStreet&&heroLeft>0){
+            let bettor=-1,best=-1;
+            opps.forEach((o,i)=>{
+              if(!stays[i]||!o.thr||o.stack-(oppC[i]-oppIn[i])<=0)return;
+              const r=A.evaluate([...o.list[hands[i]].cards,...board,next]);
+              if((r>=o.thr[next]||bluffs[i])&&r>best){best=r;bettor=i;}
+            });
+            if(bettor>=0){
+              const o=opps[bettor],potNow=heroC+oppC.reduce((a,b)=>a+b,0)+deadChips.reduce((a,b)=>a+b,0);
+              const size=Math.min(Math.round(potNow*2/3),heroLeft,o.stack-(oppC[bettor]-oppIn[bettor]));
+              if(size>0){
+                if(o.eqBet[next]>=size/(potNow+2*size)){
+                  heroC+=size;extra=size;oppC[bettor]+=size;
+                  // Anyone else still in calls with the top of their range on that card, or folds.
+                  opps.forEach((x,i)=>{if(i===bettor||!stays[i]||!x.thr||x.stack-(oppC[i]-oppIn[i])<=0)return;
+                    if(A.evaluate([...x.list[hands[i]].cards,...board,next])>=x.thr[next])oppC[i]+=Math.min(size,x.stack-(oppC[i]-oppIn[i]));else stays[i]=false;});
+                }else folded=true;
+              }
+            }
+          }
+          v=folded?-put:winnings(heroC,me,oppC,stays,score)-put-extra;
         }
         sums[j]+=v;squares[j]+=v*v;
       });
@@ -145,6 +212,6 @@
         grid:gridOf(o.r.items,state.board)})),
       choices:plays.map(x=>({kind:x.kind,amount:x.kind==='fold'||x.kind==='check'||x.kind==='call'?0:chip(x.to),frequency:x===best?1:0,ev:chip(x.ev)}))};
   }
-  const api={advise,percentiles};
+  const api={advise,percentiles,settle};
   if(typeof module!=='undefined')module.exports=api;else root.AtlasMultiway=api;
 })(globalThis);

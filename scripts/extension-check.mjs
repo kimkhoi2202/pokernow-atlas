@@ -9,7 +9,7 @@
  * - Exercises real content-script injection, the service worker recorder, the offscreen WASM solver,
  *   IndexedDB and the chrome-extension:// hand journal.
  *   node scripts/extension-check.mjs [--capture DIR] */
-import {launch,sleep,findChrome} from './cdp.mjs';
+import {launch,sleep,findChrome,Page} from './cdp.mjs';
 import {execFileSync} from 'node:child_process';
 import {mkdtemp,cp,rm,readFile,writeFile,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -94,7 +94,7 @@ try{
   check('HUD hand row opens the journal deep-linked to that hand',!!review&&/[?&]hand=/.test(review.url),review?.url);
   // Inspect the journal page that the extension opened.
   const {sessionId}=await browser.conn.send('Target.attachToTarget',{targetId:review.targetId,flatten:true});
-  const {Page}=await import('./cdp.mjs');const j=new Page(browser.conn,sessionId,review.targetId);await j.send('Page.enable');await j.send('Runtime.enable');
+  const j=new Page(browser.conn,sessionId,review.targetId);await j.send('Page.enable');await j.send('Runtime.enable');
   await j.viewport(1440,900);
   await j.waitFor(`document.getElementById('list')?.getAttribute('aria-busy')==='false'&&!!document.querySelector('.hand-title')`,{timeout:30000});
   const opened=await j.eval(`document.querySelector('.hand-title .hn').textContent.replace(/\\D/g,'')`);
@@ -113,8 +113,31 @@ try{
   const live=stored.filter(a=>a.method==='solver'&&a.solvedAt&&a.solvedAt<openedAt);
   check('Live solver result was recorded with the captured decision and shows in the journal',live.length>0&&saved.some(s=>/Complex|Matches Atlas|In Atlas’s mix|Differs from Atlas/.test(s))&&/Bet|Check|All-in|Call|Raise|Fold/.test(shown),{saved,shown,stored,openedAt});
   await shot(j,'Extension 6 journal recorded hand','Real extension journal (chrome-extension:// page in the isolated test profile): hand #8 with the live solve recorded at the decision.');
-  await j.viewport(390,844);await sleep(500);await shot(j,'Extension 7 journal mobile','Real extension journal at 390×844.');
-  await p.viewport(390,844);await sleep(1500);await shot(p,'Extension 8 HUD mobile','Real extension HUD at 390×844: one-line ticker above the table.');
+  // The card's All settings link opens the journal's Settings page, where everything that left the card now lives.
+  await hudClick(p,'.tab[data-tray="settings"]');
+  const known=new Set((await browser.conn.send('Target.getTargets')).targetInfos.map(t=>t.targetId));
+  await hudClick(p,'[data-act="all-settings"]');
+  let set=null;for(let i=0;i<40&&!set;i++){const {targetInfos}=await browser.conn.send('Target.getTargets');set=targetInfos.find(t=>!known.has(t.targetId)&&t.type==='page'&&t.url.includes('/review.html'));if(!set)await sleep(250);}
+  check('All settings on the card opens the journal on its Settings page',!!set&&/[?&]view=settings/.test(set.url),set?.url);
+  const st=new Page(browser.conn,(await browser.conn.send('Target.attachToTarget',{targetId:set.targetId,flatten:true})).sessionId,set.targetId);await st.send('Page.enable');await st.send('Runtime.enable');
+  await st.viewport(1440,900);
+  await st.waitFor(`!!document.querySelector('.set-page')&&!/Checking/.test(document.getElementById('settings').textContent)`,{timeout:30000});
+  const info=await st.eval(`({heads:[...document.querySelectorAll('.set-intro h2')].map(h=>h.textContent).join('|'),about:document.getElementById('set-about').closest('.set').textContent,helper:document.getElementById('set-helper').closest('.set').querySelector('.status-line').textContent,errors:document.getElementById('set-errors').closest('.set').querySelector('.status-line').textContent,version:chrome.runtime.getManifest().version,selects:document.querySelectorAll('select').length})`);
+  check('The Settings page shows the installed version, the Mac helper and the error log, with no native dropdown',info.heads==='Backup|Display|Mac helper|Speed|Recorded equity|Table data|Error log|Stat definitions|About'&&info.about.includes('Version '+info.version)&&/Not installed|Connected|Update available|Needs attention/.test(info.helper)&&/in the last day/.test(info.errors)&&!info.selects,info);
+  // The decisions the card faced in this run were timed and saved for the speed log.
+  const timed=await st.eval(`(async()=>((await chrome.storage.local.get('atlas:speed'))['atlas:speed']||[]).map(e=>({street:e.street,hand:e.hand,first:e.firstMs,turn:e.turnMs,method:e.method,where:e.where,table:e.fromTable})))()`);
+  const played=timed.filter(e=>Number.isFinite(e.first));
+  check('The card timed its decisions for the speed log, and Settings sums them up',played.length>=2&&played.every(e=>e.first<=e.turn&&e.method)&&(await st.eval(`document.querySelectorAll('.speed tbody tr').length`))>0,timed);
+  for(const e of played)note(`Seconds from your turn to the play, ${e.street.toLowerCase()} (real extension, hand #${e.hand})`,`${(e.first/1000).toFixed(1)} (${[e.method,e.where].filter(Boolean).join(', ')})`);
+  await shot(st,'Extension 7 journal settings','Real extension: the journal’s Settings page (chrome-extension://), opened from the card’s All settings link.');
+  // Chrome's Options for Atlas (right-click the toolbar icon) opens the same page.
+  const known2=new Set((await browser.conn.send('Target.getTargets')).targetInfos.map(t=>t.targetId));
+  await st.eval(`chrome.runtime.openOptionsPage()`);
+  let options=null;for(let i=0;i<40&&!options;i++){const {targetInfos}=await browser.conn.send('Target.getTargets');options=targetInfos.find(t=>!known2.has(t.targetId)&&t.type==='page'&&t.url.includes('/review.html'));if(!options)await sleep(250);}
+  check('Chrome’s Options for Atlas opens the Settings page',!!options&&/review\.html\?view=settings(&|$)/.test(options.url),options?.url);
+  check('No errors on the Settings page',!st.errors.length,st.errors.slice(0,3));
+  await j.viewport(390,844);await sleep(500);await shot(j,'Extension 8 journal mobile','Real extension journal at 390×844.');
+  await p.viewport(390,844);await sleep(1500);await shot(p,'Extension 9 HUD mobile','Real extension HUD at 390×844: one-line ticker above the table.');
   const warned=p.logs.filter(l=>/^warning: Atlas/.test(l));
   check('No errors or Atlas warnings on the game page',!p.errors.length&&!warned.length,[...p.errors,...warned].slice(0,3));check('No errors on the journal page',!j.errors.length,j.errors.slice(0,3));
   // A game opened from the create-game page, with no page load in between.

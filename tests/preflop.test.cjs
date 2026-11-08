@@ -209,3 +209,34 @@ test('opens shrink with the stack, and every chart answer carries its grid',()=>
   const facing=P.advise(table(SIX,'g',['9s','8s'],{b:50,s:0,g:20},{folded:['u','h','c','s']}),log(SIX,'b',[...BLINDS,...EARLY,['b','raises to 50'],['s','folds']]));
   assert.equal(facing.grid.actions.map(a=>a.kind).join(),'raise,call,fold');
 });
+
+/* November 8, 2026: 77 in the small blind with 960 chips (9.6 big blinds); the cutoff goes all-in for 270, the button
+   calls, the big blind is still to act. Atlas used to compare calling with folding against the shover alone. */
+const SEVEN=[{id:'bt',name:'Button',stack:1540},{id:'sb',name:'Small',stack:960},{id:'bb',name:'Big',stack:1605},{id:'u1',name:'U1',stack:1450},{id:'u2',name:'U2',stack:1710},{id:'hj',name:'HJ',stack:465},{id:'co',name:'Short',stack:270}];
+const ISO=[['sb','posts a small blind of 50'],['bb','posts a big blind of 100'],['u1','folds'],['u2','folds'],['hj','folds'],['co','raises to 270 and go all in'],['bt','calls 270']];
+const isoSpot=cards=>P.advise(table(SEVEN,'sb',cards,{sb:50,bb:100,co:270,bt:270},{folded:['u1','u2','hj']}),log(SEVEN,'bt',ISO));
+test('facing a short all-in that others are in: all-in to get heads-up with the short stack, call or fold',()=>{
+  const sevens=isoSpot(['7d','7c']);
+  assert.equal(sevens.chart,'Facing a short all-in: fold, call or all-in');
+  assert.equal(top(sevens).kind,'allin');assert.equal(chips(top(sevens)),960);
+  assert.match(sevens.why,/All-in wins the most on average: all-in \+[\d.]+ big blinds, call [+−][\d.]+ big blinds, fold 0\./);
+  assert.match(sevens.why,/the caller and the player still to act fold \d+% of the time/);
+  assert.equal(top(isoSpot(['As','Ad'])).kind,'allin');
+  assert.equal(top(isoSpot(['7s','2d'])).kind,'fold');
+  // The same seed gives the same answer.
+  assert.deepEqual(isoSpot(['7d','7c']).choices,sevens.choices);
+  // Nobody else in it and nobody behind (you are the big blind, the others folded): calling or folding, as before.
+  const alone=P.advise(table(SEVEN,'bb',['7d','7c'],{sb:50,bb:100,co:270},{folded:['u1','u2','hj','bt','sb']}),log(SEVEN,'bt',[...ISO.slice(0,6),['bt','folds'],['sb','folds']]));
+  assert.match(alone.chart,/^Shove-or-fold equilibrium/);assert.equal(top(alone).kind,'call');
+});
+test('a short all-in reads as a shove, and a call of it as a matter of price',()=>{
+  const H=require('../extension/history-core.js');
+  const parsed=H.parse({origin:'',gameId:'',entries:log(SEVEN,'bt',[...ISO,['sb','calls 270'],['bb','calls 270']]),heroId:'sb'}).find(h=>h.number===5);
+  const shove=P.lineRange(parsed,'co'),button=P.lineRange(parsed,'bt'),big=P.lineRange(parsed,'bb');
+  assert.equal(shove.label,'CO all-in for 2.7 big blinds');assert(shove.width>.3&&shove.width<.45,shove.width);
+  assert.equal(button.label,'call against a 2.7-big-blind all-in');assert(button.width>.5&&button.width<.65,button.width);
+  assert(big.width>.9,'the big blind closes the action at the best price');
+  // A normal open is still an open.
+  const opened=H.parse({origin:'',gameId:'',entries:log(SEVEN,'bt',[ISO[0],ISO[1],['u1','folds'],['u2','folds'],['hj','folds'],['co','raises to 250'],['bt','calls 250']]),heroId:'sb'}).find(h=>h.number===5);
+  assert.match(P.lineRange(opened,'co').label,/open/);
+});

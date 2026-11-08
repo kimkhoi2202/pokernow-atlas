@@ -7,11 +7,11 @@
     <div class="mast-tools">
       <span class="sync-note" id="sync-text" hidden></span>
       <button class="switch" id="shield" type="button" role="switch" aria-checked="true" title="Keep later actions and results hidden until you step to them"><span>Hide results</span><span class="track" aria-hidden="true"></span></button>
-      <button class="btn quiet" id="open-archive" type="button" aria-haspopup="dialog" aria-controls="archive"><span class="dot" id="sync-dot" aria-hidden="true"></span><span>Archive</span></button>
+      <a class="btn quiet" id="open-settings" href="review.html?view=settings"><span class="dot" id="sync-dot" aria-hidden="true"></span><span>Settings</span></a>
     </div>
   </header>
   <div class="banner" id="banner" role="alert" hidden></div>
-  <div class="workspace">
+  <div class="workspace" id="workspace">
     <aside class="index" id="index" aria-labelledby="index-title">
       <div class="index-head">
         <h1 id="index-title">Hands <span class="count" id="count"></span></h1>
@@ -22,8 +22,9 @@
     </aside>
     <main class="hand" id="hand" tabindex="-1"></main>
   </div>
+  <main class="settings" id="settings" tabindex="-1" aria-labelledby="settings-title" hidden></main>
 </div>
-<dialog class="dialog" id="archive" aria-labelledby="archive-title"></dialog>
 <p class="sr" id="live" role="status" aria-live="polite"></p>
 <input type="file" id="connection-file" accept=".json,application/json" hidden>
-<script src="engine.js"></script><script src="history-core.js"></script><script src="decision-core.js"></script><script src="ui-core.js"></script><script src="review.js"></script></body></html>
+<input type="file" id="log-file" accept=".csv,.json,text/csv,application/json" hidden>
+<script src="engine.js"></script><script src="error-log.js"></script><script src="history-core.js"></script><script src="decision-core.js"></script><script src="ui-core.js"></script><script src="review.js"></script></body></html>

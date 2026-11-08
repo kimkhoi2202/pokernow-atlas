@@ -14,6 +14,7 @@
   const D=typeof module!=='undefined'?require('./preflop-data.js'):root.AtlasPreflopData;
   const H=typeof module!=='undefined'?require('./history-core.js'):root.AtlasHistory;
   const PF=typeof module!=='undefined'?require('./pushfold-data.js'):root.AtlasPushFold;
+  const E=typeof module!=='undefined'?require('./engine.js'):root.PokerAtlas;
   const R='AKQJT98765432',chip=n=>Math.round(n*100);
   const index=new Map(D.classes.map((c,i)=>[c,i]));
 
@@ -120,6 +121,69 @@
   const pushFold=s=>D.pushFold.reduce((best,l)=>Math.abs(l.s-s)<Math.abs(best.s-s)?l:best);
   const level=(code,cls)=>(code.charCodeAt(index.get(cls))-48)*.025;
 
+  /* ---------- Facing a short stack's all-in with others in the hand ---------- */
+  /* When your stack covers a short stack's all-in and someone has called it or is still to act: fold, call, or go
+     all-in yourself so the others fold and you play the short stack heads-up for what is already in. Each choice is
+     valued by dealing the short stack a hand from their shoving range, each caller one from the range that calls such
+     a shove, and everyone still to act a hand from all hands (they call when it is in the calling range for their
+     price); then the board; each pot goes to the best hand among the players in it, the chips of those who folded are
+     dead. Later betting between players with chips left is left out: with someone all-in it is usually checked down. */
+  function comboList(shares,hole){
+    const S='cdhs',out=[];
+    D.classes.forEach((c,i)=>{const f=shares?shares[i]:1;if(!(f>0))return;
+      for(let x=0;x<4;x++)for(let y=0;y<4;y++){
+        if(c[0]===c[1]?y<=x:c[2]==='s'?x!==y:x===y)continue;
+        const cards=[c[0]+S[x],c[1]+S[y]];if(cards.some(card=>hole.includes(card)))continue;
+        out.push({cards:cards.map(E.card),cls:i,weight:f});
+      }});
+    let t=0;for(const x of out)x.cum=t+=x.weight;return out;
+  }
+  function isolation({hole,shove,callers,behind,heroBet,heroTotal,bb,pot,iterations=4000,seed=4321}){
+    let s=seed>>>0||1;const rand=()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return (s>>>0)/4294967296;};
+    const pick=list=>{const z=rand()*list.at(-1).cum;let lo=0,hi=list.length-1;while(lo<hi){const m=(lo+hi)>>1;if(list[m].cum>=z)hi=m;else lo=m+1;}return list[lo];};
+    const callShares=depth=>D.classes.map(c=>level(pushFold(depth).call,c));
+    const shoverList=comboList(shove.shares,hole),anyHand=comboList(null,hole),me=hole.map(E.card);
+    const callerList=callers.map(c=>comboList(callShares(c.priorDepth),hole));
+    // Prices: calling the all-in, or your all-in. The big blind closes at the best price; anyone else has players behind.
+    const cheap=behind.map(p=>callShares(p.bb?shove.amount/bb:2*shove.amount/bb)),dear=behind.map(p=>callShares(p.bb?heroTotal/bb:2*heroTotal/bb));
+    const vsShove=callers.map(()=>callShares(2*heroTotal/bb));
+    const dead=Math.max(0,pot-shove.amount-callers.reduce((n,c)=>n+c.bet,0)-heroBet-behind.reduce((n,p)=>n+p.bet,0));
+    const settle=(players,heroIn,heroScore)=>{
+      // players: {in:chips put in, stays, score}; dead money joins the main pot.
+      const levels=[...new Set([heroIn,...players.filter(p=>p.stays).map(p=>p.in)])].sort((a,b)=>a-b);let prev=0,won=0;
+      for(const L of levels){
+        let amount=Math.min(heroIn,L)-prev+(prev===0?dead:0);for(const p of players)amount+=Math.max(0,Math.min(p.in,L)-prev);
+        if(L===levels.at(-1))for(const p of players)amount+=Math.max(0,p.in-L);
+        if(heroIn>=L){let tied=1,lost=false;for(const p of players){if(!p.stays||p.in<L)continue;if(p.score>heroScore){lost=true;break;}if(p.score===heroScore)tied++;}if(!lost)won+=amount/tied;}
+        prev=L;
+      }
+      return won;
+    };
+    let call=0,jam=0,callSq=0,jamSq=0,done=0,callShare=0,cleared=0;
+    for(let t=0;t<iterations;t++){
+      const taken=new Set(me),deal=list=>{for(let k=0;k<40;k++){const x=pick(list);if(!x.cards.some(c=>taken.has(c))){x.cards.forEach(c=>taken.add(c));return x;}}return null;};
+      const sh=deal(shoverList),cs=callerList.map(deal),bs=behind.map(()=>deal(anyHand));
+      if(!sh||cs.some(x=>!x)||bs.some(x=>!x))continue;
+      const board=[];while(board.length<5){const c=Math.floor(rand()*52);if(!taken.has(c)){taken.add(c);board.push(c);}}
+      const score=x=>E.evaluate([...x.cards,...board]),hero=E.evaluate([...me,...board]);
+      const sS=score(sh),cS=cs.map(score),bS=bs.map(score);
+      // You call: everyone still to act calls the all-in with their cheap calling range, or folds.
+      const r1=bs.map((x,i)=>rand()<cheap[i][x.cls]);
+      const w1=settle([{in:shove.amount,stays:true,score:sS},...cs.map((x,i)=>({in:callers[i].bet,stays:true,score:cS[i]})),...bs.map((x,i)=>({in:r1[i]?Math.min(behind[i].total,shove.amount):behind[i].bet,stays:r1[i],score:bS[i]}))],shove.amount,hero);
+      const v1=w1-(shove.amount-heroBet);
+      // You go all-in: callers and players still to act call it with a tighter range, or fold what they put in.
+      const r2c=cs.map((x,i)=>rand()<vsShove[i][x.cls]),r2b=bs.map((x,i)=>rand()<dear[i][x.cls]);
+      const w2=settle([{in:shove.amount,stays:true,score:sS},...cs.map((x,i)=>({in:r2c[i]?Math.min(callers[i].total,heroTotal):callers[i].bet,stays:r2c[i],score:cS[i]})),...bs.map((x,i)=>({in:r2b[i]?Math.min(behind[i].total,heroTotal):behind[i].bet,stays:r2b[i],score:bS[i]}))],heroTotal,hero);
+      const v2=w2-(heroTotal-heroBet);
+      call+=v1;callSq+=v1*v1;jam+=v2;jamSq+=v2*v2;done++;
+      if(!r2c.some(Boolean)&&!r2b.some(Boolean))cleared++;
+      const best=Math.max(sS,...cS,...bS.filter((_,i)=>r1[i]));callShare+=hero>best?1:hero===best?.5:0;
+    }
+    if(done<iterations/4)return null;
+    const mean=x=>x/done,se=(sum,sq)=>Math.sqrt(Math.max(0,sq/done-(sum/done)**2)/done);
+    return {call:mean(call),jam:mean(jam),callSE:se(call,callSq),jamSE:se(jam,jamSq),callEquity:mean(callShare),cleared:mean(cleared)};
+  }
+
   /* ---------- The spot, from the public log ---------- */
   function scene(state,entries){
     const parsed=H.parse({origin:'',gameId:'',entries,heroId:state.hero.id}).find(h=>h.number===state.handNumber);
@@ -192,6 +256,27 @@
       if(n===2)[range,source]=k===1?[[...index.keys()].filter(c=>level(pushFold(20).push,c)>=.5).join(','),'the 20-big-blind shoving range (deeper shoves are usually tighter)']:k===2?[HU.threeBet,'the heads-up 3-bet range']:[HU.vs3betAllin,'the heads-up 4-bet range'];
       else if(k===1){
         const shoveBB=(raises[0].amount||0)/bb,shares=shoveBB<=15.25&&!sc.limpers.length?pushShares(sc.pos(shover),Math.min(effBB,shoveBB)):null;
+        // Your stack covers the all-in and others are in it or still to come: fold, call, or your own all-in.
+        const acts=sc.parsed.actions.filter(a=>a.street==='preflop'),gone=new Set(acts.filter(a=>a.kind==='folds').map(a=>a.playerId));
+        const live=id=>state.players.find(p=>p.id===id),after=sc.order.slice(sc.order.indexOf(sc.hero)+1).filter(p=>!gone.has(p.id)&&p!==shover);
+        const calledIt=acts.slice(acts.indexOf(raises[0])+1).filter(a=>a.kind==='calls'&&a.playerId!==sc.hero.id).map(a=>a.playerId);
+        const shoveAt=raises[0].amount||0,heroBet=state.hero.bet||0;
+        if(shares&&heroTotal>shoveAt+.011&&(calledIt.length||after.length)){
+          const callers=calledIt.map(id=>({bet:live(id)?.bet??shoveAt,total:(live(id)?.stack||0)+(live(id)?.bet||0),priorDepth:2*shoveBB}));
+          const behind=after.map(p=>({bet:live(p.id)?.bet||0,total:(live(p.id)?.stack||0)+(live(p.id)?.bet||0),bb:sc.name(p)==='BB'}));
+          const iso=isolation({hole,shove:{amount:shoveAt,shares},callers,behind,heroBet,heroTotal,bb,pot});
+          if(iso){
+            const need=toCall/(pot+toCall),plays=[{a:fold,ev:0,se:0},{a:call,ev:iso.call,se:iso.callSE},{a:allin,ev:iso.jam,se:iso.jamSE}];
+            // Plays within two standard errors of the best are a tie, and a tie goes to the one that risks fewer chips.
+            const top=plays.reduce((x,y)=>y.ev>x.ev?y:x),pick=plays.find(p=>p===top||top.ev-p.ev<2*Math.hypot(top.se,p.se));
+            const others=[calledIt.length?`${calledIt.length===1?'the caller':'the callers'}`:'',after.length?`${after.length===1?'the player':'the players'} still to act`:''].filter(Boolean).join(' and ');
+            const word=x=>(x>=0?'+':'−')+Math.abs(Math.round(x/bb*10)/10)+' big blinds';
+            return {...out('Facing a short all-in: fold, call or all-in',pick.a,
+              `${pick.a.kind==='allin'?'All-in':pick.a.kind==='call'?'Calling':'Folding'} wins the most on average: all-in ${word(iso.jam)}, call ${word(iso.call)}, fold 0. Your all-in makes ${others} fold ${pct(iso.cleared)} of the time, leaving ${cls} against the short stack's shoving range; calling lets more players in, where ${cls} wins ${pct(iso.callEquity)}.`,
+              {equity:iso.callEquity,needed:need,range:rangeOf('the shoving range',shares)}),
+              choices:[{kind:pick.a.kind,amount:pick.a.kind==='allin'?chip(heroTotal):0,frequency:1,ev:chip(pick.ev)}]};
+          }
+        }
         if(shares){
           const e=equityVsShares(hole,shares),need=toCall/(pot+toCall),round=Math.round(Math.min(15,Math.max(4,Math.min(effBB,shoveBB)))*2)/2;
           return out(`Shove-or-fold equilibrium, ${round} big blinds`,e>=need?call:fold,
@@ -334,6 +419,22 @@
     const pos=s.name(me),at=a=>acts.indexOf(a);
     const out=(set,label,exclude=null)=>({classes:set,width:share(set),label,exclude});
     const r=t=>R_(t);
+    /* A short stack's all-in (15 big blinds or fewer) is a shove, not an open: its range is the shove-or-fold
+       equilibrium for that seat and depth, much wider than an opening chart. Calling one is a matter of price, so a
+       caller holds the equilibrium calling range at that depth, again much wider than a call against an open. */
+    const bbAmount=parsed.actions.find(a=>a.kind==='posts a big blind of')?.amount||0;
+    const shortShove=a=>!!a&&a.kind==='raises to'&&/all in/i.test(a.msg||'')&&bbAmount>0&&a.amount/bbAmount<=15.25;
+    const setOf=shares=>new Set(D.classes.filter((c,i)=>shares[i]>=.5));
+    if(k===1&&!reRaised&&shortShove(last)&&raises[0]===last){
+      const depth=last.amount/bbAmount,shares=s.n===2?D.classes.map(c=>level(pushFold(depth).push,c)):pushShares(s.behind(me),depth);
+      if(shares)return out(setOf(shares),`${pos} all-in for ${Math.round(depth*10)/10} big blinds`);
+    }
+    if(!last&&shortShove(raises[0])&&raises.length===1){
+      // The big blind closes the action at the best price; anyone else calls with players still behind, so tighter
+      // (the equilibrium calling range at twice the depth).
+      const depth=raises[0].amount/bbAmount,priced=pos==='BB'||s.n===2?depth:depth*2;
+      return out(setOf(D.classes.map(c=>level(pushFold(priced).call,c))),`call against a ${Math.round(depth*10)/10}-big-blind all-in`);
+    }
     if(s.n===2){
       const bb=parsed.actions.find(a=>a.kind==='posts a big blind of')?.amount||1;
       if(k===1)return reRaised?out(r(HU.vs3betCall),'small-blind open, then called a 3-bet',r(HU.vs3betAllin)):out(r(HU.open),'small-blind open');

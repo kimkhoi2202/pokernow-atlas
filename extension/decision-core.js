@@ -21,6 +21,20 @@
   /* How often a player who follows the charts enters the pot (VPIP) and raises first or re-raises (PFR), by the
    * number of players dealt in. A player's ratio to these says how much wider or tighter than the charts they play. */
   const EXPECTED={vpip:[0,0,.72,.42,.33,.28,.25,.23,.21,.19,.18],pfr:[0,0,.45,.32,.26,.22,.2,.18,.17,.15,.14]};
+  // The board's own made-hand category (a pair, two pair, trips on board, or a five-card board's hand).
+  function boardRank(board){
+    if(board.length>=5)return A.category(A.evaluate(board.slice(0,5).map(A.card)));
+    const counts=Object.values(board.reduce((m,c)=>(m[c[0]]=(m[c[0]]||0)+1,m),{})).sort((a,b)=>b-a);
+    return counts[0]>=4?7:counts[0]===3?3:counts[0]===2&&counts[1]===2?2:counts[0]===2?1:0;
+  }
+  // A bet or raise is into a dry side pot when someone went all-in earlier in the hand and no bet or raise has been
+  // made since (the calls of that all-in close its street).
+  function drySidePot(actions,bet){
+    const i=actions.indexOf(bet);if(i<0)return false;
+    const allin=actions.slice(0,i).map((a,k)=>({a,k})).filter(({a})=>a.playerId!==bet.playerId&&/all in/i.test(a.msg||'')&&['bets','raises to','calls'].includes(a.kind)).at(-1);
+    if(!allin)return false;
+    return !actions.slice(allin.k+1,i).some(a=>['bets','raises to'].includes(a.kind));
+  }
   function estimatedRange(player,stats,priorActions,dealt=0,parsed=null){
     const n=stats?.hands||0, vpip=A.metric(stats,'vpip'),pfr=A.metric(stats,'pfr');
     const voluntary=priorActions.filter(a=>a.playerId===player.id&&a.street==='preflop'&&['calls','raises to'].includes(a.kind));
@@ -49,15 +63,21 @@
       selected=combos.filter(c=>c.score>=cutoff);
       basis=!voluntary.length?'unopened':n?'history':'prior';
     }
-    // Condition prior streets on visible actions, without reading future cards/reveals.
+    // Condition prior streets on visible actions, without reading future cards/reveals. A hand's strength is what its
+    // own cards add to the board: on K-K-9 every hand already holds the board's pair, so an ace-high is still nothing
+    // and a pocket pair below the kings is one pair, not "two pair".
     const earlier=priorActions.filter(a=>a.playerId===player.id&&a.board.length>=3&&['bets','raises to','calls'].includes(a.kind));
+    const boardCategory=new Map(earlier.map(a=>[a.board.join(''),boardRank(a.board)]));
+    // A bet or raise into an empty side pot (someone all-in, nothing bet since) helps the all-in player whenever it
+    // makes a hand fold, so players rarely do it without a strong hand: weak hands keep 3% of their weight, not 12%.
+    const dry=new Set(earlier.filter(a=>a.kind!=='calls'&&drySidePot(priorActions,a)));
     const items=selected.map(c=>{
       let w=1;
       for(const a of earlier){
         if(c.cards.some(card=>a.board.includes(card)))continue;
-        const category=A.category(A.evaluate([...c.cards,...a.board].map(A.card)));
-        const value=category>=2?1:category===1?.65:.18;
-        w*=a.kind==='calls'?Math.max(.22,value):Math.max(.12,value);
+        const added=A.category(A.evaluate([...c.cards,...a.board].map(A.card)))-boardCategory.get(a.board.join(''));
+        const value=added>=2?1:added===1?.65:.18;
+        w*=a.kind==='calls'?Math.max(.22,value):dry.has(a)?(added>=2?1:added===1?.5:.03):Math.max(.12,value);
       }
       return {cards:c.cards,weight:Math.max(.01,w)};
     });

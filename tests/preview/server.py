@@ -88,7 +88,8 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path == '/extension/review.html':
             html = (project / 'extension/review.html').read_text()
-            runtime = ''.join(f'<script src="{src}"></script>' for src in FIXTURE_RUNTIME)
+            version = json.dumps(json.loads((project / 'extension/manifest.json').read_text())['version'])
+            runtime = f'<script>window.__atlasVersion={version}</script>' + ''.join(f'<script src="{src}"></script>' for src in FIXTURE_RUNTIME)
             assert '<script src="review.js">' in html
             self.send_bytes(html.replace('<script src="review.js">', runtime + '<script src="review.js">').encode(), 'text/html; charset=utf-8')
             return

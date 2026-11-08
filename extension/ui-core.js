@@ -83,7 +83,7 @@
     // against estimated ranges) or 'chart' (preflop).
     return {choices,shown,top,mixed:top.frequency<.9&&shown.length>1,converged:!!result.converged,gapPercent:Number(result.gapPercent),
       iterations:result.iterations,elapsedMs:result.elapsedMs,memory:result.memory,model:result.model,solvedAt:result.solvedAt,
-      method:result.method||'solver',chart:result.chart||'',why:result.why||'',note:result.note||'',equity:result.equity,needed:result.needed,grid:result.grid||null,range:result.range||null,held:held(result.input),near:near(result.input,result.near)};
+      method:result.method||'solver',chart:result.chart||'',why:result.why||'',note:result.note||'',equity:result.equity,needed:result.needed,grid:result.grid||null,range:result.range||null,held:held(result.input),near:near(result.input,result.near),interim:!!result.interim};
   }
   // An answer read from a street already solved, with a size it did not have taken as its closest (helper path_near):
   // which bet was read as which. Amounts are in hundredths of a chip.

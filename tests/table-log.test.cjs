@@ -167,7 +167,7 @@ test('an all-in bigger than the other stack comes back as PokerNow returns it, a
    At every one of your turns the record must say exactly what PokerNow's log says, and with two players left after
    the flop, give the solver the same spot. */
 function rng(seed){let s=seed>>>0;return ()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/4294967296;};}
-function randomHand(seed,{onlyYourTurn=false}={}){
+function randomHand(seed,{onlyYourTurn=false,linger=false}={}){
   const r=rng(seed),n=2+Math.floor(r()*5),ids=['a','b','c','d','e','f'].slice(0,n);
   const players=ids.map((id,i)=>({id,name:'P'+id,seat:[1,3,4,6,8,9][i],stack:[2000,1500,800,3000,1200,2600][(i+seed)%6]}));
   const dealer=ids[Math.floor(r()*n)],hero=ids[Math.floor(r()*n)];
@@ -205,17 +205,26 @@ function randomHand(seed,{onlyYourTurn=false}={}){
         else{const to=r()<.12||minTo>=cap?cap:Math.min(cap,minTo+Math.floor(r()*(cap-minTo)/4));lastRaise=Math.max(lastRaise,to-max);t.act(p.id,max>0?'raises to':'bets',to);max=to;acted=new Set();}
       }
       acted.add(p.id);pending.add(p.id);shown=p.id===hero||/ (bets|raises to) /.test(t.lines[before]||'');
+      // PokerNow keeps marking the player who just acted for a moment after their chips (or fold) land. It is not
+      // anyone's turn: a check moves nothing, so the record can only see it once the mark moves on.
+      // Your own step and any bet or raise are always drawn before anything else happens (a raise over an all-in is
+      // seen before PokerNow returns the part nobody can call).
+      if(linger&&(r()<.5||p.id===hero||/ (bets|raises to) /.test(t.lines[before]||''))){t.turn(p.id);emit('lingering mark');for(const f of frames.slice(-2))f.yourTurn=false;}
     }
     if(live().length<2||street===3)break;
     // An uncalled bet comes back before the next card, as PokerNow does it.
     const bets=live().map(p=>p.bet).sort((x,y)=>y-x),top=live().find(p=>p.bet===bets[0]),second=Math.max(0,...ps.filter(p=>p!==top).map(p=>p.bet));
     if(bets[0]>second){const back=bets[0]-second;top.stack+=back;top.bet=second;t.pot-=back;t.lines.push(`Uncalled bet of ${back} returned to "${top.name} @ ${top.id}"`);}
-    if(shown||r()<.6)emit('end of street');                               // a last call is sometimes seen with the next card
-    t.deal(boards[street],texts[street]);
+    if(shown||r()<.6){emit('end of street');if(linger)for(const f of frames.slice(-2))f.yourTurn=false;}  // a last call is sometimes seen with the next card
+    const marked=t.acting;t.deal(boards[street],texts[street]);
+    // A run-out: with lingering marks, each card is seen on its own with the last player still marked.
+    if(canAct().length<2&&linger){t.turn(marked);emit('run out');for(let s=street+1;s<3;s++){t.deal(boards[s],texts[s]);t.turn(marked);emit('run out');}break;}
     if(canAct().length<2){for(let s=street+1;s<3;s++)t.deal(boards[s],texts[s]);emit('run out');break;}
+    if(linger&&marked){t.turn(marked);emit('new card, old mark');for(const f of frames.slice(-2))f.yourTurn=false;}
     // A new card always changes the page, so each street is seen before anyone acts on it.
     const first=order(street+1).find(p=>!p.folded&&p.stack>0);t.turn(first.id);emit('deal');
   }
+  if(linger){emit('end of hand');for(const f of frames.slice(-2))f.yourTurn=false;}
   return {t,frames,hero,n};
 }
 test('random hands: at each of your turns the record says what PokerNow’s log says',()=>{
@@ -238,6 +247,70 @@ test('random hands: at each of your turns the record says what PokerNow’s log 
     }
   }
   assert(turns>1500&&solves>150,`${turns} turns, ${solves} solver spots`);
+});
+
+/* PokerNow keeps marking the player who just acted for a moment, also when their call closes the betting round and
+   when everyone else is all-in. Read as the turn going round again, that mark wrote checks nobody made: in 13 of the 16
+   hands of the user's game on November 8, 2026, Atlas's record and PokerNow's log first differed at such a check. */
+test('a lingering mark on the player who just acted adds no checks, and an all-in run-out has none',()=>{
+  let hands=0,frames=0;
+  for(let seed=1;seed<=300;seed++){
+    const {t,frames:fs,hero}=randomHand(seed,{linger:true}),log=t.log();
+    const j=T.start(fs[0].frame);assert(j);
+    for(const {frame,lines,yourTurn,half} of fs){
+      T.advance(j,frame);assert.equal(j.ok,true,`seed ${seed}: ${j.why}`);frames++;
+      if(half||!yourTurn)continue;
+      assert.deepEqual(steps(T.entries(j),hero),steps(log.slice(0,lines),hero),`seed ${seed}: at your turn`);
+    }
+    // The last checks before the showdown are never seen by the record (no card or turn comes after them); the log
+    // being further along is not a difference.
+    const whole=T.agrees(log,T.entries(j),hero,5),mine=steps(T.entries(j),hero),truth=steps(log,hero);
+    assert.equal(whole.conflict,'',`seed ${seed}: no difference reported`);
+    assert.deepEqual(mine,truth.slice(0,mine.length),`seed ${seed}: the record is the log so far`);
+    assert(truth.slice(mine.length).every(x=>/ checks /.test(x)),`seed ${seed}: only final checks missing: ${truth.slice(mine.length)}`);
+    hands++;
+  }
+  assert(hands===300&&frames>6000,`${hands} hands, ${frames} frames`);
+  // The 77 hand: an all-in for 270 called three ways, then the big blind bets and is called on the flop and the turn,
+  // with each caller's seat still marked when the next card comes.
+  const four=[{id:'bt',name:'Button',stack:1540},{id:'sb',name:'Small',stack:960},{id:'bb',name:'Big',stack:1605},{id:'co',name:'Short',stack:270}];
+  const t=table({players:four,dealer:'bt',sb:50,bb:100});
+  const j=T.start(t.turn('co').frame());assert(j);
+  const feed=()=>T.advance(j,t.frame());
+  t.act('co','raises to',270).turn('co');feed();t.turn('bt');feed();
+  t.act('bt','calls',270).turn('bt');feed();t.turn('sb');feed();
+  t.act('sb','calls',270).turn('sb');feed();t.turn('bb');feed();
+  t.act('bb','calls',270).turn('bb');feed();
+  t.deal(['9d','Ks','Kh'],'Flop:  [9♦, K♠, K♥]').turn('bb');feed();t.turn('sb');feed();
+  t.act('sb','checks').turn('sb');feed();t.turn('bb');feed();
+  t.act('bb','bets',200).turn('bb');feed();t.turn('bt');feed();
+  t.act('bt','folds').turn('bt');feed();t.turn('sb');feed();
+  t.act('sb','calls',200).turn('sb');feed();
+  t.deal(['5c'],'Turn: 9♦, K♠, K♥ [5♣]').turn('sb');feed();
+  t.act('sb','checks').turn('sb');feed();t.turn('bb');feed();
+  t.act('bb','bets',200).turn('bb');feed();t.turn('sb');feed();
+  t.act('sb','calls',200).turn('sb');feed();
+  t.deal(['2s'],'River: 9♦, K♠, K♥, 5♣ [2♠]').turn('sb');feed();
+  assert.equal(j.ok,true,j.why);
+  assert.deepEqual(steps(T.entries(j),'sb'),steps(t.log(),'sb'));
+  assert(!T.entries(j).some(e=>/"(Big @ bb|Button @ bt)" checks/.test(e.msg)),'no check by a player who already acted');
+});
+
+test('a player PokerNow folds the moment the cards come out is not a difference from the log',()=>{
+  // Seven seats; the first to act had chosen to fold in advance, so Atlas's first look at the hand has them without
+  // cards and the next player marked.
+  const seven=['bt','sb','bb','u1','u2','u3','co'].map(id=>({id,name:id.toUpperCase()}));
+  const t=table({players:seven,dealer:'bt'});
+  t.act('u1','folds');
+  const first=t.turn('u2').frame();first.players=first.players.filter(p=>p.id!=='u1');
+  const j=T.start(first);assert(j,'the record starts');
+  t.act('u2','folds').act('u3','folds').act('co','raises to',60).turn('bt');T.advance(j,t.frame());
+  t.act('bt','folds').act('sb','folds').turn('bb');T.advance(j,t.frame());
+  const log=t.log(),check=T.agrees(log,T.entries(j),'bb',5);
+  assert.equal(check.conflict,'');assert.equal(check.agrees,true);
+  // A missing player who did anything but fold first is still a difference.
+  const called=log.map(e=>/"U1 @ u1" folds/.test(e.msg)?{...e,msg:'"U1 @ u1" calls 20'}:e);
+  assert.equal(T.agrees(called,T.entries(j),'bb',5).conflict,'roster');
 });
 
 test('live advice from the table’s record: no wait for the log, no extra request, and the log decides when it differs',async()=>{

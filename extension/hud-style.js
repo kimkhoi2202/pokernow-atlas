@@ -74,14 +74,11 @@ ul,ol{padding:0;list-style:none}
 .panel[data-tray]{--w:24em}
 .atlas[data-docked] .panel{width:var(--dw,20em);transform-origin:top right}
 .atlas[data-layout=narrow] .panel{width:min(36em,calc(100vw - 12px))}
-.atlas[data-dragging] .panel{opacity:.94}
-.atlas[data-dragging] .ctx{cursor:grabbing}
 
 /* Header: context (also the drag handle on wide windows), your cards, window controls. The handle has no hover
    fill, so it never reads as a button; the grab cursor alone says it can be dragged. */
 .bar{display:flex;align-items:center;gap:.5em;min-height:2.75em;padding:.3em .3em .3em .9em}
 .ctx{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;align-content:center;gap:0 .6em;min-height:max(24px,2em);padding:0;border:0;border-radius:.4em;background:none;color:var(--ink-3);font:500 .8125em/1.3 var(--sans);text-align:left}
-div.ctx{cursor:grab;touch-action:none}
 .ctx b{font-weight:650;color:var(--ink)}
 .hole{flex:none;font:650 .9375em/1 var(--sans)}
 .ib{flex:none;display:grid;place-items:center;width:max(26px,2.15em);height:max(26px,2.15em);padding:0;border:0;border-radius:.5em;background:transparent;color:var(--ink-3)}
@@ -215,6 +212,8 @@ div.ctx{cursor:grab;touch-action:none}
 .field small{font-size:.8125em;line-height:1.4;color:var(--ink-3)}
 .field input[type=text],.field input[type=number],.field textarea,.field select{width:100%;min-height:max(28px,2.35em);padding:.35em .55em;border:1px solid var(--line);border-radius:.45em;background:var(--field);color:var(--ink);font:450 .875em/1.35 var(--sans)}
 .field textarea{min-height:max(28px,2.35em);field-sizing:content;resize:none}
+/* A field shows focus on its own border, with no gap, whether you click or tab into it. */
+.field input:focus-visible,.field textarea:focus-visible{outline:none;border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}
 .field ::placeholder{color:var(--ink-3);opacity:1}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6em}
 .seg{display:flex;flex-wrap:wrap;gap:2px;padding:2px;border-radius:.55em;background:var(--selected)}

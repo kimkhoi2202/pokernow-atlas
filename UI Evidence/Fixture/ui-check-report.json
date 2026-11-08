@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-11-08T02:15:00.503Z",
+  "generatedAt": "2026-11-08T13:53:02.850Z",
   "surface": "Local fixture (tests/preview) in a throwaway headless Chrome for Testing profile. Not the installed extension; cloud transport is simulated.",
   "chrome": "/Users/khoilam/.cache/puppeteer/chrome/mac_arm-151.0.7922.47/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-  "durationSeconds": 395,
-  "passed": 721,
+  "durationSeconds": 394,
+  "passed": 760,
   "failed": 0,
   "results": [
     {
@@ -102,7 +102,7 @@
         "x": 1139,
         "y": 289,
         "w": 280,
-        "h": 241
+        "h": 258
       }
     },
     {
@@ -115,7 +115,7 @@
           "x": 1139,
           "y": 289,
           "w": 280,
-          "h": 241
+          "h": 258
         }
       }
     },
@@ -167,7 +167,7 @@
           "x": 1139,
           "y": 289,
           "w": 280,
-          "h": 241
+          "h": 258
         },
         "betAgain": {
           "x": 1139,
@@ -3910,23 +3910,23 @@
       "name": "When the table is ahead of the log, advice starts from the table instead of waiting",
       "ok": true,
       "detail": {
-        "ahead": "Call 30",
-        "seconds": 2.31,
-        "text": "Call 30Simple. Equity 41% against the estimated range; calling needs 30%."
+        "ahead": "Fold",
+        "seconds": 1.795,
+        "text": "FoldSimple. Equity 28% against the estimated range is below the 30% a call needs."
       }
     },
     {
       "name": "Seconds from the bet appearing to advice (table ahead of the log)",
       "ok": true,
       "info": true,
-      "detail": "2.3"
+      "detail": "1.8"
     },
     {
       "name": "When PokerNow refuses the hand log, advice comes from the table’s own record of the hand",
       "ok": true,
       "detail": {
         "refused": "Raise to 50",
-        "refusedSeconds": 1.106,
+        "refusedSeconds": 1.742,
         "text": "Raise to 50Chart. Q5s is in the small blind's opening range (71% of hands)."
       }
     },
@@ -3934,7 +3934,7 @@
       "name": "Seconds from the deal to advice while PokerNow refuses the log",
       "ok": true,
       "info": true,
-      "detail": "1.1"
+      "detail": "1.7"
     },
     {
       "name": "River verdict",
@@ -3952,6 +3952,79 @@
         ],
         "review": ""
       }
+    },
+    {
+      "name": "Each decision is timed for the speed log: the river got its play within the turn, with how it was made",
+      "ok": true,
+      "detail": [
+        {
+          "street": "Flop",
+          "hand": 12,
+          "first": 1601,
+          "firstWas": "",
+          "exact": 1601,
+          "turn": 1796,
+          "method": "Simple",
+          "table": false
+        },
+        {
+          "street": "Preflop",
+          "hand": 14,
+          "first": 155,
+          "firstWas": "",
+          "exact": 155,
+          "turn": 1742,
+          "method": "Chart",
+          "table": true
+        },
+        {
+          "street": "River",
+          "hand": 8,
+          "first": 1108,
+          "firstWas": "",
+          "exact": 1108,
+          "turn": 1286,
+          "method": "Complex",
+          "table": false
+        }
+      ]
+    },
+    {
+      "name": "Seconds from your turn showing to Atlas’s play, river (fixture)",
+      "ok": true,
+      "info": true,
+      "detail": "1.1"
+    },
+    {
+      "name": "A table still being drawn when your turn shows is one timed decision, from your seat being marked, with the change counted",
+      "ok": true,
+      "detail": {
+        "drawn": [
+          {
+            "street": "Turn",
+            "hand": 7,
+            "first": 1959,
+            "turn": 2668,
+            "seen": 141,
+            "changes": 1,
+            "settled": 444,
+            "moved": null
+          }
+        ],
+        "drawnPlay": "Check"
+      }
+    },
+    {
+      "name": "Two-step table: seconds from your seat being marked to Atlas reading it, to the last change, and to the play (fixture)",
+      "ok": true,
+      "info": true,
+      "detail": "0.14 / 0.44 / 1.96"
+    },
+    {
+      "name": "Its speed line",
+      "ok": true,
+      "info": true,
+      "detail": "Turn, hand #7: Simple guide in 2.0 s, no exact play before your turn ended (Simple, from PokerNow’s log; seen at 0.1 s, the table changed once until 0.4 s)"
     },
     {
       "name": "Your turn starting keeps betting buttons and hero cards clickable",
@@ -3977,25 +4050,7 @@
       }
     },
     {
-      "name": "Dragging the HUD header moves and pins the card",
-      "ok": true,
-      "detail": {
-        "before": {
-          "x": 1139,
-          "y": 289,
-          "w": 280,
-          "h": 225
-        },
-        "after": {
-          "x": 819,
-          "y": 369,
-          "w": 280,
-          "h": 225
-        }
-      }
-    },
-    {
-      "name": "Auto placement returns the card to the Atlas button",
+      "name": "Dragging the header leaves the card where it is, growing out of the Atlas button",
       "ok": true,
       "detail": {
         "before": {
@@ -4025,7 +4080,8 @@
             "h": 54
           },
           "hidden": true
-        }
+        },
+        "handles": 0
       }
     },
     {
@@ -4153,6 +4209,30 @@
     },
     {
       "name": "HUD states: no page errors or Atlas warnings",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "A slow heads-up spot gets the labelled Simple guide while the solver works",
+      "ok": true,
+      "detail": "CheckSimple. Equity 55% against the estimated range is below the 60% a value bet wants, so check.The solver is still working on this spot. Its play replaces this one when it is ready."
+    },
+    {
+      "name": "A solve still running for a spot you left does not hold up the next one",
+      "ok": true,
+      "detail": {
+        "next": "Raise to 50",
+        "seconds": 0.314
+      }
+    },
+    {
+      "name": "Seconds to the next spot’s play while an earlier solve was still running (fixture)",
+      "ok": true,
+      "info": true,
+      "detail": "0.31"
+    },
+    {
+      "name": "No page errors",
       "ok": true,
       "detail": []
     },
@@ -4422,12 +4502,17 @@
       }
     },
     {
-      "name": "Settings says which Atlas version this tab runs",
+      "name": "The card’s settings hold only the solver model and the card’s look, with All settings for the rest",
       "ok": true,
-      "detail": [
-        "Mac helperNot installedOptional. It adds flop strategies and faster solves; see helper/install.sh.",
-        "AtlasVersion 1.11.0This tab runs this version. After pressing Reload in chrome://extensions, reload the PokerNow tab to update it."
-      ]
+      "detail": {
+        "heads": [
+          "Solver model",
+          "Display"
+        ],
+        "all": "All settings",
+        "selects": 0,
+        "files": 0
+      }
     },
     {
       "name": "Text size L: the wider card still grows out of the Atlas button and covers no button or control",
@@ -4453,35 +4538,12 @@
       }
     },
     {
-      "name": "A card pinned onto the betting buttons stands on top of them and covers none",
-      "ok": true,
-      "detail": {
-        "rect": {
-          "x": 1470,
-          "y": 495,
-          "w": 314,
-          "h": 223
-        },
-        "bet": {
-          "top": 723.78125,
-          "left": 1336.984375,
-          "right": 1846.5625
-        },
-        "covered": []
-      }
-    },
-    {
-      "name": "Auto returns the pinned card to the Atlas button",
-      "ok": true,
-      "detail": null
-    },
-    {
       "name": "HUD full table: no page errors or Atlas warnings",
       "ok": true,
       "detail": []
     },
     {
-      "name": "A pin from 1.8.0 is cleared once: Auto, growing out of the Atlas button",
+      "name": "A card pinned in 1.11 is unpinned once and grows out of the Atlas button; its look is kept",
       "ok": true,
       "detail": {
         "dock": {
@@ -4490,7 +4552,7 @@
             "x": 1564,
             "y": 294,
             "w": 280,
-            "h": 218.765625
+            "h": 233.03125
           },
           "button": {
             "x": 1778,
@@ -4500,19 +4562,18 @@
           },
           "hidden": true
         },
-        "placement": "auto",
-        "pin": null,
-        "ui": 7
+        "ui": 8,
+        "look": "atlas night"
       }
     },
     {
-      "name": "Hovering the header leaves it as it was: no fill, so it never reads as a button; the cursor says it drags",
+      "name": "Hovering the header leaves it as it was: no fill and no grab cursor, so it never reads as a button or a handle",
       "ok": true,
       "detail": {
         "before": "rgba(0, 0, 0, 0)",
         "after": {
           "bg": "rgba(0, 0, 0, 0)",
-          "cursor": "grab"
+          "cursor": "auto"
         }
       }
     },
@@ -4610,12 +4671,12 @@
     {
       "name": "While PokerNow’s log trails the table there is nothing to press: Atlas rechecks on its own",
       "ok": true,
-      "detail": "Call 30Simple. Equity 41% against the estimated range; calling needs 30%."
+      "detail": "FoldSimple. Equity 28% against the estimated range is below the 30% a call needs."
     },
     {
       "name": "…and the advice arrives on its own",
       "ok": true,
-      "detail": "Call 30"
+      "detail": "Fold"
     },
     {
       "name": "The Hands tray has no Sync now button; catching up is automatic",
@@ -4625,7 +4686,6 @@
         "#12Q♥︎5♥︎6:38 AMIn progress, open in the journal",
         "#11Q♥︎5♥︎6:38 AMIn progress, open in the journal",
         "#10Q♥︎5♥︎6:38 AMIn progress, open in the journal",
-        "#9No cards6:38 AMIn progress, open in the journal",
         "#8Q♥︎5♥︎6:38 AMIn progress, open in the journal",
         "#7No cards6:37 AMIn progress, open in the journal",
         "#6Q♥︎5♥︎6:37 AMIn progress, open in the journal",
@@ -4637,15 +4697,11 @@
       ]
     },
     {
-      "name": "Settings shows the error log with export and clear",
+      "name": "All settings opens the journal on its Settings page",
       "ok": true,
-      "detail": {
-        "row": "Error logNo errors in the last dayAtlas logs every failure here, with no cards in it.",
-        "actions": [
-          "Export error log (JSON)",
-          "Clear error log"
-        ]
-      }
+      "detail": [
+        "/extension/review.html?view=settings&game=atlas-preview"
+      ]
     },
     {
       "name": "2000×977: with PokerNow’s raise panel open (40 × 4.7 rem), the card never covers it",
@@ -4789,8 +4845,8 @@
       "ok": true,
       "detail": {
         "where": "#5 TurnQ♥︎5♥︎",
-        "verdict": "Bet 2050%",
-        "you": "You checked: part of Atlas’s mix (49.9%).",
+        "verdict": "Check52%",
+        "you": "You checked: part of Atlas’s mix (51.5%).",
         "tone": "you v-mix",
         "status": "Waiting for your turn",
         "prev": false,
@@ -4802,13 +4858,13 @@
       "ok": true,
       "detail": {
         "verdict": [
-          "Bet 2050%"
+          "Check52%"
         ],
         "sub": [],
         "mix": 2,
         "legend": [
-          "Bet 2050% pot50%",
-          "Check50%"
+          "Check52%",
+          "Bet 2050% pot48%"
         ],
         "detail": [
           "Complex. Did not converge. Treat this as a rough guide."
@@ -6208,7 +6264,7 @@
       "ok": true,
       "detail": {
         "stored": "Race check AB",
-        "status": "Saved 6:14 PM"
+        "status": "Saved 5:52 AM"
       }
     },
     {
@@ -6221,7 +6277,7 @@
           "fog": "Later actions are hidden.",
           "next": "Next street",
           "count": "Step 1",
-          "aside": "Saved 6:14 PM",
+          "aside": "Saved 5:52 AM",
           "details": "Hand detailsGameNo Limit Texas Hold'emYou played asAtlas TestPokerNow tableatlas-previewStatusCompleteSeparate recording perspectives stay separate. Private cards from other sessions are never merged.Export this hand",
           "decisions": 0
         },
@@ -6242,7 +6298,7 @@
       "ok": true,
       "detail": {
         "fog": "Later actions are hidden.",
-        "aside": "Saved 6:14 PM",
+        "aside": "Saved 5:52 AM",
         "decisions": 0
       }
     },
@@ -6250,7 +6306,7 @@
       "name": "Notes and stars persist across a reload",
       "ok": true,
       "detail": {
-        "note": "Fixture check: I checked back the river with a flush draw that got there — 1794104070115",
+        "note": "Fixture check: I checked back the river with a flush draw that got there — 1794145934389",
         "starred": "true",
         "tools": [
           "Star",
@@ -6429,32 +6485,112 @@
       "detail": "search"
     },
     {
-      "name": "Archive dialog: no horizontal page overflow",
+      "name": "Settings in the masthead opens the Settings page in place, with no dialog",
+      "ok": true,
+      "detail": {
+        "view": "settings",
+        "url": "?hand=http%3A%2F%2F127.0.0.1%3A8766%7Catlas-preview%7C4%7CyBVkcZtgdn&view=settings",
+        "hands": false,
+        "title": "Settings",
+        "dialogs": 0
+      }
+    },
+    {
+      "name": "The browser’s Back button returns from Settings to the same hand",
+      "ok": true,
+      "detail": {
+        "url": "?hand=http%3A%2F%2F127.0.0.1%3A8766%7Catlas-preview%7C4%7CyBVkcZtgdn",
+        "hand": "Hand 4",
+        "hands": true
+      }
+    },
+    {
+      "name": "Journal features: no page errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Settings opens straight from its address, with every section that left the card",
+      "ok": true,
+      "detail": {
+        "view": "settings",
+        "heads": [
+          "Backup",
+          "Display",
+          "Mac helper",
+          "Speed",
+          "Recorded equity",
+          "Table data",
+          "Error log",
+          "Stat definitions",
+          "About"
+        ],
+        "current": "page",
+        "shield": true,
+        "hands": true,
+        "selects": 0,
+        "dialogs": 0,
+        "version": "AboutAtlasVersion 1.12.0After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version.",
+        "manifest": "1.12.0"
+      }
+    },
+    {
+      "name": "Settings uses Atlas’s own dropdowns: no native select and no dialog anywhere",
+      "ok": true,
+      "detail": {
+        "view": "settings",
+        "heads": [
+          "Backup",
+          "Display",
+          "Mac helper",
+          "Speed",
+          "Recorded equity",
+          "Table data",
+          "Error log",
+          "Stat definitions",
+          "About"
+        ],
+        "current": "page",
+        "shield": true,
+        "hands": true,
+        "selects": 0,
+        "dialogs": 0,
+        "version": "AboutAtlasVersion 1.12.0After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version.",
+        "manifest": "1.12.0"
+      }
+    },
+    {
+      "name": "About shows the version of Atlas that is installed",
+      "ok": true,
+      "detail": "AboutAtlasVersion 1.12.0After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version."
+    },
+    {
+      "name": "Settings page: no horizontal page overflow",
       "ok": true,
       "detail": 0
     },
     {
-      "name": "Archive dialog: no clipped text containers",
+      "name": "Settings page: no clipped text containers",
       "ok": true,
       "detail": []
     },
     {
-      "name": "Archive dialog: every control has an accessible name",
+      "name": "Settings page: every control has an accessible name",
       "ok": true,
       "detail": []
     },
     {
-      "name": "Archive dialog: controls are at least 24px",
+      "name": "Settings page: controls are at least 24px",
       "ok": true,
       "detail": []
     },
     {
-      "name": "Archive dialog: no accent stripes",
+      "name": "Settings page: no accent stripes",
       "ok": true,
       "detail": []
     },
     {
-      "name": "Archive dialog: no uppercase micro-labels or monospace type",
+      "name": "Settings page: no uppercase micro-labels or monospace type",
       "ok": true,
       "detail": {
         "stripes": [],
@@ -6463,12 +6599,442 @@
       }
     },
     {
-      "name": "Escape closes the archive dialog",
+      "name": "Mac helper: Not installed in the fixture",
       "ok": true,
-      "detail": true
+      "detail": "Not installed"
     },
     {
-      "name": "Journal features: no page errors",
+      "name": "Stat definitions list every stat",
+      "ok": true,
+      "detail": 14
+    },
+    {
+      "name": "Speed shows the typical and slowest wait for a play on each street, and the latest decision",
+      "ok": true,
+      "detail": {
+        "rows": [
+          "Preflop | 0.6 s | 0.8 s | 3",
+          "Flop | 0.3 s | 0.3 s | 1",
+          "Turn | – | – | 1 (1 with no play)"
+        ],
+        "latest": "Turn, hand #14: no play in 7.0 s, until your turn ended (Catching up with the hand log)"
+      }
+    },
+    {
+      "name": "Clicking the dropdown opens its list under it, focused, with the current value active and all ten options in view",
+      "ok": true,
+      "detail": {
+        "expanded": "true",
+        "open": true,
+        "value": "Auto",
+        "active": "auto",
+        "focus": "pick-opponents-list",
+        "up": false,
+        "list": {
+          "top": 498.9375,
+          "bottom": 848.9375
+        },
+        "button": {
+          "top": 456.9375,
+          "bottom": 494.9375
+        },
+        "ring": {
+          "outline": "none",
+          "shadow": "rgb(37, 87, 199) 0px 0px 0px 1px",
+          "border": "rgb(37, 87, 199)"
+        },
+        "all": true
+      }
+    },
+    {
+      "name": "An open dropdown shows the focus ring on its own border, with no gap",
+      "ok": true,
+      "detail": {
+        "ring": {
+          "outline": "none",
+          "shadow": "rgb(37, 87, 199) 0px 0px 0px 1px",
+          "border": "rgb(37, 87, 199)"
+        },
+        "want": "rgb(37, 87, 199)"
+      }
+    },
+    {
+      "name": "A re-render while the dropdown is open keeps it open and focused",
+      "ok": true,
+      "detail": {
+        "expanded": "true",
+        "open": true,
+        "value": "Auto",
+        "active": "auto",
+        "focus": "pick-opponents-list",
+        "up": false,
+        "list": {
+          "top": 498.9375,
+          "bottom": 848.9375
+        },
+        "button": {
+          "top": 456.9375,
+          "bottom": 494.9375
+        },
+        "ring": {
+          "outline": "none",
+          "shadow": "rgb(37, 87, 199) 0px 0px 0px 1px",
+          "border": "rgb(37, 87, 199)"
+        }
+      }
+    },
+    {
+      "name": "Table data lists a table’s log as soon as it is saved",
+      "ok": true,
+      "detail": [
+        "Game at 7:44 PMSat, Oct 31, 2 log entries, hands 3 to 3ExportReset"
+      ]
+    },
+    {
+      "name": "Arrow keys move through the options",
+      "ok": true,
+      "detail": {
+        "expanded": "true",
+        "open": true,
+        "value": "Auto",
+        "active": "3",
+        "focus": "pick-opponents-list",
+        "up": false,
+        "list": {
+          "top": 498.9375,
+          "bottom": 848.9375
+        },
+        "button": {
+          "top": 456.9375,
+          "bottom": 494.9375
+        },
+        "ring": {
+          "outline": "none",
+          "shadow": "rgb(37, 87, 199) 0px 0px 0px 1px",
+          "border": "rgb(37, 87, 199)"
+        }
+      }
+    },
+    {
+      "name": "Enter chooses the option, closes the list and returns focus to the button",
+      "ok": true,
+      "detail": {
+        "st": {
+          "expanded": "false",
+          "open": false,
+          "value": "3",
+          "active": null,
+          "focus": "pick-opponents",
+          "up": false,
+          "list": null,
+          "button": {
+            "top": 456.9375,
+            "bottom": 494.9375
+          },
+          "ring": {
+            "outline": "none",
+            "shadow": "rgb(37, 87, 199) 0px 0px 0px 1px",
+            "border": "rgb(37, 87, 199)"
+          }
+        },
+        "opponents": "3"
+      }
+    },
+    {
+      "name": "↓ on the button opens the list, and typing a digit jumps to it",
+      "ok": true,
+      "detail": {
+        "expanded": "true",
+        "open": true,
+        "value": "3",
+        "active": "7",
+        "focus": "pick-opponents-list",
+        "up": false,
+        "list": {
+          "top": 498.9375,
+          "bottom": 848.9375
+        },
+        "button": {
+          "top": 456.9375,
+          "bottom": 494.9375
+        },
+        "ring": {
+          "outline": "none",
+          "shadow": "rgb(37, 87, 199) 0px 0px 0px 1px",
+          "border": "rgb(37, 87, 199)"
+        }
+      }
+    },
+    {
+      "name": "Escape closes the list without changing the value, focus on the button",
+      "ok": true,
+      "detail": {
+        "expanded": "false",
+        "open": false,
+        "value": "3",
+        "active": null,
+        "focus": "pick-opponents",
+        "up": false,
+        "list": null,
+        "button": {
+          "top": 456.9375,
+          "bottom": 494.9375
+        },
+        "ring": {
+          "outline": "none",
+          "shadow": "rgb(37, 87, 199) 0px 0px 0px 1px",
+          "border": "rgb(37, 87, 199)"
+        }
+      }
+    },
+    {
+      "name": "End then Space chooses the last option",
+      "ok": true,
+      "detail": {
+        "st": {
+          "expanded": "false",
+          "open": false,
+          "value": "9",
+          "active": null,
+          "focus": "pick-opponents",
+          "up": false,
+          "list": null,
+          "button": {
+            "top": 456.9375,
+            "bottom": 494.9375
+          },
+          "ring": {
+            "outline": "none",
+            "shadow": "rgb(37, 87, 199) 0px 0px 0px 1px",
+            "border": "rgb(37, 87, 199)"
+          }
+        },
+        "opponents": "9"
+      }
+    },
+    {
+      "name": "Tab closes the list and moves on to the next control",
+      "ok": true,
+      "detail": {
+        "open": false,
+        "id": "",
+        "text": "Export",
+        "tag": "BUTTON"
+      }
+    },
+    {
+      "name": "Hovering an option makes it active, and clicking it chooses it",
+      "ok": true,
+      "detail": {
+        "hoverActive": "auto",
+        "st": {
+          "expanded": "false",
+          "open": false,
+          "value": "Auto",
+          "active": null,
+          "focus": "pick-opponents",
+          "up": false,
+          "list": null,
+          "button": {
+            "top": 456.9375,
+            "bottom": 494.9375
+          },
+          "ring": {
+            "outline": "none",
+            "shadow": "none",
+            "border": "rgb(210, 201, 182)"
+          }
+        },
+        "opponents": "auto"
+      }
+    },
+    {
+      "name": "A click outside closes the list without choosing",
+      "ok": true,
+      "detail": {
+        "expanded": "false",
+        "open": false,
+        "value": "Auto",
+        "active": null,
+        "focus": "settings",
+        "up": false,
+        "list": null,
+        "button": {
+          "top": 456.9375,
+          "bottom": 494.9375
+        },
+        "ring": {
+          "outline": "none",
+          "shadow": "none",
+          "border": "rgb(210, 201, 182)"
+        }
+      }
+    },
+    {
+      "name": "Near the bottom of the window the list opens upwards, fully visible",
+      "ok": true,
+      "detail": {
+        "expanded": "true",
+        "open": true,
+        "value": "Auto",
+        "active": "auto",
+        "focus": "pick-opponents-list",
+        "up": true,
+        "list": {
+          "top": 483.9375,
+          "bottom": 833.9375
+        },
+        "button": {
+          "top": 837.9375,
+          "bottom": 875.9375
+        },
+        "ring": {
+          "outline": "none",
+          "shadow": "rgb(37, 87, 199) 0px 0px 0px 1px",
+          "border": "rgb(37, 87, 199)"
+        }
+      }
+    },
+    {
+      "name": "Simulations are saved for the card",
+      "ok": true,
+      "detail": {
+        "saved": 20000,
+        "sims": "20,000"
+      }
+    },
+    {
+      "name": "A clicked field shows the ring on its own border, with no gap",
+      "ok": true,
+      "detail": {
+        "id": "atlas-name",
+        "outline": "none",
+        "border": "rgb(37, 87, 199)",
+        "shadow": "rgb(37, 87, 199) 0px 0px 0px 1px"
+      }
+    },
+    {
+      "name": "Resetting a table’s log asks for a second press, then removes it",
+      "ok": true,
+      "detail": {
+        "ask": "Press again to reset",
+        "reset": {
+          "row": false,
+          "stored": false
+        }
+      }
+    },
+    {
+      "name": "The import dropdown names the archive’s tables as the hand list does, with the day",
+      "ok": true,
+      "detail": [
+        "Game at 4:52 AM (Today)"
+      ]
+    },
+    {
+      "name": "Importing a PokerNow log adds it to the table’s saved hands and its live stats",
+      "ok": true,
+      "detail": {
+        "msg": "Imported 19 log entries into Game at 4:52 AM (Today).",
+        "cache": 19,
+        "rows": [
+          "Game at 4:52 AMToday, 19 log entries, hands 5 to 5ExportReset"
+        ],
+        "kept": 19,
+        "unique": 19
+      }
+    },
+    {
+      "name": "The error log says what happened in the last day, with the latest entries, export and clear",
+      "ok": true,
+      "detail": {
+        "line": "1 warning in the last day",
+        "latest": "Nov 8, 5:52 AMQA warning for the error log",
+        "buttons": [
+          "Export error log",
+          "Clear"
+        ]
+      }
+    },
+    {
+      "name": "Clearing the error log asks for a second press, then empties it",
+      "ok": true,
+      "detail": {
+        "again": "Press again to clear",
+        "cleared": {
+          "line": "No errors in the last day",
+          "off": true
+        }
+      }
+    },
+    {
+      "name": "Hands (or the browser’s Back) leaves Settings for the hands",
+      "ok": true,
+      "detail": {
+        "view": "library",
+        "url": "?hand=http%3A%2F%2F127.0.0.1%3A8766%7Catlas-preview%7C5%7CyBVkcZtgdn",
+        "list": true,
+        "settings": true
+      }
+    },
+    {
+      "name": "Mac helper: Connected, with its version, threads and memory",
+      "ok": true,
+      "detail": "ConnectedVersion 1.4.0, 18 threads, up to 38 GB"
+    },
+    {
+      "name": "Settings page 390×844: no horizontal page overflow",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "Settings page 390×844: no clipped text containers",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Settings page 390×844: every control has an accessible name",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Settings page 390×844: controls are at least 24px",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Settings page 390×844: no accent stripes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "Settings page 390×844: no uppercase micro-labels or monospace type",
+      "ok": true,
+      "detail": {
+        "stripes": [],
+        "upper": [],
+        "mono": []
+      }
+    },
+    {
+      "name": "390×844: sections are one column and the open dropdown stays on screen",
+      "ok": true,
+      "detail": {
+        "cols": [
+          1
+        ],
+        "fit": {
+          "left": 246,
+          "right": 374,
+          "top": 447.9375,
+          "bottom": 815.9375,
+          "vw": 390,
+          "vh": 844
+        }
+      }
+    },
+    {
+      "name": "Journal settings: no page errors",
       "ok": true,
       "detail": []
     },
@@ -6484,19 +7050,19 @@
         {
           "open": "true",
           "name": "Thursday Night Home Game — Deep-Stacked Practice Table With An Unusually Long Name That Keeps On Going",
-          "sub": "Today, 7:41 AM, 58 hands",
+          "sub": "Yesterday, 7:19 PM, 58 hands",
           "rows": 58
         },
         {
           "open": "false",
           "name": "Owner: Atlas Test",
-          "sub": "Today, 7:43 AM, 274 hands",
+          "sub": "Yesterday, 7:21 PM, 274 hands",
           "rows": 0
         },
         {
           "open": "false",
           "name": "Owner: Maximilian-Alexander Featherstonehaugh",
-          "sub": "Today, 7:49 AM, 68 hands",
+          "sub": "Yesterday, 7:27 PM, 68 hands",
           "rows": 0
         }
       ]
@@ -6649,7 +7215,7 @@
       }
     },
     {
-      "name": "Night theme from Archive → Display",
+      "name": "Night theme from Settings → Display",
       "ok": true,
       "detail": "night"
     },
@@ -6704,19 +7270,19 @@
         {
           "open": "true",
           "name": "Thursday Night Home Game — Deep-Stacked Practice Table With An Unusually Long Name That Keeps On Going",
-          "sub": "Today, 7:41 AM, 58 hands",
+          "sub": "Yesterday, 7:19 PM, 58 hands",
           "rows": 58
         },
         {
           "open": "false",
           "name": "Owner: Atlas Test",
-          "sub": "Today, 7:43 AM, 274 hands",
+          "sub": "Yesterday, 7:21 PM, 274 hands",
           "rows": 0
         },
         {
           "open": "false",
           "name": "Owner: Maximilian-Alexander Featherstonehaugh",
-          "sub": "Today, 7:49 AM, 68 hands",
+          "sub": "Yesterday, 7:27 PM, 68 hands",
           "rows": 0
         }
       ]
@@ -7027,6 +7593,10 @@
       "caption": "HUD: very long player names and 8-digit stacks wrap without overflow."
     },
     {
+      "file": "HUD state Simple guide while solving.png",
+      "caption": "HUD: a heads-up turn the solver is still working on shows the Simple guide, labelled, until the solver’s play replaces it."
+    },
+    {
       "file": "HUD large-text-1024x768 1 ticker.png",
       "caption": "HUD, 1024×768 with a 24px default font: the card would be too wide, so the ticker is used."
     },
@@ -7115,8 +7685,16 @@
       "caption": "Journal: captured river decision analysed with the real local solver; frequencies, ΔEV and convergence."
     },
     {
-      "file": "Journal desktop-1440x900 4 archive dialog.png",
-      "caption": "Journal: archive dialog with local/cloud status and data controls (simulated cloud transport)."
+      "file": "Journal settings 1 desktop.png",
+      "caption": "Journal Settings page, 1440×900: backup, display, the Mac helper, recorded equity, table data, the error log, stat definitions and the version, moved here from the card."
+    },
+    {
+      "file": "Journal settings 2 dropdown.png",
+      "caption": "Journal Settings: Atlas’s own dropdown for Opponents, open, with the focus ring on the button."
+    },
+    {
+      "file": "Journal settings 3 mobile.png",
+      "caption": "Journal Settings at 390×844: one column, Opponents dropdown open."
     },
     {
       "file": "Journal stress 1 desktop scrolled.png",

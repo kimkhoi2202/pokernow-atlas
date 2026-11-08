@@ -111,7 +111,8 @@ async function runHeld(prepared,opts){
 }
 async function runAtlasSolver(prepared,{helper=null,review=false,hud=false}={}){
   if(!prepared.supported)return prepared;
-  const key=JSON.stringify([prepared.input,!!helper,review]);
+  // The card's review of a decision you made before Atlas finished keeps the live budget, so the live answer serves it.
+  const key=JSON.stringify([prepared.input,!!helper,review&&!hud]);
   if(solved.has(key))return {...solved.get(key),model:prepared.model,solvedAt:Date.now()};
   const result=await solveOnce(prepared,{helper,review,hud});
   if(result.supported){solved.set(key,result);if(solved.size>30)solved.delete(solved.keys().next().value);}
@@ -167,23 +168,65 @@ function treeOptions(streets,helper,options){
 /* A street solved before your turn (presolve in content.js), with helpers from 1.3.0: the same tree your decision
    will need, built from the table's record of the hand, so the helper can start while the other player decides.
    Nothing is saved or shown; a live solve already waiting is never displaced. */
+/* Players' stats come only from earlier completed hands at this table, recorded from the same seat: never a later
+   reveal or a future hand. Each table's hands are read once and kept for the worker's life; later decisions read only
+   the hands finished since (the summaries say which), so a decision never reads the whole archive, which costs about
+   a quarter of a second per thousand saved hands. */
+const priorMemo=new Map();
+async function priorStats(r,{origin,gameId,heroId,number}){
+  const keep=d=>d.origin===origin&&d.gameId===gameId&&d.heroId===heroId&&d.number<number&&d.status==='complete';
+  // A stand-in archive without key ranges (the tests') is read whole.
+  if(!r.db.range)return PokerAtlas.stats((await r.db.all('hands')).map(row=>row.data).filter(keep).flatMap(d=>d.rawEntries||[]));
+  const prefix=`${origin}|${gameId}|`,memoKey=prefix+(heroId??'');
+  let memo=priorMemo.get(memoKey);if(!memo)priorMemo.set(memoKey,memo={hands:new Map(),sig:'',stats:null});
+  const done=(await r.db.range('summaries',prefix)).filter(keep);
+  const stale=done.filter(h=>memo.hands.get(h.key)?.endedAt!==(h.endedAt??null));
+  if(stale.length){
+    const rows=stale.length>12?await r.db.range('hands',prefix):await Promise.all(stale.map(h=>r.db.get('hands',h.key)));
+    for(const row of rows)if(row?.data&&row.data.status==='complete')memo.hands.set(row.key,{endedAt:row.data.endedAt??null,entries:row.data.rawEntries||[]});
+  }
+  const use=done.filter(h=>memo.hands.has(h.key)),sig=`${use.length}|${use.reduce((t,h)=>t+(Number(h.endedAt)||0)+h.number,0)}`;
+  if(memo.sig!==sig){memo.sig=sig;memo.stats=PokerAtlas.stats(use.sort((a,b)=>a.number-b.number).flatMap(h=>memo.hands.get(h.key).entries));}
+  return memo.stats;
+}
 const presolved=new Set();
+let presolveJob=null;
+const streetOf=state=>`${state?.handNumber}|${(state?.board||[]).join('')}`;
 async function presolveAtlasDecision(r,{source,tracker,state,options={},table}){
   if(!table||!state?.hero?.active||(state.board?.length||0)<3)return {presolved:false,reason:'No street to solve'};
   const helper=await helperStatus(),streets=state.board.length;
   if(!sessionHelper(helper)||streets===3&&!strongHelper(helper)||pending('solve'))return {presolved:false,reason:'Not now'};
   const heroId=tracker?.heroId??state.hero?.id??null;
   const current=(await r.db.get('hands',AtlasHistory.key(source.origin,source.gameId,state.handNumber,heroId)))?.data;
-  const rows=(await r.db.all('hands')).filter(row=>row.data.origin===source.origin&&row.data.gameId===source.gameId&&row.data.heroId===heroId&&row.data.number<state.handNumber&&row.data.status==='complete');
-  const stats=PokerAtlas.stats(rows.flatMap(row=>row.data.rawEntries));
+  const stats=await priorStats(r,{origin:source.origin,gameId:source.gameId,heroId,number:state.handNumber});
   const {entries}=liveEntries(state,current?.rawEntries||[],table);
   const prepared=AtlasDecision.prepare(state,entries,stats,treeOptions(streets,helper,options).options,{presolve:true});
   if(!prepared.supported)return {presolved:false,reason:prepared.reason};
   const key=JSON.stringify(prepared.input);if(presolved.has(key))return {presolved:true};
   presolved.add(key);if(presolved.size>20)presolved.delete(presolved.values().next().value);
   if(helperJob?.background)helperJob.cancel(new Error('Waiting for the solver: your current spot comes first'));
-  ask('presolve',{...prepared.input,presolve:true},liveBudget(prepared)).catch(error=>{if(!/^Waiting for the solver|Mac helper closed/.test(error.message))logError({level:'warn',source:'helper',message:'Solving ahead: '+error.message,detail:prepared.model.street});});
+  // Kept while it runs: a bet the tree does not have waits for it and is read at its closest size (quick answers below),
+  // instead of a new solve throwing it away.
+  const job=ask('presolve',{...prepared.input,presolve:true},liveBudget(prepared)),mine={key:streetOf(state),promise:job};presolveJob=mine;
+  job.catch(error=>{if(!/^Waiting for the solver|Mac helper closed/.test(error.message))logError({level:'warn',source:'helper',message:'Solving ahead: '+error.message,detail:prepared.model.street});}).finally(()=>{if(presolveJob===mine)presolveJob=null;});
   return {presolved:true};
+}
+/* A live answer is kept with the decision it answers (the hand's latest snapshot of that spot: street, pot and price)
+   when that decision has none yet: one that came after you acted then serves the card's review between turns, which
+   would otherwise solve the same spot again. */
+async function keepLive(r,current,state,result){
+  if(!current?.key)return;
+  const id=s=>[s?.board?.length||0,s?.pot,s?.toCall].join('|'),want=id(state);
+  let changed=false;
+  await r.db.mutate('hands',current.key,prior=>{
+    const snaps=prior?.data?.snapshots;if(!snaps?.length)return;
+    if(snaps.some(s=>s?.yourTurn&&s.analysis&&id(s)===want))return;
+    let i=-1;for(let k=snaps.length-1;k>=0;k--)if(snaps[k]?.yourTurn&&id(snaps[k])===want){i=k;break;}
+    if(i<0)return;
+    const next=snaps.slice();next[i]={...snaps[i],analysis:result};changed=true;
+    return {...prior,dirty:true,version:(prior.version||0)+1,data:{...prior.data,updatedAt:Date.now(),snapshots:next}};
+  });
+  if(changed)r.queueFlush();
 }
 /* Live advice reads whichever knows more of this hand: PokerNow's log, or the table's own record of it (followed from
    the deal, table-log.js) while the log agrees with the record as far as the log goes. fill() then adds anything the
@@ -201,12 +244,18 @@ function liveEntries(state,logged,table){
 }
 // quick: only the answer at once from the street the helper already solved, or nothing (content.js asks for it before
 // the exact answer).
-async function solveAtlasDecision(r,{source,tracker,state,options={},record,snapshotIndex,hud=false,table=null,quick=false}){
+async function solveAtlasDecision(r,{source,tracker,state,options={},record,snapshotIndex,hud=false,table=null,quick=false,interim=false,waitPresolve=false}){
   await r.ready;
+  // A quick answer, or the Simple guide shown while the solver works, only exists after the flop in a heads-up pot,
+  // for a live spot: anything else needs no reading.
+  if((quick||interim)&&(record||(state?.board?.length||0)<3||state.players.filter(p=>p.active&&!p.folded).length>2))return {supported:false,reason:'No quick answer',retryable:false};
   let frame;
   if(record){
     frame=record.snapshots?.[snapshotIndex];
     if(!frame?.yourTurn)throw new Error('Select a captured decision');
+    // The card's review of a decision you made before Atlas finished: the live answer that came after you acted is
+    // kept with the decision, and used as it is.
+    if(hud){const point=AtlasHistory.decisionPoints(record).find(p=>p.index===snapshotIndex||p.analysisIndex===snapshotIndex),kept=point&&point.analysisIndex>=0?record.snapshots[point.analysisIndex]?.analysis:null;if(kept?.supported)return kept;}
     state={...frame,handNumber:record.number,supported:true,hero:{...frame.players.find(p=>p.id===record.heroId),id:record.heroId,cards:frame.hole,active:true}};
   }
   const heroId=tracker?.heroId??state.hero?.id??null;
@@ -219,8 +268,7 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
   if(!current&&table)current={origin:source.origin,gameId:source.gameId,heroId,number:state.handNumber,key:AtlasHistory.key(source.origin,source.gameId,state.handNumber,heroId),rawEntries:[]};
   if(!current){behind();return {supported:false,reason:'Waiting for the recorded hand'};}
   // Only earlier completed hands inform priors. Never use a later reveal or future hand.
-  const rows=(await r.db.all('hands')).filter(row=>row.data.origin===current.origin&&row.data.gameId===current.gameId&&row.data.heroId===current.heroId&&row.data.number<current.number&&row.data.status==='complete');
-  const stats=PokerAtlas.stats(rows.flatMap(row=>row.data.rawEntries));
+  const stats=await priorStats(r,current);
   // Live advice starts from whichever comes first: the table's record of the hand, PokerNow's log, and actions the
   // table already shows that neither has yet.
   // A past decision reads PokerNow's log or, until it arrives, Atlas's own record of the table; either only up to the
@@ -229,13 +277,17 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
   const logged=recorded.filter(e=>!frame||Math.floor(Number(e.createdAt)/100)<=frame.at);
   const {entries,added,fromTable}=frame?{entries:logged,added:0,fromTable:false}:liveEntries(state,logged,table);
   if(!fromTable&&(added||!logged.length))behind();
+  // What live advice read: the table's own record of the hand, or PokerNow's log (for the speed log).
+  const readFrom=frame?undefined:fromTable?'table':'log';
   const save=async result=>{
     result=slim(result);
     if(result?.supported&&added)result={...result,provisional:true};
+    if(result?.supported&&!frame)result={...result,source:readFrom};
     if(result?.supported&&frame){
       await r.db.mutate('hands',current.key,prior=>{if(!prior)return prior;return {...prior,dirty:true,version:prior.version+1,data:{...prior.data,updatedAt:Date.now(),snapshots:prior.data.snapshots.map(s=>s.id===frame.id?{...s,analysis:result}:s)}};});
       r.queueFlush();
     }
+    if(result?.supported&&!frame)keepLive(r,current,state,result).catch(()=>{});
     return result;
   };
   // Atlas picks the strongest method that can run: a chart preflop, the solver (Complex) for heads-up pots it can
@@ -245,6 +297,8 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
   const streets=state?.board?.length||0,alive=state.players.filter(p=>p.active&&!p.folded).length;
   if(quick&&(frame||streets<3||alive>2))return noQuick;
   const simple=note=>AtlasDecision.simple(state,entries,stats,{note});
+  // The Simple guide at once, while the solver works on a heads-up spot; never kept as the decision's advice.
+  if(interim){const s=simple('Your equity against their estimated ranges, compared with the price, while the solver works.');return s?.supported?{...slim(s),interim:true,source:readFrom}:{supported:false,reason:'No quick answer',retryable:false};}
   if(streets<3){
     const chart=AtlasPreflop.advise(state,entries,stats);
     if(chart&&!chart.supported){if(/^Waiting/.test(chart.reason))behind();return chart;}
@@ -264,8 +318,17 @@ async function solveAtlasDecision(r,{source,tracker,state,options={},record,snap
   const prepared=AtlasDecision.prepare(state,entries,stats,options);
   if(quick){
     if(!prepared.supported)return noQuick;
-    try{const result=await ask('solve',prepared.input,liveBudget(prepared),{nearest:true});return {...slim(result),supported:true,model:prepared.model,solvedAt:Date.now(),quick:true};}
-    catch{return noQuick;}
+    const nearest=async()=>({...slim(await ask('solve',prepared.input,liveBudget(prepared),{nearest:true})),supported:true,model:prepared.model,solvedAt:Date.now(),quick:true,source:readFrom});
+    try{return await nearest();}
+    catch{
+      // The Mac helper is still solving this street ahead: say so, or (asked to wait) let it finish and read your
+      // spot from it at the closest size, so the exact solve that follows does not throw that work away.
+      const job=presolveJob?.key===streetOf(state)?presolveJob:null;
+      if(!job)return noQuick;
+      if(!waitPresolve)return {...noQuick,presolving:true};
+      await job.promise.catch(()=>{});
+      try{return await nearest();}catch{return noQuick;}
+    }
   }
   if(!prepared.supported&&/^Waiting for the (public|board|latest|action)/.test(prepared.reason))behind();
   // A spot the solver cannot model (not merely one still waiting for the log) gets the Simple guide.

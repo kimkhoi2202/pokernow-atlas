@@ -127,3 +127,59 @@ test('with helper 1.4.0 a size the solved street lacks gets an answer at once, r
   assert.equal((await ask(octx,555,{quick:true})).reason,'No quick answer');
   assert.equal(helper.sent.length,sent);assert.equal(old.sent.length,0);
 });
+
+/* An archive with one hand of yours whose decision has no advice yet (you acted before Atlas finished). */
+function archive(frame){
+  const store=new Map(),key=H.key('o','g',5,'h1');
+  store.set(key,{key,data:H.fromObservation({...frame,origin:'o',gameId:'g',handNumber:5,heroId:'h1',at:1,id:'s1'}),version:1});
+  const rec={ready:Promise.resolve(),db:{get:async(_,k)=>store.get(k)||null,all:async()=>[],mutate:async(_,k,f)=>{const next=f(store.get(k)||null);if(next)store.set(k,next);return next?.data;}},queueFlush(){},trackers:{},poll:async()=>{}};
+  return {store,key,rec};
+}
+const decision=pot=>({yourTurn:true,hole:['Ah','Kd'],board:['8h','9d','8s','2c'],pot,toCall:0,players});
+
+test('an answer that comes after you acted is kept with that decision, and the card’s review uses it as it is',async()=>{
+  const helper=fakeHelper('1.3.0'),ctx=service(helper),{store,key,rec}=archive(decision(100));
+  const live=await ctx.solveAtlasDecision(rec,{source:{origin:'o',gameId:'g'},tracker:{heroId:'h1'},state:live100(),options:{},table});
+  assert.equal(live.supported,true);assert.equal(live.source,'table');
+  await new Promise(r=>setTimeout(r,5));
+  const kept=store.get(key).data.snapshots[0].analysis;
+  assert.equal(kept?.supported,true,'kept with the decision');
+  const sent=helper.sent.length;
+  const review=await ctx.solveAtlasDecision(rec,{source:{origin:'o',gameId:'g'},tracker:{heroId:'h1'},record:store.get(key).data,snapshotIndex:0,options:{},hud:true});
+  assert.deepEqual(review,kept);assert.equal(helper.sent.length,sent,'not solved again');
+  // A decision that already has advice keeps it.
+  await ctx.solveAtlasDecision(rec,{source:{origin:'o',gameId:'g'},tracker:{heroId:'h1'},state:live100(),options:{betSizes:'50%'},table});
+  await new Promise(r=>setTimeout(r,5));
+  assert.deepEqual(store.get(key).data.snapshots[0].analysis,kept);
+});
+function live100(){return live(100);}
+
+test('the Simple guide while the solver works: heads-up after the flop only, labelled, and never kept',async()=>{
+  const helper=fakeHelper('1.3.0'),ctx=service(helper),{store,key,rec}=archive(decision(100));
+  const interim=await ctx.solveAtlasDecision(rec,{source:{origin:'o',gameId:'g'},tracker:{heroId:'h1'},state:live(100),options:{},table,interim:true});
+  assert.equal(interim.supported,true);assert.equal(interim.interim,true);assert.equal(interim.method,'simple');
+  await new Promise(r=>setTimeout(r,5));
+  assert.equal(store.get(key).data.snapshots[0].analysis,undefined);assert.equal(helper.sent.length,0);
+  const preflop=await ctx.solveAtlasDecision(rec,{source:{origin:'o',gameId:'g'},tracker:{heroId:'h1'},state:{...live(100),board:[]},options:{},table,interim:true});
+  assert.equal(preflop.supported,false);
+});
+
+test('a street the helper is solving ahead is finished and read at the closest size, not thrown away',async()=>{
+  // A helper whose closest-size answers exist only once the street solved ahead has finished.
+  const h={sent:[],held:true,queue:[],ready:false};const on={msg:[]};
+  const answer=m=>m.type==='presolve'?(h.ready=true,{ok:true,result:{presolved:true}}):m.nearest?(h.ready?{ok:true,result:{choices:[{kind:'call',amount:0,frequency:1,ev:0}],converged:true,iterations:90,input:m.input,near:[{step:0,real:3700,tree:3300}]}}:{ok:false,error:'No solved street to answer from yet'}):{ok:true,result:{choices:[{kind:'check',amount:0,frequency:1,ev:0}],converged:true,iterations:12,input:m.input}};
+  h.connectNative=()=>({onMessage:{addListener:f=>on.msg.push(f)},onDisconnect:{addListener(){}},disconnect(){},postMessage(m){h.sent.push(m);const reply=()=>on.msg.forEach(f=>f({...answer(m),id:m.id}));if(m.type==='presolve'&&h.held)h.queue.push(reply);else setTimeout(reply,0);}});
+  h.version='1.4.0';
+  const prepare=state=>({supported:true,input:{pot:state.pot,hero:1,line:[]},model:{street:'flop'}});
+  const ctx=service(h,{prepare});
+  const flop=['8h','9d','8s'];
+  await ctx.presolveAtlasDecision(recorder,{source:{origin:'o',gameId:'g'},tracker:{heroId:'h1'},state:{...live(100,flop),yourTurn:false},options:{},table});
+  await new Promise(r=>setTimeout(r,5));
+  const first=await ask(ctx,100,{quick:true,state:live(100,flop)});
+  assert.equal(first.supported,false);assert.equal(first.presolving,true);
+  const waiting=ask(ctx,100,{quick:true,waitPresolve:true,state:live(100,flop)});
+  await new Promise(r=>setTimeout(r,5));h.held=false;h.queue.forEach(f=>f());
+  const read=await waiting;
+  assert.equal(read.supported,true);assert.equal(read.quick,true);assert.equal(read.near.length,1);
+  assert(!h.sent.some(m=>m.type==='solve'&&!m.nearest),'no exact solve was sent while the street was being solved ahead');
+});

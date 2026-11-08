@@ -11,10 +11,14 @@
   const cloud=()=>cloudDB||=new Promise((resolve,reject)=>{const r=indexedDB.open(cloudKey,1);r.onupgradeneeded=()=>{for(const n of ['hands','games'])r.result.createObjectStore(n,{keyPath:'key'});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
   async function cloudOp(store,mode,fn){const db=await cloud();return new Promise((resolve,reject)=>{const tx=db.transaction(store,mode),req=fn(tx.objectStore(store));let value;if(req)req.onsuccess=()=>value=req.result;tx.oncomplete=()=>resolve(value);tx.onerror=()=>reject(tx.error);});}
   const changeListeners=[];
+  // Like Chrome: get(null) and getKeys() cover every key, and set and remove both tell onChanged listeners.
+  const allKeys=()=>[...new Set([...Object.keys(store),...Object.keys(localStorage)])].filter(k=>/^atlas:/.test(k));
+  const read=k=>store[storageKey(k)]??JSON.parse(localStorage.getItem(storageKey(k))||'null');
   const mock={storage:{local:{
-      get:async keys=>Object.fromEntries((typeof keys==='string'?[keys]:keys).map(k=>[k,store[storageKey(k)]??JSON.parse(localStorage.getItem(storageKey(k))||'null')])),
+      get:async keys=>Object.fromEntries((keys==null?allKeys():typeof keys==='string'?[keys]:keys).map(k=>[k,read(k)]).filter(([,v])=>v!==null)),
+      getKeys:async()=>allKeys(),
       set:async values=>{const changes={};for(const [k,v] of Object.entries(values)){changes[k]={newValue:v};store[storageKey(k)]=v;try{localStorage.setItem(storageKey(k),JSON.stringify(v));}catch{}}changeListeners.forEach(f=>f(changes,'local'));},
-      remove:async keys=>{for(const k of [].concat(keys)){delete store[storageKey(k)];localStorage.removeItem(storageKey(k));}}},
+      remove:async keys=>{const changes={};for(const k of [].concat(keys)){changes[k]={oldValue:read(k)};delete store[storageKey(k)];localStorage.removeItem(storageKey(k));}changeListeners.forEach(f=>f(changes,'local'));}},
       onChanged:{addListener:f=>changeListeners.push(f)}},
     runtime:{id:'atlas-preview',getURL:path=>location.origin+'/extension/'+path,getManifest:()=>({version:window.__atlasVersion||''}),onMessage:{addListener:f=>listeners.push(f)}},
     tabs:{get:async()=>({url:tableUrl}),sendMessage:async(id,msg)=>{for(const f of listeners)f(msg);}}};
@@ -60,6 +64,7 @@
   async function handle(message){await ready;const type=message.type;
     // Atlas's error log, as the background worker keeps it (no helper file here).
     if(type==='atlas:log'){const e=message.entry||{};await AtlasLog.record({level:e.level,source:'table'+(e.source?' · '+e.source:''),message:e.message,detail:e.detail});return true;}
+    if(type==='atlas:speed')return !!(await AtlasLog.speed(message.entry||{}));
     if(type==='atlas:errors')return {entries:await AtlasLog.entries(),helperFile:false};
     if(type==='atlas:errors-clear'){await AtlasLog.clear();return {entries:[]};}
     // The HUD's review of your decisions, as background.js answers it.
@@ -67,12 +72,16 @@
     if(type==='atlas:decision-review'){const record=(await db.get('hands',message.key))?.data;if(!record)throw new Error('Hand not found');return solveAtlasDecision(recorder,{record,snapshotIndex:Number(message.snapshotIndex),options:message.options||{},hud:true});}
     if(type==='atlas:simulate')return PokerAtlas.simulate(message.input);
     if(type==='atlas:observe'){tableUrl=message.frame.origin+'/games/'+message.frame.gameId;return recorder.observe(1,message.frame);}
-    if(type==='atlas:solve')return solveAtlasDecision(recorder,{source:{origin,gameId:'atlas-preview'},tracker:recorder.trackers[1],state:message.state,options:message.options,table:message.table||null});
+    // QA hook: window.__solveDelay holds the next full solve back (a slow solve for a spot you then leave).
+    if(type==='atlas:solve'&&window.__solveDelay&&!message.quick&&!message.interim){const d=window.__solveDelay;window.__solveDelay=0;await new Promise(r=>setTimeout(r,d));}
+    if(type==='atlas:solve')return solveAtlasDecision(recorder,{source:{origin,gameId:'atlas-preview'},tracker:recorder.trackers[1],state:message.state,options:message.options,table:message.table||null,quick:message.quick===true,interim:message.interim===true,waitPresolve:message.waitPresolve===true});
     if(type==='atlas:presolve')return presolveAtlasDecision(recorder,{source:{origin,gameId:'atlas-preview'},tracker:recorder.trackers[1],state:message.state,options:message.options,table:message.table||null});
     if(type==='atlas:sync-table'){await recorder.poll({urgent:!!message.urgent});const rows=(await db.all('hands')).filter(r=>r.data.gameId==='atlas-preview');return {entries:rows.flatMap(r=>r.data.rawEntries),status:await recorder.status('atlas-preview')};}
     if(type==='atlas:record-log')return recorder.ingest({origin,gameId:'atlas-preview',entries:message.entries,heroId,heroName});
     if(type==='atlas:history-list')return {hands:(await db.summary('atlas-preview')).slice(0,30),status:await recorder.status('atlas-preview')};
-    if(type==='atlas:open-review'){window.open('/extension/review.html?game=atlas-preview'+(message.hand?'&hand='+encodeURIComponent(message.hand):''),'_blank');return {opened:true};}
+    if(type==='atlas:open-review'){window.open('/extension/review.html?'+(message.view==='settings'?'view=settings&':'')+'game=atlas-preview'+(message.hand?'&hand='+encodeURIComponent(message.hand):''),'_blank');return {opened:true};}
+    // No Mac helper in the fixture unless a check sets one.
+    if(type==='atlas:helper')return {info:window.__atlasHelper||null,problem:''};
     if(type==='archive:list')return {hands:await db.summary(message.gameId||null),games:(await db.all('games')).map(g=>g.data),status:await recorder.status()};
     if(type==='archive:get')return (await db.get('hands',message.key))?.data||null;
     // QA hook: window.__annotateDelay simulates a slow (waking) background worker.
@@ -82,6 +91,7 @@
     if(type==='archive:restore')return {...await recorder.restore(),status:await recorder.status()};
     if(type==='archive:solve'){const record=(await db.get('hands',message.key))?.data;if(!record)throw new Error('Hand not found');return solveAtlasDecision(recorder,{record,snapshotIndex:message.snapshotIndex,options:message.options});}
     if(type==='archive:connect')return recorder.configure(message.connection);
+    if(type==='archive:import'){const g=(await db.get('games',String(message.game||'')))?.data;if(!g)throw new Error('Choose a table to import into');const entries=Array.isArray(message.entries)?AtlasHistory.safeEntries(message.entries):[];if(!entries.length)throw new Error('No supported public log entries found');return recorder.ingest({origin:g.origin,gameId:g.gameId,entries,heroId:g.heroId||null});}
     throw new Error('Preview operation unavailable');
   }
   mock.runtime.sendMessage=async message=>{try{return {ok:true,result:await handle(message)};}catch(error){return {ok:false,error:error.message};}};

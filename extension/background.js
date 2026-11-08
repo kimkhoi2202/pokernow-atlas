@@ -35,7 +35,7 @@ function pokerSource(sender){try{const u=new URL(sender.tab?.url);return /^https
 const extensionPage=sender=>!!chrome.runtime.id&&sender.id===chrome.runtime.id&&sender.url?.startsWith(chrome.runtime.getURL(''));
 async function handle(message,sender){
   const source=pokerSource(sender),own=extensionPage(sender),r=getRecorder();
-  if(message.type==='atlas:solve'&&source){await r.ready;return solveAtlasDecision(r,{source,tracker:r.trackers[sender.tab.id],state:message.state,options:message.options,table:tableLines(message.table),quick:message.quick===true});}
+  if(message.type==='atlas:solve'&&source){await r.ready;return solveAtlasDecision(r,{source,tracker:r.trackers[sender.tab.id],state:message.state,options:message.options,table:tableLines(message.table),quick:message.quick===true,interim:message.interim===true,waitPresolve:message.waitPresolve===true});}
   if(message.type==='atlas:presolve'&&source){await r.ready;return presolveAtlasDecision(r,{source,tracker:r.trackers[sender.tab.id],state:message.state,options:message.options,table:tableLines(message.table)});}
   if(message.type==='atlas:observe'&&source){const f=message.frame;if(!f||!Number.isInteger(f.handNumber)||f.handNumber<1||f.handNumber>10000000)throw new Error('Invalid hand counter');return r.observe(sender.tab.id,{...f,...source},{table:tableLines(message.table),verified:message.verified===true});}
   if(message.type==='atlas:record-log'&&source){if(!Array.isArray(message.entries))throw new Error('Invalid log');await r.ready;const t=r.trackers[sender.tab.id];return r.ingest({...source,entries:message.entries,heroId:t?.heroId||null,heroName:t?.heroName||''});}
@@ -57,9 +57,10 @@ async function handle(message,sender){
     return solveAtlasDecision(r,{record,snapshotIndex:Number(message.snapshotIndex),options:message.options||{},hud:true});
   }
   if(message.type==='atlas:log'&&(source||own)){const e=message.entry||{};await globalThis.AtlasLog?.record({level:e.level,source:(source?'table':'journal')+(e.source?' · '+e.source:''),message:e.message,detail:e.detail});return true;}
+  if(message.type==='atlas:speed'&&source)return !!(await globalThis.AtlasLog?.speed(message.entry||{}));
   if(message.type==='atlas:errors'&&(source||own))return {entries:await globalThis.AtlasLog?.entries()||[],helperFile:helperLogs()};
   if(message.type==='atlas:errors-clear'&&(source||own)){await globalThis.AtlasLog?.clear();return {entries:[]};}
-  if(message.type==='atlas:open-review'&&(source||own)){const params=new URLSearchParams();if(source)params.set('game',source.gameId);if(typeof message.hand==='string'&&message.hand.length<400&&(!source||message.hand.startsWith(source.origin+'|'+source.gameId+'|')))params.set('hand',message.hand);const query=params.toString();await chrome.tabs.create({url:chrome.runtime.getURL('review.html')+(query?'?'+query:'')});return {opened:true};}
+  if(message.type==='atlas:open-review'&&(source||own)){const params=new URLSearchParams();if(message.view==='settings')params.set('view','settings');if(source)params.set('game',source.gameId);if(typeof message.hand==='string'&&message.hand.length<400&&(!source||message.hand.startsWith(source.origin+'|'+source.gameId+'|')))params.set('hand',message.hand);const query=params.toString();await chrome.tabs.create({url:chrome.runtime.getURL('review.html')+(query?'?'+query:'')});return {opened:true};}
   if(!own)throw new Error('Extension page required');
   if(message.type==='archive:solve'){const record=(await r.db.get('hands',message.key))?.data;if(!record)throw new Error('Hand not found');return solveAtlasDecision(r,{record,snapshotIndex:message.snapshotIndex,options:message.options});}
   if(message.type==='archive:list')return {hands:await r.db.summary(message.gameId||null),games:(await r.db.all('games')).map(g=>g.data),status:await r.status()};
@@ -69,6 +70,12 @@ async function handle(message,sender){
   if(message.type==='archive:sync'){await r.flush();return r.status();}
   if(message.type==='archive:restore'){const restored=await r.restore();return {...restored,status:await r.status()};}
   if(message.type==='archive:connect')return r.configure(message.connection);
+  // A PokerNow log file imported on the Settings page, into one of the archive's tables.
+  if(message.type==='archive:import'){
+    const g=(await r.db.get('games',String(message.game||'')))?.data;if(!g)throw new Error('Choose a table to import into');
+    const entries=Array.isArray(message.entries)?AtlasHistory.safeEntries(message.entries):[];if(!entries.length)throw new Error('No supported public log entries found');
+    return r.ingest({origin:g.origin,gameId:g.gameId,entries,heroId:g.heroId||null});
+  }
   if(message.type==='archive:name')return r.setName(message.name);
   throw new Error('Unknown archive operation');
 }

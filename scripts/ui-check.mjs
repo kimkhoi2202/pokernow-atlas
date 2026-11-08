@@ -6,7 +6,8 @@
  *   node scripts/ui-check.mjs --capture DIR   also save screenshots + report to DIR */
 import {launch,sleep} from './cdp.mjs';
 import {spawn} from 'node:child_process';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,writeFile,readFile,rm} from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -127,6 +128,8 @@ async function preset(p,name){
   const want=JSON.stringify(['#'+state.hand,PRESET_STREET[name]||'']);
   await p.waitFor(`(()=>{const ctx=${HUD}.querySelector('.ctx');if(!ctx)return true;const [hand,street]=${want};return ctx.textContent.includes(hand)&&ctx.textContent.includes(street);})()`,{timeout:15000}).catch(()=>{});
   await sleep(500);
+  // The Simple guide may stand in while the solver works: a preset waits for the play that replaces it.
+  await p.waitFor(`!/solver is still working on this spot/.test(${HUD}.querySelector('.live')?.textContent||'')`,{timeout:60000,interval:300}).catch(()=>{});
   return p.waitFor(verdictReady,{timeout:60000,interval:300});
 }
 async function hudClick(p,selector){
@@ -272,6 +275,26 @@ async function hudStates(b){
     // Between turns the card may show the decision you just made, but only inside its labelled review block.
     const wait=await p.eval(`(()=>{const r=${HUD},live=[...r.querySelectorAll('.verdict')].filter(v=>!v.closest('.review')).map(v=>v.textContent.trim());return {status:[...r.querySelectorAll('p.status')].map(s=>s.textContent).join('|'),live,review:r.querySelector('.review .rpos')?.textContent||''};})()`);
     check('Not your turn: waiting state, no stale advice',/Waiting for your turn/.test(wait.status+wait.live.join('|'))&&wait.live.every(t=>/^Waiting for your turn/.test(t)),wait);
+    // The turn that just ended was timed for the speed log, from the frame that showed it to Atlas's play.
+    const timed=await p.eval(`(async()=>((await chrome.storage.local.get('atlas:speed'))['atlas:speed']||[]).map(e=>({street:e.street,hand:e.hand,first:e.firstMs,firstWas:e.firstWas,exact:e.exactMs,turn:e.turnMs,method:e.method,table:e.fromTable})))()`);
+    const rivers=timed.filter(e=>e.street==='River'&&Number.isFinite(e.first));
+    // The first play may be the Simple guide shown while the solver works (firstWas); the exact play then may come after.
+    check('Each decision is timed for the speed log: the river got its play within the turn, with how it was made',rivers.length>0&&rivers.every(e=>e.first<=e.turn&&(e.exact>=e.first||e.exact===null&&!!e.firstWas)&&!!e.method),timed.slice(-3));
+    note('Seconds from your turn showing to Atlas’s play, river (fixture)',rivers.length?(rivers.at(-1).first/1000).toFixed(1):null);
+    // A table drawn in two steps (the turn card lands 0.3 s after your seat is marked) is still one decision: timed from
+    // the mark, with the change counted, and the play waits for the settled spot.
+    const speedList=`(async()=>(await chrome.storage.local.get('atlas:speed'))['atlas:speed']||[])()`;
+    const drawnFrom=await p.eval(`${speedList}.then(l=>l.length)`);
+    await p.eval(`window.__qa.preset('turn');window.__qa.set({board:['8h','9d','8s']})`);await sleep(300);
+    await p.eval(`window.__qa.set({board:['8h','9d','8s','Ah']})`);await sleep(200);
+    const drawnPlay=await p.waitFor(verdictReady,{timeout:60000,interval:200});await sleep(400);
+    await p.eval(`window.__qa.set({turn:false})`);await sleep(900);
+    const drawn=await p.eval(`${speedList}.then(l=>l.slice(${drawnFrom}).map(e=>({street:e.street,hand:e.hand,first:e.firstMs,turn:e.turnMs,seen:e.seenMs,changes:e.changes,settled:e.settledMs,moved:e.movedMs})))`);
+    const drawnLine=drawn.length?await p.eval(`${speedList}.then(l=>globalThis.AtlasLog?.speedLine?.(l.at(-1))||'')`).catch(()=>''):'';
+    check('A table still being drawn when your turn shows is one timed decision, from your seat being marked, with the change counted',drawn.length===1&&drawn[0].street==='Turn'&&drawn[0].hand===7&&drawn[0].changes>=1&&drawn[0].settled>=300&&Number.isFinite(drawn[0].seen)&&drawn[0].seen<=drawn[0].settled&&drawn[0].first>=drawn[0].settled+400&&drawn[0].first<=drawn[0].turn&&drawn[0].moved===null,{drawn,drawnPlay});
+    note('Two-step table: seconds from your seat being marked to Atlas reading it, to the last change, and to the play (fixture)',drawn.length?[drawn[0].seen,drawn[0].settled,drawn[0].first].map(v=>(v/1000).toFixed(2)).join(' / '):null);
+    if(drawnLine)note('Its speed line',drawnLine);
+    await p.eval(`window.__qa.preset('river');window.__qa.set({turn:false})`);await sleep(600);
     // Auto-clear: a tray opened while waiting folds away when your turn starts if it would cover the table.
     await hudClick(p,'.tab[data-tray="settings"]');
     await p.eval(`window.__qa.set({turn:true})`);await p.waitFor(verdictReady,{timeout:60000});await sleep(900);
@@ -290,14 +313,12 @@ async function hudStates(b){
     const stable=await p.eval(`(()=>{const a=${HUD}.activeElement;return {id:a?.id,caret:a?.selectionStart};})()`);
     check('Background rerenders keep focus and caret in a settings field',stable.id==='a-raise'&&stable.caret===1,stable);
     await p.key('Escape');await sleep(300);
-    // The header text is the drag handle: dragging it moves and pins the card; Auto placement undoes it.
-    const before=await p.eval(HUD_PROBE),grab=await p.eval(`(()=>{const r=${HUD}.querySelector('.ctx[data-drag]').getBoundingClientRect();return {x:r.left+12,y:r.top+r.height/2};})()`);
+    // The card never moves: it always grows out of the Atlas button, and dragging its header does nothing.
+    const before=await p.eval(HUD_PROBE),grab=await p.eval(`(()=>{const r=${HUD}.querySelector('.ctx').getBoundingClientRect();return {x:r.left+12,y:r.top+r.height/2,handles:${HUD}.querySelectorAll('[data-drag]').length};})()`);
     await p.mouse('mouseMoved',grab.x,grab.y);await p.mouse('mousePressed',grab.x,grab.y);
     await p.mouse('mouseMoved',grab.x-160,grab.y+40,{buttons:1});await p.mouse('mouseMoved',grab.x-320,grab.y+80,{buttons:1});await p.mouse('mouseReleased',grab.x-320,grab.y+80);await sleep(500);
-    const moved=await p.eval(HUD_PROBE);
-    check('Dragging the HUD header moves and pins the card',Math.abs(moved.rect.x-before.rect.x)>200&&moved.inViewport,{before:before.rect,after:moved.rect});
-    await hudClick(p,'.tab[data-tray="settings"]');await hudClick(p,'[data-pref="placement"][data-value="auto"]');await p.key('Escape');await sleep(500);
-    const back=await p.eval(HUD_PROBE);check('Auto placement returns the card to the Atlas button',meets(back.dock)&&Math.abs(back.rect.x-before.rect.x)<40&&!back.overlaps.length,{before:before.rect,after:back.rect,dock:back.dock});
+    const still=await p.eval(HUD_PROBE);
+    check('Dragging the header leaves the card where it is, growing out of the Atlas button',!grab.handles&&meets(still.dock)&&Math.abs(still.rect.x-before.rect.x)<=1&&Math.abs(still.rect.y-before.rect.y)<=1,{before:before.rect,after:still.rect,dock:still.dock,handles:grab.handles});
     // Night theme, XL text and long names.
     await hudClick(p,'.tab[data-tray="settings"]');await hudClick(p,'[data-pref="look"][data-value="night"]');await hudClick(p,'[data-pref="scale"][data-value="1.25"]');
     const applied=await p.eval(`({theme:${HUD}.querySelector('.atlas').dataset.theme,scale:${HUD}.querySelector('.atlas').style.getPropertyValue('--scale')})`);
@@ -309,6 +330,29 @@ async function hudStates(b){
   }catch(e){check('HUD states scenario completed',false,e.message);await shot(p,'HUD states FAILED','failure state').catch(()=>{});}
   check('HUD states: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));
   await p.close();
+}
+/* November 8, 2026: a solve still running for a spot you had left held up every spot after it (hand #37: no play
+   preflop, on the flop or on the turn). And a slow heads-up spot showed nothing until the solver finished. */
+async function hudStaleSpot(b){
+  if(only&&!'hud stale spot'.includes(only))return;
+  console.log('\nHUD · a spot you left never holds up the next, and the Simple guide stands in meanwhile (1440×900)');
+  const p=await hudPage(b,{w:1440,h:900});
+  try{
+    const live=()=>p.eval(`${HUD}.querySelector('.live')?.textContent||''`);
+    // The turn's solve is held back 8 s (then the browser solver works on it); the Simple guide shows after a second.
+    await p.eval(`window.__solveDelay=8000;window.__qa.preset('turn')`);await p.eval(`window.__atlasPreview.forcePoll()`);
+    const guide=await p.waitFor(`(()=>{const t=${HUD}.querySelector('.live')?.textContent||'';return /Simple\./.test(t)?t:'';})()`,{timeout:8000,interval:100}).catch(()=>'');
+    check('A slow heads-up spot gets the labelled Simple guide while the solver works',/Simple\./.test(guide)&&/solver is still working on this spot/.test(guide),guide.slice(0,240));
+    await shot(p,'HUD state Simple guide while solving','HUD: a heads-up turn the solver is still working on shows the Simple guide, labelled, until the solver’s play replaces it.');
+    // You act on the turn; the next hand's preflop spot comes while that solve is still running.
+    await p.eval(`window.__qa.set({turn:false})`);await sleep(300);
+    const at=Date.now();await p.eval(`window.__qa.preset('preflop')`);
+    const next=await p.waitFor(`(()=>{const t=${verdictReady};return /Raise to 50/.test(t||'')?t:'';})()`,{timeout:30000,interval:100}).catch(()=>'');
+    const seconds=(Date.now()-at)/1000;
+    check('A solve still running for a spot you left does not hold up the next one',/Raise to 50/.test(next)&&seconds<3,{next,seconds});
+    note('Seconds to the next spot’s play while an earlier solve was still running (fixture)',seconds.toFixed(2));
+    check('No page errors',!p.errors.length,p.errors.slice(0,3));
+  }finally{await p.close();}
 }
 async function hudLargeText(b){
   if(only&&!'hud large text'.includes(only))return;
@@ -396,8 +440,8 @@ async function hudFullTable(b){
       await hudClick(p,`.tab[data-tray="${id}"]`);const tr=await p.eval(HUD_PROBE);
       check(`Full table, ${id} tray: the card stays on the Atlas button and grows downwards, clear of the buttons`,meets(tr.dock)&&!tr.covered.length&&!tr.overlaps.length,{dock:tr.dock,covered:tr.covered,overlaps:tr.overlaps});
       if(id==='settings'){
-        const rows=await p.eval(`[...${HUD}.querySelectorAll('.kv')].map(k=>k.textContent.replace(/\\s+/g,' ').trim()).filter(t=>/^(Atlas|Mac helper)/.test(t))`);
-        check('Settings says which Atlas version this tab runs',rows.some(t=>/^Atlas\s*Version \d+\.\d+\.\d+/.test(t)),rows);
+        const tray=await p.eval(`(()=>{const r=${HUD}.querySelector('.tray');return {heads:[...r.querySelectorAll('h3')].map(h=>h.textContent),text:r.textContent.replace(/\\s+/g,' '),all:r.querySelector('[data-act="all-settings"]')?.textContent||'',selects:r.querySelectorAll('select').length,files:r.querySelectorAll('input[type=file]').length};})()`);
+        check('The card’s settings hold only the solver model and the card’s look, with All settings for the rest',tray.heads.join('|')==='Solver model|Display'&&tray.all==='All settings'&&!tray.selects&&!tray.files&&!/Mac helper|Error log|Table data|Stat definitions|Recorded equity|Placement|Pinned|Version \d|PokerNow matches the table/.test(tray.text),{heads:tray.heads,all:tray.all,selects:tray.selects,files:tray.files});
       }
       if(id==='players')await shot(p,'HUD full table 2 players tray','HUD, 2000×977, full table: the players tray lengthens the card downwards from the Atlas button.');
     }
@@ -405,23 +449,15 @@ async function hudFullTable(b){
     await hudClick(p,'[data-pref="scale"][data-value="1.12"]');await p.key('Escape');await sleep(900);
     const large=await p.eval(HUD_PROBE);
     check('Text size L: the wider card still grows out of the Atlas button and covers no button or control',meets(large.dock)&&!large.overlaps.length&&!large.covered.length,{dock:large.dock,overlaps:large.overlaps});
-    // Dropping the card on the betting buttons pins it standing on top of them instead.
-    const grab=await p.eval(`(()=>{const r=${HUD}.querySelector('.ctx[data-drag]').getBoundingClientRect();return {x:r.left+12,y:r.top+r.height/2};})()`);
-    await p.mouse('mouseMoved',grab.x,grab.y);await p.mouse('mousePressed',grab.x,grab.y);
-    await p.mouse('mouseMoved',grab.x-30,grab.y+250,{buttons:1});await p.mouse('mouseMoved',grab.x-60,grab.y+500,{buttons:1});await p.mouse('mouseReleased',grab.x-60,grab.y+500);await sleep(700);
-    const dropped=await p.eval(HUD_PROBE);
-    check('A card pinned onto the betting buttons stands on top of them and covers none',!dropped.covered.length&&!dropped.overlaps.length&&!dropped.dock?.docked&&bottom(dropped)<=dropped.bet.top+.5&&bottom(dropped)>=dropped.bet.top-14&&dropped.rect.y>large.rect.y+100,{rect:dropped.rect,bet:dropped.bet,covered:dropped.covered});
-    await hudClick(p,'.tab[data-tray="settings"]');await hudClick(p,'[data-pref="placement"][data-value="auto"]');await p.key('Escape');await sleep(700);
-    check('Auto returns the pinned card to the Atlas button',meets((await p.eval(HUD_PROBE)).dock),null);
   }catch(e){check('HUD full-table scenario completed',false,e.message);await shot(p,'HUD full table FAILED','failure state').catch(()=>{});}
   check('HUD full table: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));await p.close();
-  // A pin saved by an earlier version (1.8.0 and before) is cleared once, so that card goes back to the button too.
+  // A card pinned in 1.11 (or any earlier version) is unpinned once, so it grows out of the Atlas button again.
   const q=await b.page();await q.viewport(2000,977);
   try{
-    await q.goto(BASE+'/tests/preview/hand5.json');await q.eval(`localStorage.setItem('atlas:preferences',JSON.stringify({minimalVersion:2,sizesVersion:1,hudStyle:'pokernow',open:true,uiVersion:6,placement:'pinned',pin:{fx:.85,fy:.7}}))`);
+    await q.goto(BASE+'/tests/preview/hand5.json');await q.eval(`localStorage.setItem('atlas:preferences',JSON.stringify({minimalVersion:2,sizesVersion:1,hudStyle:'atlas',theme:'night',open:true,uiVersion:7,placement:'pinned',pin:{fx:.25,fy:.7}}))`);
     await q.goto(BASE+'/games/atlas-preview?clean');await q.waitFor(`!!${HUD.replace('.shadowRoot','')}?.shadowRoot?.querySelector('.atlas[data-placed] .panel')`);await sleep(1500);
     const moved=await q.eval(HUD_PROBE),saved=await q.eval(`JSON.parse(localStorage.getItem('atlas:preferences'))`);
-    check('A pin from 1.8.0 is cleared once: Auto, growing out of the Atlas button',meets(moved.dock)&&saved.placement==='auto'&&!saved.pin&&saved.uiVersion===7&&saved.open===true,{dock:moved.dock,placement:saved.placement,pin:saved.pin,ui:saved.uiVersion});
+    check('A card pinned in 1.11 is unpinned once and grows out of the Atlas button; its look is kept',meets(moved.dock)&&!('placement' in saved)&&!('pin' in saved)&&saved.uiVersion===8&&saved.open===true&&saved.hudStyle==='atlas'&&saved.theme==='night',{dock:moved.dock,placement:saved.placement,pin:saved.pin,ui:saved.uiVersion,look:saved.hudStyle+' '+saved.theme});
   }catch(e){check('HUD pin migration completed',false,e.message);}
   await q.close();
 }
@@ -431,11 +467,11 @@ async function hudAdvice(b){
   const p=await hudPage(b,{w:2000,h:977});
   const noRetry=()=>p.eval(`(()=>{const r=${HUD};return !r.querySelector('[data-act="solve"],[data-act="refresh"]')&&![...r.querySelectorAll('button')].some(e=>/try again|sync now/i.test(e.textContent));})()`);
   try{
-    // The header is a drag handle, not a button: no fill on hover, a grab cursor.
+    // The header is plain text, not a button or a handle: no fill on hover, no grab cursor.
     const ctx=await p.eval(`(()=>{const e=${HUD}.querySelector('.ctx'),r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,bg:getComputedStyle(e).backgroundColor};})()`);
     await p.mouse('mouseMoved',ctx.x,ctx.y);await sleep(300);
     const hovered=await p.eval(`(()=>{const e=${HUD}.querySelector('.ctx');return {bg:getComputedStyle(e).backgroundColor,cursor:getComputedStyle(e).cursor};})()`);
-    check('Hovering the header leaves it as it was: no fill, so it never reads as a button; the cursor says it drags',hovered.bg===ctx.bg&&/rgba\(0, 0, 0, 0\)|transparent/.test(hovered.bg)&&hovered.cursor==='grab',{before:ctx.bg,after:hovered});
+    check('Hovering the header leaves it as it was: no fill and no grab cursor, so it never reads as a button or a handle',hovered.bg===ctx.bg&&/rgba\(0, 0, 0, 0\)|transparent/.test(hovered.bg)&&!/grab|move/.test(hovered.cursor),{before:ctx.bg,after:hovered});
     await p.mouse('mouseMoved',5,5);
     await hudClick(p,'[data-tray="model"]');
     // A solve: the strategy grid for every hand, your hand outlined, and both ranges one click away.
@@ -468,10 +504,12 @@ async function hudAdvice(b){
     check('…and the advice arrives on its own',await noRetry()&&!!(await p.eval(verdictReady)),await p.eval(verdictReady));
     await hudClick(p,'[data-tray="hands"]');
     check('The Hands tray has no Sync now button; catching up is automatic',await noRetry(),await p.eval(`[...${HUD}.querySelectorAll('.tray button')].map(e=>e.textContent.trim())`));
-    // Settings: the error log, with export and clear.
+    // The card's settings link to the journal's Settings page, which has the error log and everything else.
     await hudClick(p,'[data-tray="settings"]');await sleep(300);
-    const log=await p.eval(`(()=>{const r=${HUD},row=[...r.querySelectorAll('.kv')].find(k=>/Error log/.test(k.textContent));return {row:row?.textContent.replace(/\\s+/g,' ').trim(),actions:[...r.querySelectorAll('[data-act^="errors-"]')].map(e=>e.textContent)};})()`);
-    check('Settings shows the error log with export and clear',!!log.row&&log.actions.join('|')==='Export error log (JSON)|Clear error log',log);
+    await p.eval(`window.__opened=[];window.open=url=>{window.__opened.push(String(url));return null;}`);
+    await hudClick(p,'[data-act="all-settings"]');await sleep(400);
+    const opened=await p.eval(`window.__opened`);
+    check('All settings opens the journal on its Settings page',opened.length===1&&/review\.html\?view=settings/.test(opened[0]),opened);
     await hudClick(p,'[data-tray="settings"]');
     // The raise panel: the card stays above it.
     for(const [w,h] of [[2000,977],[1440,900]]){
@@ -724,12 +762,144 @@ async function journalFeatures(b){
     await p.key('j',{text:'j'});await sleep(500);const jk=await p.eval(`document.querySelector('.hand-title .hn').textContent`);check('J opens the next (older) hand',/4/.test(jk),jk);
     await p.key('/',{text:'/'});const focused=await p.eval(`document.activeElement.id`);check('Slash focuses search',focused==='search',focused);
     await p.eval(`document.activeElement.blur()`);
-    await clickJ(p,'#open-archive');await sleep(300);await pageAsserts(p,'Archive dialog');
-    await shot(p,'Journal desktop-1440x900 4 archive dialog','Journal: archive dialog with local/cloud status and data controls (simulated cloud transport).');
-    await p.key('Escape');await sleep(200);const closed=await p.eval(`!document.getElementById('archive').open`);check('Escape closes the archive dialog',closed,closed);
+    await clickJ(p,'#open-settings');await p.waitFor(`document.getElementById('app').dataset.view==='settings'`);await sleep(300);
+    const inPlace=await p.eval(`({view:document.getElementById('app').dataset.view,url:location.search,hands:!document.getElementById('workspace').hidden,title:document.getElementById('settings-title')?.textContent,dialogs:document.querySelectorAll('dialog').length})`);
+    check('Settings in the masthead opens the Settings page in place, with no dialog',inPlace.view==='settings'&&/view=settings/.test(inPlace.url)&&!inPlace.hands&&inPlace.title==='Settings'&&!inPlace.dialogs,inPlace);
+    await p.eval(`history.back()`);await p.waitFor(`document.getElementById('app').dataset.view!=='settings'`);
+    const back=await p.eval(`({url:location.search,hand:document.querySelector('.hand-title .hn')?.textContent||'',hands:!document.getElementById('workspace').hidden})`);
+    check('The browser’s Back button returns from Settings to the same hand',!/view=settings/.test(back.url)&&back.hands&&/4/.test(back.hand),back);
   }catch(e){check('Journal features scenario completed',false,e.message);await shot(p,'Journal features FAILED','failure state').catch(()=>{});}
   check('Journal features: no page errors',!p.errors.length,p.errors.slice(0,3));
   await p.close();
+}
+/* The journal's Settings page: everything that used to crowd the card's settings, and Atlas's own dropdown. */
+async function journalSettings(b){
+  if(only&&!'journal settings'.includes(only))return;
+  console.log('\nJournal · the Settings page and Atlas’s dropdown (1440×900, 390×844)');
+  const tmp=path.join(os.tmpdir(),'atlas-ui-check-'+process.pid);await mkdir(tmp,{recursive:true});
+  let p=await journal(b,{w:1440,h:900});
+  const view=()=>p.eval(`document.getElementById('app').dataset.view`);
+  const pickState=name=>p.eval(`(()=>{const b=document.getElementById('pick-${name}'),l=document.getElementById('pick-${name}-list'),a=l&&document.getElementById(l.getAttribute('aria-activedescendant')||'');const r=l&&!l.hidden?l.getBoundingClientRect():null,cs=getComputedStyle(b);return {expanded:b.getAttribute('aria-expanded'),open:!!l&&!l.hidden,value:b.querySelector('.pick-value').textContent,active:a?.dataset.value??null,focus:document.activeElement?.id||'',up:l?.hasAttribute('data-up'),list:r&&{top:r.top,bottom:r.bottom},button:(()=>{const x=b.getBoundingClientRect();return {top:x.top,bottom:x.bottom};})(),ring:{outline:cs.outlineStyle,shadow:cs.boxShadow,border:cs.borderTopColor}};})()`);
+  const stored=()=>p.eval(`(async()=>(await chrome.storage.local.get('atlas:preferences'))['atlas:preferences']||{})()`);
+  const focusColor=()=>p.eval(`getComputedStyle(document.documentElement).getPropertyValue('--focus').trim()`);
+  const rgb=hex=>{const n=parseInt(hex.replace('#',''),16);return `rgb(${n>>16&255}, ${n>>8&255}, ${n&255})`;};
+  try{
+    // A table for the import, as the recorder saves one when you sit down at it.
+    // Timed decisions, as the card sends them to the speed log.
+    await p.eval(`(async()=>{for(const [hand,street,first,exact,turn,method] of [[11,'Preflop',400,400,3000,'Chart'],[12,'Preflop',800,800,5000,'Chart'],[13,'Preflop',600,600,4000,'Chart'],[13,'Flop',250,4100,9000,'Complex'],[14,'Turn',null,null,7000,'']])await chrome.runtime.sendMessage({type:'atlas:speed',entry:{hand,street,firstMs:first,exactMs:exact,turnMs:turn,method,where:method==='Complex'?'Mac helper':'',fromTable:true,waited:first===null?'Catching up with the hand log':''}});})()`);
+    await p.eval(`(async()=>{const k=AtlasHistory.gameKey(location.origin,'atlas-preview'),t=Date.now()-3600e3;await window.__atlasPreview.db.put('games',{key:k,data:{key:k,gameId:'atlas-preview',origin:location.origin,title:'PokerNow table',heroId:'yBVkcZtgdn',startedAt:t,lastSeen:t+600e3,closedAt:t+600e3,status:'closed',updatedAt:t},dirty:false,version:1});await chrome.runtime.sendMessage({type:'atlas:log',entry:{level:'warn',source:'qa',message:'QA warning for the error log'}});await AtlasLog.flush();})()`);
+    // Settings can be the first thing shown, as when the card's All settings link opens it.
+    await p.goto(BASE+'/extension/review.html?view=settings&game=atlas-preview');
+    await p.waitFor(`document.getElementById('list')?.getAttribute('aria-busy')==='false'&&!!document.querySelector('.set-page')&&!/Checking/.test(document.querySelector('.settings').textContent)`,{timeout:60000});await sleep(400);
+    const page=await p.eval(`({view:document.getElementById('app').dataset.view,heads:[...document.querySelectorAll('.set-intro h2')].map(h=>h.textContent),current:document.getElementById('open-settings').getAttribute('aria-current'),shield:document.getElementById('shield').hidden,hands:document.getElementById('workspace').hidden,selects:document.querySelectorAll('select').length,dialogs:document.querySelectorAll('dialog').length,version:document.querySelector('#set-about')?.closest('.set').textContent.replace(/\\s+/g,' ').trim(),manifest:window.__atlasVersion})`);
+    check('Settings opens straight from its address, with every section that left the card',page.view==='settings'&&page.heads.join('|')==='Backup|Display|Mac helper|Speed|Recorded equity|Table data|Error log|Stat definitions|About'&&page.current==='page'&&page.shield&&page.hands,page);
+    check('Settings uses Atlas’s own dropdowns: no native select and no dialog anywhere',!page.selects&&!page.dialogs,page);
+    check('About shows the version of Atlas that is installed',page.version.includes('Version '+page.manifest),page.version);
+    await pageAsserts(p,'Settings page');
+    await shot(p,'Journal settings 1 desktop','Journal Settings page, 1440×900: backup, display, the Mac helper, recorded equity, table data, the error log, stat definitions and the version, moved here from the card.',{full:true});
+    const helper=await p.eval(`document.getElementById('set-helper').closest('.set').querySelector('.status-line').textContent`);
+    check('Mac helper: Not installed in the fixture',/Not installed/.test(helper),helper);
+    const glossary=await p.eval(`document.querySelectorAll('.glossary dt').length`);check('Stat definitions list every stat',glossary===14,glossary);
+    const speed=await p.eval(`(()=>{const s=document.getElementById('set-speed').closest('.set');return {rows:[...s.querySelectorAll('tbody tr')].map(r=>[...r.children].map(c=>c.textContent.trim()).join(' | ')),latest:s.querySelector('.log li .msg')?.textContent||''};})()`);
+    check('Speed shows the typical and slowest wait for a play on each street, and the latest decision',speed.rows.join(' / ')==='Preflop | 0.6 s | 0.8 s | 3 / Flop | 0.3 s | 0.3 s | 1 / Turn | – | – | 1 (1 with no play)'&&/^Turn, hand #14: no play in 7\.0 s, until your turn ended \(Catching up with the hand log\)$/.test(speed.latest),speed);
+    // The dropdown, by mouse: it opens under its button with the current value active, and the button shows the ring.
+    const box=await p.eval(`(()=>{const e=document.getElementById('pick-opponents');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+    await p.clickAt(box.x,box.y);await sleep(250);
+    let st=await pickState('opponents');const ring=rgb(await focusColor());
+    const all=await p.eval(`(()=>{const l=document.getElementById('pick-opponents-list');return l.scrollHeight<=l.clientHeight+1;})()`);
+    check('Clicking the dropdown opens its list under it, focused, with the current value active and all ten options in view',st.expanded==='true'&&st.open&&st.focus==='pick-opponents-list'&&st.active==='auto'&&!st.up&&st.list.top>=st.button.bottom&&all,{...st,all});
+    check('An open dropdown shows the focus ring on its own border, with no gap',st.ring.outline==='none'&&st.ring.border===ring&&st.ring.shadow.includes(ring),{ring:st.ring,want:ring});
+    await shot(p,'Journal settings 2 dropdown','Journal Settings: Atlas’s own dropdown for Opponents, open, with the focus ring on the button.');
+    // A background re-render (a table tab saving its log) keeps the list open and focused.
+    await p.eval(`chrome.storage.local.set({'atlas:table:qa-table':{version:1,entries:[{msg:'-- starting hand #3 (id: x) No Limit Texas Hold\\'em (dealer: "A @ a") --',createdAt:'179350105600000'},{msg:'-- ending hand #3 --',createdAt:'179350105700000'}],updatedAt:1}})`);await sleep(300);
+    st=await pickState('opponents');const listed=await p.eval(`[...document.querySelectorAll('.tbl')].map(t=>t.textContent.replace(/\\s+/g,' ').trim())`);
+    check('A re-render while the dropdown is open keeps it open and focused',st.open&&st.focus==='pick-opponents-list',st);
+    check('Table data lists a table’s log as soon as it is saved',listed.some(t=>/2 log entries, hands 3 to 3/.test(t)),listed);
+    for(let i=0;i<3;i++)await p.key('ArrowDown');
+    st=await pickState('opponents');check('Arrow keys move through the options',st.active==='3'&&st.open,st);
+    await p.key('Enter');await sleep(250);st=await pickState('opponents');let saved=await stored();
+    check('Enter chooses the option, closes the list and returns focus to the button',!st.open&&st.expanded==='false'&&st.value==='3'&&st.focus==='pick-opponents'&&saved.opponents==='3',{st,opponents:saved.opponents});
+    // By keyboard alone: ↓ opens, a digit jumps, Escape closes without choosing, End and Space choose.
+    await p.key('ArrowDown');await sleep(150);await p.key('7',{text:'7'});st=await pickState('opponents');
+    check('↓ on the button opens the list, and typing a digit jumps to it',st.open&&st.active==='7',st);
+    await p.key('Escape');await sleep(150);st=await pickState('opponents');
+    check('Escape closes the list without changing the value, focus on the button',!st.open&&st.value==='3'&&st.focus==='pick-opponents',st);
+    await p.key('ArrowDown');await sleep(150);await p.key('End');await p.key(' ',{text:' '});await sleep(200);st=await pickState('opponents');saved=await stored();
+    check('End then Space chooses the last option',!st.open&&st.value==='9'&&saved.opponents==='9',{st,opponents:saved.opponents});
+    await p.key('ArrowDown');await sleep(150);await p.key('Tab');await sleep(200);
+    const tabbed=await p.eval(`({open:!document.getElementById('pick-opponents-list').hidden,id:document.activeElement?.id||'',text:document.activeElement?.textContent?.trim().slice(0,40)||'',tag:document.activeElement?.tagName})`);
+    check('Tab closes the list and moves on to the next control',!tabbed.open&&tabbed.tag==='BUTTON'&&!/^pick-opponents/.test(tabbed.id),tabbed);
+    // By mouse: a click on an option chooses it; a click outside closes without choosing.
+    await p.clickAt(box.x,box.y);await sleep(200);
+    const auto=await p.eval(`(()=>{const e=document.querySelector('#pick-opponents-list [data-value="auto"]');e.scrollIntoView({block:'nearest'});const o=e.getBoundingClientRect();return {x:o.left+o.width/2,y:o.top+o.height/2};})()`);
+    await p.mouse('mouseMoved',auto.x,auto.y);await sleep(100);st=await pickState('opponents');const hoverActive=st.active;
+    await p.clickAt(auto.x,auto.y);await sleep(250);st=await pickState('opponents');saved=await stored();
+    check('Hovering an option makes it active, and clicking it chooses it',hoverActive==='auto'&&!st.open&&st.value==='Auto'&&saved.opponents==='auto',{hoverActive,st,opponents:saved.opponents});
+    await p.clickAt(box.x,box.y);await sleep(200);
+    const outside=await p.eval(`(()=>{const r=document.getElementById('set-equity').getBoundingClientRect();return {x:r.left+4,y:r.top+r.height/2};})()`);
+    await p.clickAt(outside.x,outside.y);await sleep(200);st=await pickState('opponents');
+    check('A click outside closes the list without choosing',!st.open&&st.value==='Auto',st);
+    // Near the bottom of the window it opens upwards, still inside the window.
+    await p.eval(`(()=>{const s=document.getElementById('settings'),b=document.getElementById('pick-opponents');s.scrollTop+=b.getBoundingClientRect().bottom-(innerHeight-24);})()`);await sleep(150);
+    const low=await p.eval(`(()=>{const r=document.getElementById('pick-opponents').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+    await p.clickAt(low.x,low.y);await sleep(250);st=await pickState('opponents');
+    check('Near the bottom of the window the list opens upwards, fully visible',st.open&&st.up&&st.list.top>=0&&st.list.bottom<=st.button.top,st);
+    await p.key('Escape');
+    // Simulations: a segmented control, saved for the card's recorded equity.
+    await clickJ(p,'[data-pref="iterations"][data-value="20000"]');await sleep(200);saved=await stored();
+    const sims=await p.eval(`document.querySelector('[data-pref="iterations"][aria-pressed="true"]')?.textContent`);
+    check('Simulations are saved for the card',saved.iterations===20000&&sims==='20,000',{saved:saved.iterations,sims});
+    // Fields show their focus ring on their own border, whether clicked or tabbed into.
+    const name=await p.eval(`(()=>{const e=document.getElementById('atlas-name');if(!e)return null;e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.left+20,y:r.top+r.height/2};})()`);
+    if(name){
+      await p.clickAt(name.x,name.y);await sleep(150);
+      const f=await p.eval(`(()=>{const cs=getComputedStyle(document.activeElement);return {id:document.activeElement.id,outline:cs.outlineStyle,border:cs.borderTopColor,shadow:cs.boxShadow};})()`);
+      check('A clicked field shows the ring on its own border, with no gap',f.id==='atlas-name'&&f.outline==='none'&&f.border===ring&&f.shadow.includes(ring),f);
+    }else note('Username field not shown (archive not connected in this fixture run)',null);
+    // Table data: export and a reset that asks for a second press.
+    await clickJ(p,'[data-table-reset="qa-table"]');await sleep(150);
+    const ask=await p.eval(`document.querySelector('[data-table-reset="qa-table"]')?.textContent`);
+    await clickJ(p,'[data-table-reset="qa-table"]');await sleep(400);
+    const reset=await p.eval(`(async()=>({row:!!document.querySelector('[data-table-reset="qa-table"]'),stored:!!(await chrome.storage.local.get('atlas:table:qa-table'))['atlas:table:qa-table']}))()`);
+    check('Resetting a table’s log asks for a second press, then removes it',ask==='Press again to reset'&&!reset.row&&!reset.stored,{ask,reset});
+    // Import a PokerNow log into the table chosen in the dropdown.
+    const options=await p.eval(`[...document.querySelectorAll('#pick-import-list .pick-opt')].map(o=>o.textContent)`);
+    check('The import dropdown names the archive’s tables as the hand list does, with the day',options.length===1&&/^Game at \d{1,2}:\d{2}\s?[AP]M \(Today\)$/.test(options[0]),options);
+    const log=JSON.parse(await readFile(path.join(root,'tests/hand5-complete.json'),'utf8')),file=path.join(tmp,'pokernow-log.json');
+    const kept=log.filter(e=>!/your hand|hole cards|your cards/i.test(e.msg)),unique=new Set(kept.map(e=>String(e.createdAt))).size;
+    await writeFile(file,JSON.stringify(log));
+    const {result:input}=await p.send('Runtime.evaluate',{expression:`document.getElementById('log-file')`});
+    await p.send('DOM.setFileInputFiles',{files:[file],objectId:input.objectId});
+    await p.waitFor(`/Imported|not a PokerNow|No supported/.test(document.querySelector('#set-tables')?.closest('.set').textContent||'')`,{timeout:20000});await sleep(300);
+    const imported=await p.eval(`(async()=>({msg:document.getElementById('set-tables').closest('.set').querySelector('[role=status]')?.textContent||'',cache:((await chrome.storage.local.get('atlas:table:atlas-preview'))['atlas:table:atlas-preview']?.entries||[]).length,rows:[...document.querySelectorAll('.tbl')].map(t=>t.textContent.replace(/\\s+/g,' ').trim())}))()`);
+    check('Importing a PokerNow log adds it to the table’s saved hands and its live stats',new RegExp('Imported '+kept.length+' log entries').test(imported.msg)&&imported.cache===unique&&imported.rows.some(t=>/log entries/.test(t)),{...imported,kept:kept.length,unique});
+    // The error log: what happened in the last day, the latest entries, export, and a clear that asks twice.
+    const errors=await p.eval(`(()=>{const s=document.getElementById('set-errors').closest('.set');return {line:s.querySelector('.status-line').textContent,latest:s.querySelector('.log')?.textContent||'',buttons:[...s.querySelectorAll('[data-set^="errors-"]')].map(b=>b.textContent+(b.disabled?' (off)':''))};})()`);
+    check('The error log says what happened in the last day, with the latest entries, export and clear',/\d+ warnings? in the last day/.test(errors.line)&&/QA warning for the error log/.test(errors.latest)&&errors.buttons.join('|')==='Export error log|Clear',errors);
+    await clickJ(p,'[data-set="errors-clear"]');await sleep(150);const again=await p.eval(`document.querySelector('[data-set="errors-clear"]').textContent`);
+    await clickJ(p,'[data-set="errors-clear"]');await sleep(400);
+    const cleared=await p.eval(`(()=>{const s=document.getElementById('set-errors').closest('.set');return {line:s.querySelector('.status-line').textContent,off:[...s.querySelectorAll('[data-set^="errors-"]')].every(b=>b.disabled)};})()`);
+    check('Clearing the error log asks for a second press, then empties it',again==='Press again to clear'&&/No errors in the last day/.test(cleared.line)&&cleared.off,{again,cleared});
+    // A helper reported by Chrome shows its version, threads and memory.
+    await p.eval(`window.__atlasHelper={version:'1.4.0',threads:18,memoryGb:38}`);
+    await clickJ(p,'[data-set="hands"]');await p.waitFor(`document.getElementById('app').dataset.view!=='settings'`);
+    const home=await p.eval(`({view:document.getElementById('app').dataset.view,url:location.search,list:!document.getElementById('workspace').hidden,settings:document.getElementById('settings').hidden})`);
+    check('Hands (or the browser’s Back) leaves Settings for the hands',home.view==='library'&&!/view=settings/.test(home.url)&&home.list&&home.settings,home);
+    await clickJ(p,'#open-settings');await p.waitFor(`/Connected/.test(document.getElementById('set-helper')?.closest('.set').textContent||'')`,{timeout:10000}).catch(()=>{});
+    const connected=await p.eval(`document.getElementById('set-helper').closest('.set').querySelector('.status-line').textContent.replace(/\\s+/g,' ')`);
+    check('Mac helper: Connected, with its version, threads and memory',/Connected/.test(connected)&&/Version 1\.4\.0, 18 threads, up to 38 GB/.test(connected),connected);
+    // Narrow: one column, and the dropdown stays inside the screen.
+    await p.viewport(390,844);await sleep(400);
+    await pageAsserts(p,'Settings page 390×844');
+    const narrow=await p.eval(`(()=>{const s=[...document.querySelectorAll('.set')].map(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length);const b=document.getElementById('pick-opponents');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {cols:[...new Set(s)],x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+    await p.clickAt(narrow.x,narrow.y);await sleep(250);
+    const fit=await p.eval(`(()=>{const r=document.getElementById('pick-opponents-list').getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,vw:document.documentElement.clientWidth,vh:innerHeight};})()`);
+    check('390×844: sections are one column and the open dropdown stays on screen',narrow.cols.join()==='1'&&fit.left>=0&&fit.right<=fit.vw&&fit.top>=0&&fit.bottom<=fit.vh,{cols:narrow.cols,fit});
+    await shot(p,'Journal settings 3 mobile','Journal Settings at 390×844: one column, Opponents dropdown open.');
+    await p.key('Escape');
+  }catch(e){check('Journal settings scenario completed',false,e.message);await shot(p,'Journal settings FAILED','failure state').catch(()=>{});}
+  check('Journal settings: no page errors',!p.errors.length,p.errors.slice(0,3));
+  await p.close();await rm(tmp,{recursive:true,force:true}).catch(()=>{});
 }
 async function journalStress(b){
   for(const size of [SIZES[0],SIZES[3]]){
@@ -761,9 +931,9 @@ async function journalStress(b){
         await pageAsserts(p,'Stress mobile hand');await shot(p,'Journal stress 3 mobile hand','Journal, 390×844: stress hand detail with a long table name.');
         await clickJ(p,'[data-act="back"]');await sleep(400);const view=await p.eval(`document.getElementById('app').dataset.view`);check('Mobile back button returns to the list',view==='library',view);}
       else{await p.eval(`document.querySelector('.list .row').click()`);await sleep(500);
-        // The theme lives in Archive, under Display.
-        await clickJ(p,'#open-archive');await sleep(300);await clickJ(p,'[data-pref="theme"][data-value="night"]');await sleep(200);await p.key('Escape');await sleep(300);
-        const night=await p.eval(`document.documentElement.dataset.theme`);check('Night theme from Archive → Display',night==='night',night);
+        // The theme lives on the Settings page, under Display.
+        await clickJ(p,'#open-settings');await sleep(300);await clickJ(p,'[data-pref="theme"][data-value="night"]');await sleep(200);await clickJ(p,'[data-set="hands"]');await sleep(300);
+        const night=await p.eval(`document.documentElement.dataset.theme`);check('Night theme from Settings → Display',night==='night',night);
         await pageAsserts(p,'Stress desktop night');await shot(p,'Journal stress 4 night theme','Journal: Night theme on the stress library.');}
     }catch(e){check(`Stress ${size.name}: scenario completed`,false,e.message);if(p)await shot(p,`Journal stress ${size.file} FAILED`,'failure state').catch(()=>{});}
     if(p){check(`Stress ${size.name}: no page errors`,!p.errors.length,p.errors.slice(0,3));await p.close();}
@@ -775,7 +945,7 @@ if(captureDir)await mkdir(captureDir,{recursive:true});
 const started=Date.now();let chromePath='';
 // Each group gets its own throwaway profile so fixture state from one group never affects another.
 try{
-  for(const group of [hudScenarios,hudStates,hudLargeText,hudDealing,hudLifecycle,hudFullTable,hudAdvice,hudReview,hudDock,hudNarrowLong,journalScenarios,journalFeatures,journalStress]){
+  for(const group of [hudScenarios,hudStates,hudStaleSpot,hudLargeText,hudDealing,hudLifecycle,hudFullTable,hudAdvice,hudReview,hudDock,hudNarrowLong,journalScenarios,journalFeatures,journalSettings,journalStress]){
     const browser=await launch();chromePath=browser.chrome;
     try{await group(browser);}catch(e){check(`${group.name}: group completed`,false,e.message);}finally{await browser.close();}
   }

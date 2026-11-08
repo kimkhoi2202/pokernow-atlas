@@ -1,4 +1,4 @@
-# Atlas 1.11 UI evidence
+# Atlas 1.12 UI evidence
 
 Every image here is a real capture from the current code, taken by `scripts/ui-check.mjs` and `scripts/extension-check.mjs` in a **throwaway headless Chrome for Testing profile**. There are two kinds of evidence, labelled separately. Neither is the user's installed extension in their own Chrome, and no capture shows the user's real hands, account or archive.
 
@@ -7,7 +7,7 @@ Every image here is a real capture from the current code, taken by `scripts/ui-c
 | `Fixture/` | Local fixture at `http://127.0.0.1:8766` (`tests/preview`) | Production HUD/journal scripts and CSS, PokerNow's public CSS, the archive/recorder code, and the real WASM solver running in a page worker | Chrome runtime and cloud transport (labelled **LOCAL PREVIEW** on screen), PokerNow markup and hands, the 400-hand stress library |
 | `Extension test profile/` | The real unpacked extension, loaded from a sanitized copy with no `.private` credentials | Content-script injection, service worker, offscreen WASM solver, IndexedDB recording and the `chrome-extension://` journal page | PokerNow hostnames resolve to a local HTTPS fixture, and the Convex host resolves to a closed port, so no cloud backup runs |
 
-Results: **721 fixture assertions passed, 0 failed** (`Fixture/ui-check-report.json`) and **14 extension assertions passed, 0 failed** (`Extension test profile/extension-check-report.json`). Each report lists every individual check.
+Results: **760 fixture assertions passed, 0 failed** (`Fixture/ui-check-report.json`) and **19 extension assertions passed, 0 failed** (`Extension test profile/extension-check-report.json`). Each report lists every individual check.
 
 Conditions covered: desktop 1440×900, laptop 1280×800, intermediate 1024×768, mobile portrait 390×844, landscape phone 844×390, 200% browser zoom on a 1280×800 window (rendered as 640×400 at 2× density), and a 24 px default browser font (at 1280×800, and at 1024×768 where the HUD switches to its one-line ticker). The HUD was also tested in the Night theme at XL text, with very long player names and 8-digit stacks, and at a full ten-seat table.
 
@@ -45,6 +45,7 @@ Besides layout, the checks assert the design rules this version was built around
 | `Fixture/HUD state 2 preflop chart.png` | HUD: preflop advice comes from the chart, labelled as a chart, with the exact raise size. |
 | `Fixture/HUD state 3 night XL text.png` | HUD: Night theme at XL text size. |
 | `Fixture/HUD state 4 long names.png` | HUD: very long player names and 8-digit stacks wrap without overflow. |
+| `Fixture/HUD state Simple guide while solving.png` | HUD: a heads-up turn the solver is still working on shows the Simple guide, labelled, until the solver’s play replaces it. |
 | `Fixture/HUD large-text-1024x768 1 ticker.png` | HUD, 1024×768 with a 24px default font: the card would be too wide, so the ticker is used. |
 | `Fixture/HUD full table 1 card on the button.png` | HUD, 2000×977, full table: the card grows out of the Atlas button as at a heads-up table. It may cover the end of a seat beside the button, never PokerNow’s controls, the board, your cards or the betting buttons. |
 | `Fixture/HUD full table 2 players tray.png` | HUD, 2000×977, full table: the players tray lengthens the card downwards from the Atlas button. |
@@ -67,7 +68,9 @@ Besides layout, the checks assert the design rules this version was built around
 | `Fixture/Journal font24-1280x800 1 replay start.png` | Journal, 24px default font (1280×800): hand #5 at its first step; later actions and the result are hidden. |
 | `Fixture/Journal font24-1280x800 2 last step.png` | Journal, 24px default font (1280×800): hand #5 at the river; result revealed at the end. |
 | `Fixture/Journal desktop-1440x900 3 model check.png` | Journal: captured river decision analysed with the real local solver; frequencies, ΔEV and convergence. |
-| `Fixture/Journal desktop-1440x900 4 archive dialog.png` | Journal: archive dialog with local/cloud status and data controls (simulated cloud transport). |
+| `Fixture/Journal settings 1 desktop.png` | Journal Settings page, 1440×900: backup, display, the Mac helper, recorded equity, table data, the error log, stat definitions and the version, moved here from the card. |
+| `Fixture/Journal settings 2 dropdown.png` | Journal Settings: Atlas’s own dropdown for Opponents, open, with the focus ring on the button. |
+| `Fixture/Journal settings 3 mobile.png` | Journal Settings at 390×844: one column, Opponents dropdown open. |
 | `Fixture/Journal stress 1 desktop scrolled.png` | Journal: simulated 400-hand library with long table names, multi-tabling and 8-digit stacks, scrolled mid-list. |
 | `Fixture/Journal stress 4 night theme.png` | Journal: Night theme on the stress library. |
 | `Fixture/Journal stress 2 mobile library.png` | Journal, 390×844: stress library list view. |
@@ -83,8 +86,9 @@ Besides layout, the checks assert the design rules this version was built around
 | `Extension test profile/Extension 4 HUD flop simple guide.png` | Real extension: without the Mac helper, the flop gets the Simple guide. |
 | `Extension test profile/Extension 5 HUD hands tray.png` | Real extension: hands recorded in this test profile, with local-only status (no cloud connection in the sanitized copy). |
 | `Extension test profile/Extension 6 journal recorded hand.png` | Real extension journal (chrome-extension:// page in the isolated test profile): hand #8 with the live solve recorded at the decision. |
-| `Extension test profile/Extension 7 journal mobile.png` | Real extension journal at 390×844. |
-| `Extension test profile/Extension 8 HUD mobile.png` | Real extension HUD at 390×844: one-line ticker above the table. |
+| `Extension test profile/Extension 7 journal settings.png` | Real extension: the journal’s Settings page (chrome-extension://), opened from the card’s All settings link. |
+| `Extension test profile/Extension 8 journal mobile.png` | Real extension journal at 390×844. |
+| `Extension test profile/Extension 9 HUD mobile.png` | Real extension HUD at 390×844: one-line ticker above the table. |
 
 ## Reproduce
 

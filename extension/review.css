@@ -51,7 +51,8 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}button:disabled{cu
 .btn.quiet{border-color:transparent}
 .btn.icon{width:2.25rem;padding:0}
 .btn:disabled,.btn[aria-disabled=true]{opacity:.4;cursor:default}
-.btn[aria-pressed=true]{background:var(--selected);border-color:transparent}
+.btn[aria-pressed=true],.btn[aria-current=page]{background:var(--selected);border-color:transparent}
+a.btn{text-decoration:none}
 /* Hover fills fade in; every button presses in slightly. List rows and headings only change their fill. */
 .btn,.ctl,.seg button,.streets button,.row,.move,.decision,.game-toggle{transition:background-color .15s ease-out,transform .1s ease-out}
 .btn:not(:disabled):active,.ctl:not(:disabled):active,.seg button:active,.streets button:active{transform:scale(.96)}
@@ -73,8 +74,8 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}button:disabled{cu
 .masthead{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;min-height:3.25rem;padding:.5rem 1rem;border-bottom:1px solid var(--rule);background:var(--bg)}
 .brand{display:inline-flex;align-items:center;min-height:2.25rem;margin-right:auto;color:var(--ink);font:700 1.0625rem/1 var(--sans);letter-spacing:-.01em;text-decoration:none}
 .sync-note{margin-right:.5rem;color:var(--warn);font-size:.875rem}
-#open-archive .dot{margin-right:.05rem}
-#open-archive .dot:not(.ok):not(.warn):not(.bad):not(.busy){display:none}
+#open-settings .dot{margin-right:.05rem}
+#open-settings .dot:not(.ok):not(.warn):not(.bad):not(.busy){display:none}
 .mast-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.25rem;margin-right:-.5rem}
 .banner{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.6rem 1.5rem;border-bottom:1px solid var(--rule);background:var(--selected);font-size:.875rem}
 .banner span{flex:1 1 16rem}
@@ -88,7 +89,6 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}button:disabled{cu
 .search input{width:100%;min-height:2.375rem;padding:0 .75rem;border:1px solid var(--line);border-radius:.5rem;background-color:var(--field);font-size:.9375rem}
 .search input{padding-left:2.15rem;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2378746A' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6'/%3E%3Cpath d='M16 16l4 4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:.7rem 50%;background-size:1rem}
 .search input::placeholder{color:var(--ink-3)}
-.dlg input[type=text]{width:12rem;max-width:55%;min-height:2.375rem;padding:0 .75rem;border:1px solid var(--line);border-radius:.5rem;background-color:var(--field);font-size:.9375rem}
 .filters{justify-self:start}
 .list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 .5rem 1.5rem;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 /* A game: a heading that opens and closes its hands. Games are divided by a hairline; the open game's heading
@@ -221,7 +221,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}button:disabled{cu
 .kv small{grid-column:1/-1;font-size:.8125rem;line-height:1.45;color:var(--ink-3)}
 .fine{font-size:.8125rem;line-height:1.5;color:var(--ink-3);text-wrap:pretty}
 .fine.warn{color:var(--warn)}
-.analysis:focus,.dlg:focus{outline:none}
+.analysis:focus{outline:none}
 .decisions{display:grid;gap:.125rem;margin:0 -.5rem}
 .decision{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:.0625rem 1rem;width:100%;padding:.5rem;border:0;border-radius:.5rem;background:transparent;color:inherit;text-align:left}
 .decision[aria-pressed=true]{background:var(--selected)}
@@ -277,26 +277,77 @@ details.more>div{padding-top:.25rem}
 .ci.s-s,.ci.s-c{color:var(--ink)}.ci.s-h,.ci.s-d{color:var(--ci-red)}
 [data-suits=four] .ci.s-d{color:var(--ci-blue)}[data-suits=four] .ci.s-c{color:var(--ci-green)}
 
-/* Archive dialog */
-.dialog{width:min(30rem,calc(100vw - 1.5rem));max-height:calc(100dvh - 1.5rem);padding:0;border:1px solid var(--rule);border-radius:.875rem;background:var(--surface);color:var(--ink);box-shadow:0 24px 64px -20px rgba(0,0,0,.45)}
-.dialog::backdrop{background:rgba(10,12,16,.4)}
-.dlg{display:grid;gap:1.5rem;padding:1.25rem 1.5rem 1.5rem}
-.dlg header{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-right:-.5rem}
-.dlg header h2{font:650 1.125rem/1.25 var(--sans)}
-.dlg h3{margin-bottom:.5rem;font:600 .875rem/1.3 var(--sans)}
+/* Settings: one page of sections divided by hairlines. On wide screens each section's title and a line of context
+ * sit beside its controls; on narrow ones, above them. */
+.settings{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.settings:focus{outline:none}
+.set-page{max-width:58rem;margin:0 auto;padding:1.25rem 2rem 5rem}
+.set-head{display:grid;justify-items:start;gap:.5rem;padding-bottom:1.5rem}
+.set-back{margin-left:-.625rem;color:var(--ink-2)}
+.set-head h1{font:650 1.625rem/1.2 var(--sans);letter-spacing:-.015em}
+.set{display:grid;grid-template-columns:minmax(0,15rem) minmax(0,1fr);gap:.75rem 3rem;padding:1.75rem 0;border-top:1px solid var(--rule)}
+.set-intro h2{font:600 .9375rem/1.35 var(--sans)}
+.set-intro p{margin-top:.25rem;font-size:.8125rem;line-height:1.5;color:var(--ink-3);text-wrap:pretty}
+.set-body{display:grid;gap:1rem;align-content:start;min-width:0}
+.set-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1.5rem;min-height:2.375rem}
+.set-label{font-size:.875rem;color:var(--ink-2)}
+.set-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 .status-line{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:.125rem .625rem}
 .status-line .dot{transform:translateY(-.1rem)}
 .status-line b{font-weight:600}
 .status-line span.detail{grid-column:2;font-size:.875rem;color:var(--ink-3)}
-.dlg .actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.5rem}
-.dlg .actions .btn{width:100%}
-.dlg .seg+.seg{margin-top:.5rem}
-.dlg .display{display:grid;gap:.5rem;justify-items:start}
+.field{display:grid;gap:.375rem;justify-items:start}
+.field label{font-size:.875rem;color:var(--ink-2)}
+.field input{width:min(100%,18rem);min-height:2.375rem;padding:0 .75rem;border:1px solid var(--line);border-radius:.5rem;background-color:var(--field);font-size:.9375rem}
+.field input::placeholder{color:var(--ink-3)}
+.btn.danger{color:var(--loss)}
+.tbls{display:grid}
+.tbl{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem 1rem;padding:.5rem 0}
+.tbl+.tbl{border-top:1px solid var(--rule)}
+.tbl-main{display:grid;min-width:0}
+.tbl-main b{font-weight:600}
+.tbl-main span{font-size:.8125rem;color:var(--ink-3)}
+.tbl-acts{display:flex;gap:.125rem;margin-right:-.5rem}
+.log{display:grid;max-height:20rem;overflow-y:auto;overscroll-behavior:contain;margin-top:.25rem;font-size:.8125rem;line-height:1.45;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.log li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.125rem 1rem;padding:.375rem 0;border-top:1px solid var(--rule)}
+.log time{color:var(--ink-3);white-space:nowrap}
+.log .msg{min-width:0;overflow-wrap:anywhere;color:var(--ink-2)}
+.log .msg b{font-weight:600;color:var(--loss)}
+/* Speed: a small table of times per street, numbers right-aligned under their headings. */
+.speed{width:100%;border-collapse:collapse;font-size:.875rem}
+.speed th,.speed td{padding:.375rem 0 .375rem 1rem;text-align:right;white-space:nowrap}
+.speed th:first-child,.speed td:first-child{padding-left:0;text-align:left}
+.speed thead th{padding-top:0;font-weight:550;color:var(--ink-3)}
+.speed tbody th{font-weight:550}
+.speed tbody tr{border-top:1px solid var(--rule)}
+.speed td:last-child{white-space:normal}
+.glossary{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr));gap:1rem 2rem}
+.glossary dt{font-weight:600;font-size:.875rem}
+.glossary dd{margin-top:.125rem;font-size:.8125rem;line-height:1.5;color:var(--ink-2)}
+
+/* Atlas's own dropdown: the button looks like a field, and its list is a small floating surface under it. */
+.pick{position:relative;display:inline-block;max-width:100%}
+.pick-btn{display:inline-flex;align-items:center;justify-content:space-between;gap:.75rem;min-width:8rem;max-width:100%;min-height:2.375rem;padding:0 .625rem 0 .75rem;border:1px solid var(--line);border-radius:.5rem;background:var(--field);color:var(--ink);font:450 .9375rem/1.2 var(--sans);text-align:left}
+.pick-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick-btn .ico{width:.875rem;height:.875rem;color:var(--ink-3);transition:transform .15s ease-out}
+.pick-btn[aria-expanded=true] .ico{transform:rotate(180deg)}
+.pick-list{position:absolute;z-index:30;top:calc(100% + .25rem);right:0;min-width:100%;max-height:min(23rem,60vh);overflow-y:auto;overscroll-behavior:contain;padding:.25rem;border:1px solid var(--rule);border-radius:.625rem;background:var(--surface);box-shadow:0 12px 28px -10px rgba(0,0,0,.3),0 2px 6px -2px rgba(0,0,0,.08);transform-origin:top right;animation:pick-in .14s cubic-bezier(.2,.8,.2,1);scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.pick-list[data-up]{top:auto;bottom:calc(100% + .25rem);transform-origin:bottom right;animation-name:pick-up}
+.pick-list:focus{outline:none}
+.pick-opt{display:flex;align-items:center;gap:.5rem;min-height:2.125rem;padding:0 .75rem 0 .5rem;border-radius:.375rem;cursor:pointer;white-space:nowrap;font-size:.9375rem;user-select:none}
+.pick-opt .ico{width:.875rem;height:.875rem;visibility:hidden}
+.pick-opt[aria-selected=true] .ico{visibility:visible}
+.pick-opt[data-active]{background:var(--selected)}
+@keyframes pick-in{from{opacity:0;transform:translateY(-.25rem) scale(.98)}}
+@keyframes pick-up{from{opacity:0;transform:translateY(.25rem) scale(.98)}}
+/* Fields and the dropdown show focus on their own border, with no gap, whether clicked or tabbed into. */
+.search input:focus-visible,.field input:focus-visible,.pick-btn:focus-visible,.pick-btn[aria-expanded=true]{outline:none;border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}
 
 @media (hover:hover){
   .btn:not(:disabled):hover,.ctl:not(:disabled):not(.play):hover,.switch:hover,.streets button:hover,.seg button[aria-pressed=false]:hover{background:var(--hover)}
   .btn.primary:not(:disabled):hover{background:var(--ink-2);border-color:var(--ink-2)}
   .row:hover,.move:hover,.decision:hover,.game-toggle:hover{background:var(--hover)}
+  .pick-btn[aria-expanded=false]:not(:focus-visible):hover{border-color:var(--line-strong)}
   .row[aria-current=true]:hover,.move[aria-current=true]:hover,.decision[aria-pressed=true]:hover{background:var(--selected)}
   details.more summary:hover{color:var(--ink)}
 }
@@ -327,7 +378,7 @@ details.more>div{padding-top:.25rem}
   .hand-head>div:first-child{margin-right:.875rem}
   .sync-note{display:none}
   /* Controls pulled flush to the screen edge draw their focus ring inside. */
-  .pager .btn:last-child:focus-visible,.controls .ctl:first-child:focus-visible,#open-archive:focus-visible{outline-offset:-2px}
+  .pager .btn:last-child:focus-visible,.controls .ctl:first-child:focus-visible,#open-settings:focus-visible{outline-offset:-2px}
   .hand-tools{flex:1 1 100%}
   .hand-tools .btn:not(.icon) .ico{display:none}
   .hand-tools .btn:not(.icon){padding:0 .75rem}
@@ -342,8 +393,14 @@ details.more>div{padding-top:.25rem}
   .scrub{height:2.75rem}
   .search input,.note textarea{font-size:1rem}
   .note textarea{font-size:1.0625rem}
+  .settings{overflow:visible}
+  .set-page{padding:1rem 1rem 3rem}
+  .set{grid-template-columns:minmax(0,1fr);gap:.75rem;padding:1.5rem 0}
+  .field input,.pick-btn{font-size:1rem}
+  .pick-btn{min-height:2.75rem}
+  .pick-opt{min-height:2.75rem}
 }
-@media (pointer:coarse){.hand-head{margin-right:-.875rem}.hand-head>div:first-child{margin-right:.875rem}.btn,.seg button,.switch{min-height:2.75rem}.ctl,.btn.icon{width:2.75rem;height:2.75rem}.controls{margin-left:calc((2.75rem - 1.1rem) / -2)}.streets button{min-height:2.25rem}.scrub{height:2.75rem}}
+@media (pointer:coarse){.pick-btn,.pick-opt{min-height:2.75rem}.hand-head{margin-right:-.875rem}.hand-head>div:first-child{margin-right:.875rem}.btn,.seg button,.switch{min-height:2.75rem}.ctl,.btn.icon{width:2.75rem;height:2.75rem}.controls{margin-left:calc((2.75rem - 1.1rem) / -2)}.streets button{min-height:2.25rem}.scrub{height:2.75rem}}
 /* The transport stacks whenever its own column is narrow (large text, zoom, small windows), not just on phones. */
 @container (max-width:36rem){.transport{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"scrub scrub" "controls streets"}.streets{margin-left:0}}
 .theming *,.theming *::before,.theming *::after{transition:none!important}

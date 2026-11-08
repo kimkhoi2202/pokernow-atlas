@@ -114,3 +114,41 @@ test('your turn’s poll fetches only the current hand, never a closed tab’s',
   r.trackers[1].lastPoll=0;await r.poll();                               // a regular poll then copies the rest
   assert(asked.includes('g9 #1'),asked);
 });
+test('the speed log keeps one line per decision apart from the errors, and copies it to atlas.log',async()=>{
+  const {L,store,context,now}=logContext();
+  const sent=[];L.setMirror(async lines=>{sent.push(...lines);return true;});
+  await L.speed({hand:12,street:'Preflop',firstMs:612,exactMs:612,turnMs:4100,method:'Chart',fromTable:true});
+  now.t+=5000;await L.speed({hand:13,street:'Flop',firstMs:280,exactMs:4210,turnMs:9000,method:'Complex',where:'Mac helper',fromTable:true});
+  await L.speed({hand:14,street:'Turn',firstMs:null,exactMs:null,turnMs:9800,waited:'Catching up with the hand log',hidden:true});
+  assert.equal(await L.speed({street:'River',turnMs:100}),null);                 // no hand number: not a decision
+  assert.deepEqual(JSON.parse(JSON.stringify(store['atlas:speed'].map(e=>[e.hand,e.street,e.firstMs,e.exactMs]))),[[12,'Preflop',612,612],[13,'Flop',280,4210],[14,'Turn',null,null]]);
+  assert.equal((await L.entries()).length,0);                                   // the error log stays as it was
+  context.pending.splice(0).forEach(f=>f());await new Promise(r=>setImmediate(r));
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.map(e=>`${e.level} ${e.source}: ${e.message}`))),[
+    'info speed: Preflop, hand #12: play in 0.6 s (Chart, from the table)',
+    'info speed: Flop, hand #13: first play in 0.3 s (closest size), exact in 4.2 s (Complex, Mac helper, from the table)',
+    'info speed: Turn, hand #14: no play in 9.8 s, until your turn ended (Catching up with the hand log)']);
+  for(let i=0;i<320;i++)await L.speed({hand:i,street:'River',firstMs:10,exactMs:10,turnMs:2000});
+  assert.equal(store['atlas:speed'].length,300);
+  assert.equal(L.speedLine({hand:5,street:'River',firstMs:900,exactMs:900,turnMs:3000,method:'Complex',where:'this browser',fromTable:false,hidden:true}),'River, hand #5: play in 0.9 s (Complex, this browser, from PokerNow’s log, tab in the background)');
+});
+test('a speed line says when Atlas read your turn and whether the table was still being drawn',async()=>{
+  const {L,store}=logContext();
+  const e=await L.speed({hand:20,street:'Preflop',firstMs:830,exactMs:830,turnMs:4000,seenMs:160,changes:2,settledMs:420,method:'Chart',fromTable:true});
+  assert.deepEqual([e.seenMs,e.changes,e.settledMs,e.movedMs],[160,2,420,null]);
+  assert.equal(L.speedLine(e),'Preflop, hand #20: play in 0.8 s (Chart, from the table; seen at 0.2 s, the table changed twice until 0.4 s)');
+  // A change after the play was up: the half-second wait was too short for this one.
+  assert.equal(L.speedLine({hand:21,street:'Flop',firstMs:700,exactMs:700,turnMs:1600,seenMs:170,changes:0,movedMs:1600,method:'Simple',fromTable:true}),'Flop, hand #21: play in 0.7 s, then the table changed at 1.6 s (Simple, from the table; seen at 0.2 s)');
+  assert.equal(L.speedLine({hand:22,street:'Turn',firstMs:null,exactMs:null,turnMs:2000,seenMs:140,changes:1,settledMs:300,waited:'Catching up with the hand log'}),'Turn, hand #22: no play in 2.0 s, until your turn ended (Catching up with the hand log; seen at 0.1 s, the table changed once until 0.3 s)');
+  // Odd values from a page are cleaned: no negative times or runaway counts.
+  const odd=await L.speed({hand:23,street:'River',firstMs:10,exactMs:10,turnMs:100,seenMs:-5,changes:1e6,settledMs:'x'});
+  assert.deepEqual([odd.seenMs,odd.changes,odd.settledMs],[null,99,null]);
+  assert.equal(store['atlas:speed'].length,2);
+  // The Simple guide shown while the solver worked, then the solver's play; or only the guide before you acted.
+  const guide=await L.speed({hand:24,street:'Flop',firstMs:1150,firstWas:'Simple guide',exactMs:7900,turnMs:9000,seenMs:200,method:'Complex',where:'Mac helper',fromTable:true});
+  assert.equal(L.speedLine(guide),'Flop, hand #24: first play in 1.1 s (Simple guide), exact in 7.9 s (Complex, Mac helper, from the table; seen at 0.2 s)');
+  assert.equal(L.speedLine({...guide,exactMs:null,method:'Simple',where:''}),'Flop, hand #24: Simple guide in 1.1 s, no exact play before your turn ended (Simple, from the table; seen at 0.2 s)');
+  assert.equal((await L.speed({hand:25,street:'Flop',firstMs:1,firstWas:'<b>x</b>',turnMs:2})).firstWas,'');
+  // No play: what Atlas was doing when your turn ended.
+  assert.equal(L.speedLine({hand:26,street:'Flop',firstMs:null,exactMs:null,turnMs:6200,seenMs:200,waited:'still working it out'}),'Flop, hand #26: no play in 6.2 s, until your turn ended (still working it out; seen at 0.2 s)');
+});
