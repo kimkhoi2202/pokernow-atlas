@@ -185,6 +185,9 @@
   }
 
   /* ---------- The spot, from the public log ---------- */
+  // A seat's name for the charts, from its place in the order of play (AtlasHistory.seating): the button, the blinds
+  // as posted (no small blind when it is dead), the cutoff and hijack counted back from the button, the rest early.
+  const seatName=({ring,n,bbAt},p)=>{const i=ring.indexOf(p);return n===2?(i?'BB':'SB'):i===0?'BTN':i===bbAt?'BB':i<bbAt?'SB':i===n-1?'CO':i===n-2&&n>=6?'HJ':'EP';};
   function scene(state,entries){
     const parsed=H.parse({origin:'',gameId:'',entries,heroId:state.hero.id}).find(h=>h.number===state.handNumber);
     if(!parsed)return {wait:'Waiting for the public action log'};
@@ -193,12 +196,9 @@
     const bb=parsed.actions.find(a=>a.kind==='posts a big blind of')?.amount;
     if(!bb)return {wait:'Waiting for the public action log'};
     for(const p of state.players.filter(p=>p.active&&!p.folded)){const q=parsed.players.find(x=>x.id===p.id);if(!q||Math.abs((p.bet||0)-q.streetBet)>.011)return {wait:'Waiting for the latest bet in the public log'};}
-    const dealer=parsed.rawEntries[0]?.msg.match(/dealer: ".*? @ ([^"]+)"/)?.[1];
-    const seats=[...parsed.players].sort((a,b)=>a.seat-b.seat),d=seats.findIndex(p=>p.id===dealer);
-    if(d<0)return {wait:'Dealer position was not captured'};
-    const ring=[...seats.slice(d),...seats.slice(0,d)],n=ring.length;
-    const order=n===2?ring:[...ring.slice(3),...ring.slice(0,3)];  // preflop acting order
-    const name=p=>{const i=ring.indexOf(p);return n===2?(i?'BB':'SB'):i===0?'BTN':i===1?'SB':i===2?'BB':i===n-1?'CO':i===n-2&&n>=6?'HJ':'EP';};
+    const seat=H.seating(parsed);
+    if(!seat)return {wait:'Dealer position was not captured'};
+    const {ring,n}=seat,order=seat.preflop,name=p=>seatName(seat,p);
     const acts=parsed.actions.filter(a=>['calls','raises to','folds','checks','bets'].includes(a.kind));
     const hero=ring.find(p=>p.id===state.hero.id);if(!hero)return {wait:'Your position is unknown'};
     const folded=new Set(acts.filter(a=>a.kind==='folds').map(a=>a.playerId));
@@ -209,7 +209,7 @@
     const callers=raises.length?acts.slice(acts.lastIndexOf(raises.at(-1))+1).filter(a=>a.kind==='calls').length:0;
     const behind=order.length-1-order.indexOf(hero);  // players still to act after you on the first round
     const pos=p=>order.length-1-order.indexOf(p);       // same count for anyone
-    const post=p=>(ring.indexOf(p)-1+n)%n;              // acting order after the flop: small blind first, button last
+    const post=p=>(ring.indexOf(p)-1+n)%n;              // acting order after the flop: from the button's left, button last
     return {parsed,bb,n,ring,order,hero,heroPos:name(hero),eff,effBB:eff/bb,raises,limpers,callers,behind,pos,name,ipVs:p=>post(hero)>post(p),
       heroRaised:raises.some(a=>a.playerId===hero.id),allin:raises.length&&/all in/i.test(raises.at(-1).msg)};
   }
@@ -360,7 +360,7 @@
       const wide=ctx===FULL.squeeze?['BTN','BB']:ctx===FULL.ipVsLate?['BTN']:['BTN','CO','BB'];
       const three=inRange(ctx.threeBet,'3-bet'),flatList=pos==='SB'&&ctx!==FULL.squeeze?'':wide.includes(pos)||!ctx.callTight?ctx.call:ctx.callTight;
       const flat=flatList&&inRange(flatList,'call');
-      const what=sc.callers?'an open and a call':`a ${late?'late':'early'} open`;
+      const what=sc.callers?'an open and a call':`${late?'a late':'an early'} open`;
       return out(`Full-table chart, facing ${what}`,three?raiseTo(multiplier*raises[0].amount):flat?call:fold,
         three?`${cls} 3-bets against ${what} (${pct(three.share)} of hands).`:flat?`${cls} calls against ${what}.`:`${cls} folds against ${what}.`,{grid:grid([['raise',ctx.threeBet],['call',flatList||null],['fold']])});
     }
@@ -403,11 +403,8 @@
     return out;
   }
   function seating(parsed){
-    const dealer=parsed.rawEntries?.[0]?.msg.match(/dealer: ".*? @ ([^"]+)"/)?.[1];
-    const seats=[...parsed.players].sort((a,b)=>a.seat-b.seat),d=seats.findIndex(p=>p.id===dealer);
-    if(d<0)return null;
-    const ring=[...seats.slice(d),...seats.slice(0,d)],n=ring.length,order=n===2?ring:[...ring.slice(3),...ring.slice(0,3)];
-    const name=p=>{const i=ring.indexOf(p);return n===2?(i?'BB':'SB'):i===0?'BTN':i===1?'SB':i===2?'BB':i===n-1?'CO':i===n-2&&n>=6?'HJ':'EP';};
+    const seat=H.seating(parsed);if(!seat)return null;
+    const {ring,n}=seat,order=seat.preflop,name=p=>seatName(seat,p);
     return {ring,order,n,name,behind:p=>order.length-1-order.indexOf(p),post:p=>(ring.indexOf(p)-1+n)%n,of:id=>ring.find(p=>p.id===id)};
   }
   function lineRange(parsed,id){
@@ -457,7 +454,7 @@
     }
     if(k===2){
       const opener=s.of(raises[0].playerId),callers=acts.slice(at(raises[0])+1,at(last)).filter(a=>a.kind==='calls').length,{late,ctx}=context(pos,opener,callers);
-      if(!reRaised)return out(r(ctx.threeBet),callers?'squeeze against an open and a call':`3-bet against a ${late?'late':'early'} open`);
+      if(!reRaised)return out(r(ctx.threeBet),callers?'squeeze against an open and a call':`3-bet against ${late?'a late':'an early'} open`);
       return out(r(FULL.vs4bet.call),'3-bet, then called a 4-bet',r(FULL.vs4bet.allin));
     }
     if(k===3)return raises[0].playerId===id?out(r(FULL.vs3bet.fourBet),'4-bet after a 3-bet'):out(r(FULL.cold4bet),'cold 4-bet');
@@ -471,7 +468,7 @@
       const opener=s.of(before[0].playerId),callers=acts.slice(at(before[0])+1,at(call)).filter(a=>a.kind==='calls').length,{late,ctx}=context(pos,opener,callers);
       const wide=ctx===FULL.squeeze?['BTN','BB']:ctx===FULL.ipVsLate?['BTN']:['BTN','CO','BB'];
       const flat=pos==='SB'&&ctx!==FULL.squeeze?(late?FULL.ipVsLate.call:FULL.ipVsEarly.call):wide.includes(pos)||!ctx.callTight?ctx.call:ctx.callTight;
-      return out(r(flat),`${pos==='BB'?'big-blind ':pos==='SB'?'small-blind ':''}call against ${callers?'an open and a call':`a ${late?'late':'early'} open`}`,r(ctx.threeBet));
+      return out(r(flat),`${pos==='BB'?'big-blind ':pos==='SB'?'small-blind ':''}call against ${callers?'an open and a call':`${late?'a late':'an early'} open`}`,r(ctx.threeBet));
     }
     return out(r(FULL.vs3bet.call),'call against a 3-bet',r(FULL.vs3bet.fourBet));
   }

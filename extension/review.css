@@ -12,7 +12,7 @@
   --hover:rgba(23,25,30,.045);--selected:rgba(23,25,30,.075);--track:rgba(23,25,30,.14);
   --accent:#D2551F;--focus:#2557C7;
   --t-fold:#8C8E95;--t-check:#0F7A72;--t-call:#2F62C8;--t-size1:#EFA338;--t-size2:#E4702C;--t-size3:#C4441A;--t-allin:#9F1D4B;
-  --win:#1A7230;--loss:#B42318;--warn:#855300;
+  --win:#1A7230;--loss:#B42318;--warn:#855300;--solved:#1A7230;--estimate:#8A6100;
   --dot-ok:#2F8A47;--dot-warn:#D38B1C;--dot-bad:#C8342A;--dot-busy:#D2551F;--dot-idle:#9A968C;
   --face:#FFFFFF;--edge:#D3CAB7;--ci-red:#C8102E;--ci-blue:#1D5FC4;--ci-green:#1D7F38;--suit-s:#17191E;--suit-c:#17191E;--suit-h:#C8102E;--suit-d:#C8102E;
   --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
@@ -26,7 +26,7 @@
   --hover:rgba(236,232,223,.05);--selected:rgba(236,232,223,.09);--track:rgba(236,232,223,.16);
   --accent:#FF8A50;--focus:#8DB0FF;
   --t-fold:#7F848E;--t-check:#3CC2B6;--t-call:#7EA4FF;--t-size1:#F5BE62;--t-size2:#FF8F4F;--t-size3:#FF6438;--t-allin:#F0679A;
-  --win:#62CF80;--loss:#FF8077;--warn:#F3BE64;
+  --win:#62CF80;--loss:#FF8077;--warn:#F3BE64;--solved:#62CF80;--estimate:#F2C94C;
   --dot-ok:#4FBF6E;--dot-warn:#E8A93F;--dot-bad:#FF6B61;--dot-busy:#FF8A50;--dot-idle:#6F7480;
   --face:#F6F1E6;--edge:#4A5262;--ci-red:#FF7A85;--ci-blue:#7EA8FF;--ci-green:#5BC77A;color-scheme:dark;
 }
@@ -233,6 +233,10 @@ a.btn{text-decoration:none}
 .verdict{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .5rem;font:700 1.5rem/1.2 var(--sans);letter-spacing:-.015em;overflow-wrap:anywhere}
 .verdict small{font:500 1rem/1.2 var(--sans);letter-spacing:0;color:var(--ink-3)}
 .verdict.quiet{font:600 1.0625rem/1.35 var(--sans);letter-spacing:0;color:var(--ink-2)}
+/* A play's colour, as on the card: green when solved (the solver, or the preflop chart), yellow for an estimate
+   (the Simple guide, the multiway model, or a solve that did not converge). The method word says the same. */
+:is(.verdict,.fine b).solved{color:var(--solved)}
+:is(.verdict,.fine b).estimate{color:var(--estimate)}
 /* What you did at that decision, next to Atlas's play. */
 .analysis .you{font-weight:550;color:var(--ink-2)}
 .analysis .you.v-same{color:var(--win)}.analysis .you.v-differs{color:var(--loss)}

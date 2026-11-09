@@ -20,11 +20,36 @@
   const tag=p=>`"${p.name} @ ${p.id}"`;
   const left=(j,p)=>p.start-j.spent.get(p.id);
   // PokerNow's order of play: preflop from the player after the big blind, later streets from the player after the
-  // button. Heads-up, the button is the small blind and acts first preflop and last after.
-  const orderOf=j=>{const r=j.ring,n=r.length;return j.street==='preflop'?(n===2?r:[...r.slice(3),...r.slice(0,3)]):(n===2?[r[1],r[0]]:[...r.slice(1),r[0]]);};
+  // button. Heads-up, the button is the small blind and acts first preflop and last after. bbAt is the big blind's
+  // place in the ring: 2, or 1 heads-up or with a dead small blind.
+  const orderOf=j=>{const r=j.ring,b=j.bbAt??(r.length===2?1:2);return j.street==='preflop'?[...r.slice(b+1),...r.slice(0,b+1)]:[...r.slice(1),r[0]];};
   function fail(j,why){j.ok=false;j.why=why;return false;}
 
-  /* A new hand, from a frame taken before anyone has acted: the cards are out, the two blinds are the only chips in
+  /* The button and the blinds at the deal (seats: the players dealt in, in seat order). The button is on a seat with
+     cards, the small blind next and the big blind after it; heads-up, the button posts the small blind.
+     In a tournament, a player who busts from the blinds leaves the next two hands one short (PokerNow's dead button rule):
+     - The next hand has no small blind, so the big blind sits next to the button.
+     - The hand after has the button on the empty seat, and the player before it is last to act in its place.
+     Either is recognised only when the chips in front show exactly that, against the table's blinds. */
+  function layout(seats,frame){
+    const n=seats.length,at=seats.findIndex(p=>p.seat===frame.dealerSeat);let d=at;
+    if(d<0){
+      if(n<3)return {why:'the dealer button was not at a seat with cards'};
+      // The seat before the button's (or, with no button on the page, before the first blind) plays in its place.
+      const before=seats.filter(p=>p.seat<frame.dealerSeat),first=seats.findIndex((p,i)=>p.bet>0&&!(seats[(i-1+n)%n].bet>0));
+      if(Number.isFinite(frame.dealerSeat))d=seats.indexOf(before.length?before.at(-1):seats.at(-1));
+      else if(first>=0)d=(first-1+n)%n;
+      else return {why:'the dealer button was not at a seat with cards'};
+    }
+    const ring=[...seats.slice(d),...seats.slice(0,d)],dead=at<0,[sb,bb]=n===2?ring:[ring[1],ring[2]];
+    const only=(...posted)=>ring.every(p=>posted.includes(p)||!(p.bet>0));
+    if(sb.bet>0&&bb.bet>=sb.bet-.011&&(!dead||only(sb,bb)))return {ring,sb,bb,dead};
+    // A dead small blind: the big blind, in full, next to the button, and no other chips out.
+    if(n>2&&frame.bigBlind>0&&same(sb.bet,frame.bigBlind)&&only(sb))return {ring,sb:null,bb:sb,dead};
+    return {why:dead?'the dealer button was not at a seat with cards':'the blinds were not in front of the blind seats'};
+  }
+
+  /* A new hand, from a frame taken before anyone has acted: the cards are out, the blinds are the only chips in
      front, and nobody has folded. Anything else (a straddle, a missed blind, a hand joined part way) gives no record
      and the hand is left to PokerNow's log; why() says which check stopped it, for the error log. */
   function begin(frame){
@@ -38,26 +63,26 @@
     if(dealt.length<2)return {why:'fewer than two players had cards'};
     if(players.some(p=>p.folded&&p.hasCards))return {why:'someone had folded already'};
     if(dealt.some(p=>!Number.isFinite(p.seat)))return {why:'a seat number was missing'};
-    const button=dealt.find(p=>p.seat===frame.dealerSeat);if(!button)return {why:'the dealer button was not at a seat with cards'};
-    const seats=[...dealt].sort((a,b)=>a.seat-b.seat),d=seats.indexOf(button),ring=[...seats.slice(d),...seats.slice(0,d)],n=ring.length;
-    const [sb,bb]=n===2?ring:[ring[1],ring[2]];
-    if(!(sb.bet>0&&bb.bet>=sb.bet-.011))return {why:'the blinds were not in front of the blind seats'};
+    const seats=[...dealt].sort((a,b)=>a.seat-b.seat),place=layout(seats,frame);
+    if(place.why)return {why:place.why};
+    const {ring,sb,bb,dead}=place,n=ring.length,bbAt=ring.indexOf(bb);
     if(ring.some(p=>p!==sb&&p!==bb&&p.bet>0))return {why:'chips besides the blinds were out (a straddle, a missed blind or a bet)'};
     // The blinds as posted (a small blind that has completed looks like two big blinds), and, when the table shows
     // whose turn it is, the first player to act preflop.
-    if(frame.bigBlind>0&&!same(bb.bet,frame.bigBlind)||frame.smallBlind>0&&!same(sb.bet,frame.smallBlind))return {why:'the blinds in front differed from the table’s blinds'};
-    if(frame.acting&&frame.acting!==(n===2?ring[0]:ring[3%n]).id)return {why:'the first player to act had acted already'};
+    if(frame.bigBlind>0&&!same(bb.bet,frame.bigBlind)||sb&&frame.smallBlind>0&&!same(sb.bet,frame.smallBlind))return {why:'the blinds in front differed from the table’s blinds'};
+    if(frame.acting&&frame.acting!==ring[(bbAt+1)%n].id)return {why:'the first player to act had acted already'};
     // Antes go straight into the pot. The same ante from everyone is written as PokerNow writes it; any other amount
     // in the pot leaves the hand to the log. A pot not shown yet (PokerNow shows the total once chips are out) is no ante.
-    const extra=(frame.pot||0)-sb.bet-bb.bet,ante=extra>.011?Math.round(extra/n*100)/100:0;
+    const extra=(frame.pot||0)-(sb?.bet||0)-bb.bet,ante=extra>.011?Math.round(extra/n*100)/100:0;
     if(ante&&!same(ante*n,extra))return {why:'the pot held more than the blinds and equal antes'};
-    const j={number:frame.handNumber,ok:true,why:'',street:'preflop',board:[],max:bb.bet,last:bb.id,acted:new Set(),folded:new Set(),lines:[],times:[],now:frame.at??Date.now(),
+    const j={number:frame.handNumber,ok:true,why:'',street:'preflop',board:[],max:bb.bet,last:bb.id,bbAt,acted:new Set(),folded:new Set(),lines:[],times:[],now:frame.at??Date.now(),
       ring:ring.map(p=>({id:p.id,name:p.name,seat:p.seat,start:(p.stack||0)+(p.bet||0)+ante})),
       bets:new Map(ring.map(p=>[p.id,p.bet||0])),spent:new Map(ring.map(p=>[p.id,(p.bet||0)+ante]))};
-    say(j,`-- starting hand #${frame.handNumber} (id: atlas-table) No Limit Texas Hold'em (dealer: ${tag(button)}) --`);
+    // Written as PokerNow writes it: no dealer named for a dead button, and a "Dead Small Blind" line.
+    say(j,`-- starting hand #${frame.handNumber} (id: atlas-table) No Limit Texas Hold'em (${dead?'dead button':'dealer: '+tag(ring[0])}) --`);
     say(j,'Player stacks: '+seats.map(p=>`#${p.seat} ${tag(p)} (${amount(j.ring.find(q=>q.id===p.id).start)})`).join(' | '));
     if(ante)for(const p of ring)say(j,`${tag(p)} posts an ante of ${amount(ante)}`);
-    say(j,`${tag(sb)} posts a small blind of ${amount(sb.bet)}`,`${tag(bb)} posts a big blind of ${amount(bb.bet)}`);
+    say(j,sb?`${tag(sb)} posts a small blind of ${amount(sb.bet)}`:'Dead Small Blind',`${tag(bb)} posts a big blind of ${amount(bb.bet)}`);
     return {j};
   }
   const start=frame=>begin(frame).j||null,why=frame=>begin(frame).why||'';
@@ -181,8 +206,10 @@
   function steps(entries,heroId,number,without=new Set()){
     const hand=H.parse({origin:'',gameId:'',entries,heroId}).find(h=>h.number===number);
     if(!hand)return null;
-    const dealer=hand.rawEntries[0]?.msg.match(/dealer: ".*? @ ([^"]+)"/)?.[1],seats=[...hand.players].filter(p=>!without.has(p.id)).sort((a,b)=>a.seat-b.seat),d=Math.max(0,seats.findIndex(p=>p.id===dealer));
-    const roster=dealer+'>'+[...seats.slice(d),...seats.slice(0,d)].map(p=>`${p.id}:${p.startStack}`).join('|');
+    // The players round the table from the button (with a dead button, from the seat that plays in its place), so
+    // both sides read the same whatever seat numbers they use.
+    const ring=H.seating({...hand,players:hand.players.filter(p=>!without.has(p.id))})?.ring||[];
+    const roster=(ring[0]?.id||'')+'>'+ring.map(p=>`${p.id}:${p.startStack}`).join('|');
     // The players whose hand was over before anyone acted otherwise: the folds that open the action.
     const early=new Set();for(const a of hand.actions.filter(a=>['checks','bets','raises to','calls','folds'].includes(a.kind))){if(a.kind!=='folds')break;early.add(a.playerId);}
     return {roster,ids:new Set(hand.players.map(p=>p.id)),early,
@@ -206,6 +233,9 @@
     if(theirs.steps.length>mine.steps.length)return {agrees:false,ahead:0,conflict:''};
     return {agrees:true,ahead:mine.steps.length-theirs.steps.length,conflict:''};
   }
-  const api={start,why,advance,entries,agrees};
+  // Seat names as the deal fixed them (button, blinds, then UTG on), for the card: counting the players who still
+  // show cards, as the page alone can, renames seats as players fold and has no button to count from when it is dead.
+  function positions(j){const labels={};(j?.ok&&j.ring||[]).forEach((p,i)=>{labels[p.id]=H.positionName(i,j.ring.length,j.bbAt);});return labels;}
+  const api={start,why,advance,entries,agrees,positions};
   if(typeof module!=='undefined')module.exports=api;else root.AtlasTableLog=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

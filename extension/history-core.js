@@ -8,10 +8,14 @@
   const who=text=>{const m=text.match(/"(.*?) @ ([^"\s]+)"/);return m?{id:m[2],name:m[1]}:null;};
   const key=(origin,gameId,number,heroId)=>`${origin}|${gameId}|${number}|${heroId||'spectator'}`;
   const gameKey=(origin,gameId)=>`${origin}|${gameId}`;
+  /* A hand starts at PokerNow's "-- starting hand #N (id: …) <game> (dealer: "…") --". The dealer part is optional:
+     with a dead button (the empty seat of a player who busted) PokerNow names no dealer, and a line Atlas has not
+     seen before still starts the hand rather than losing it. */
+  const START=/^-- starting hand #(\d+) \(id: ([^)]+)\)\s*(.*?)\s*(?:\((?:dealer: ".*"|[^()"]*)\)\s*)?(?:--\s*)?$/;
   function parse({origin,gameId,entries,heroId=null,heroName='',observedAt=Date.now()}){
     const groups=[];let hand=null;
     for(const entry of sortEntries(entries)){
-      const start=entry.msg.match(/^-- starting hand #(\d+) \(id: ([^)]+)\)\s*(.*?)\s*\(dealer:/);
+      const start=entry.msg.match(START);
       if(start){hand={schemaVersion:1,key:key(origin,gameId,Number(start[1]),heroId),origin,gameId,number:Number(start[1]),handId:start[2],variant:start[3].trim(),heroId,heroName,heroCards:[],board:[],status:'in-progress',startedAt:time(entry.createdAt),endedAt:null,observedAt,updatedAt:observedAt,rawEntries:[],snapshots:[],review:{note:'',starred:false,reviewed:false,updatedAt:0}};groups.push(hand);}
       if(hand)hand.rawEntries.push(entry);
     }
@@ -90,13 +94,35 @@
     const current=upto>=0?actions[upto]:null;
     return {step:upto,street:current?.street||'preflop',board:current?[...current.board]:[],pot:current?.pot||0,actor:current?.playerId||null,players:[...seats.values()].sort((a,b)=>a.seat-b.seat)};
   }
-  /* Position labels from the dealer named in the hand's opening log line. */
+  /* Who sits where in the order of play: ring is everyone dealt in, in seat order from the button.
+     The button is the dealer named in the hand's first line. In a tournament, a player who busts from the blinds
+     leaves the next two hands one short (PokerNow's dead button rule):
+     - The next hand has no small blind ("Dead Small Blind"), so the big blind sits next to the button.
+     - The hand after has the button on the empty seat and names no dealer. The player just before the small blind
+       acts last, in the button's place.
+     bbAt: the big blind's place in ring (2, or 1 with a dead small blind or heads-up).
+     preflop: the order of play before the flop, from the player after the big blind.
+     postflop: the order after the flop, from the player after the button, the button last. */
+  function seating(hand){
+    const seats=[...(hand?.players||[])].sort((a,b)=>a.seat-b.seat),n=seats.length;if(n<2)return null;
+    const acts=hand.actions||derive(hand).actions,start=acts.find(a=>a.kind==='start')?.msg||'';
+    const poster=kind=>acts.find(a=>a.kind===kind)?.playerId||null,sb=poster('posts a small blind of'),bb=poster('posts a big blind of');
+    const named=start.match(/dealer: ".*? @ ([^"]+)"/)?.[1];
+    let d=named?seats.findIndex(p=>p.id===named):-1;const dead=d<0;
+    if(dead){
+      const first=seats.findIndex(p=>p.id===(sb||bb));if(first<0)return null;
+      d=n===2&&sb?first:(first-1+n)%n;
+    }
+    const ring=[...seats.slice(d),...seats.slice(0,d)],at=ring.findIndex(p=>p.id===bb);
+    const bbAt=at===1||at===2&&n>2?at:n===2?1:2;
+    return {ring,n,dead,bbAt,preflop:[...ring.slice(bbAt+1),...ring.slice(0,bbAt+1)],postflop:[...ring.slice(1),ring[0]]};
+  }
+  // A seat's name from its place in the ring: the button, the blinds, then UTG and on; the last two before the
+  // button are the cutoff and (six or more players) the hijack.
+  const positionName=(i,n,bbAt=n===2?1:2)=>n===2?(i?'BB':'BTN/SB'):i===0?'BTN':i===bbAt?'BB':i<bbAt?'SB':i===n-1?'CO':i===n-2&&n>5?'HJ':i===bbAt+1?'UTG':`UTG+${i-bbAt-1}`;
   function seatPositions(record){
-    const dealer=sortEntries(record?.rawEntries||[]).find(e=>/^-- starting hand/.test(e.msg))?.msg.match(/dealer: ".*? @ ([^"]+)"/)?.[1];
-    const order=[...(record?.players||[])].sort((a,b)=>a.seat-b.seat),button=order.findIndex(p=>p.id===dealer),labels={};
-    if(button<0)return labels;
-    const rotated=[...order.slice(button),...order.slice(0,button)],n=rotated.length;
-    rotated.forEach((p,i)=>{labels[p.id]=n===2?(i?'BB':'BTN/SB'):i===0?'BTN':i===1?'SB':i===2?'BB':i===n-1?'CO':i===n-2&&n>5?'HJ':i===3?'UTG':`UTG+${i-3}`;});
+    const s=seating(record),labels={};if(!s)return labels;
+    s.ring.forEach((p,i)=>{labels[p.id]=positionName(i,s.n,s.bbAt);});
     return labels;
   }
   /* Captured decisions grouped into one entry per distinct spot (street, pot, price).
@@ -140,6 +166,6 @@ function parseCSV(text){const rows=[];let row=[],cell='',quoted=false;for(let i=
     if(!safe.length)throw new Error('No supported public log entries found');
     return safe;
   }
-  const api={parse,derive,merge,fromObservation,key,gameKey,cards,sortEntries,reviewPrompts,replayState,seatPositions,decisionPoints,reviewItems,parseLogFile,safeEntries};
+  const api={parse,derive,merge,fromObservation,key,gameKey,cards,sortEntries,reviewPrompts,replayState,seating,positionName,seatPositions,decisionPoints,reviewItems,parseLogFile,safeEntries};
   if(typeof module!=='undefined')module.exports=api;else root.AtlasHistory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

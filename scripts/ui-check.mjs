@@ -120,7 +120,7 @@ async function hudPage(b,{w,h,dpr=1,font=0},query='?clean'){
   await p.waitFor(`!!document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('[data-placed] .panel,[data-placed] .ticker,[data-placed] .pill')||!!document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('.atlas[data-placed]')`);
   return p;
 }
-const PRESET_STREET={flop:'Flop',turn:'Turn',river:'River',bet:'River',preflop:'Preflop',multi:'Flop',ahead:'Flop',review:'River',refused:'Preflop'};
+const PRESET_STREET={flop:'Flop',turn:'Turn',river:'River',bet:'River',preflop:'Preflop',multi:'Flop',ahead:'Flop',review:'River',refused:'Preflop',dead:'Preflop',deadlog:'Preflop'};
 async function preset(p,name){
   const state=await p.eval(`window.__qa.preset(${JSON.stringify(name)})`);
   await p.eval(`window.__atlasPreview.forcePoll()`);
@@ -189,6 +189,9 @@ async function pickHand(p,n){
   if(!ok)throw new Error('Hand #'+n+' not in list');await p.waitFor(`document.querySelector('.hand-title .hn')?.textContent.replace(/\\D/g,'')==='${n}'`);await sleep(250);
 }
 const atlasWarnings=p=>p.logs.filter(l=>/^warning: Atlas/.test(l));
+// The play's colour on the card (PokerNow look): green when solved, yellow for an estimate or a stand-in.
+const SOLVED='rgb(98, 207, 128)',ESTIMATE='rgb(242, 201, 76)';
+const playColour=p=>p.eval(`(()=>{const v=${HUD}.querySelector('.live>.verdict:not(.quiet)');return v?getComputedStyle(v).color:'';})()`);
 // The open card sits on the Atlas button: top-right corners within a pixel, and the button hidden under the card.
 const meets=d=>!!d?.docked&&d.hidden&&Math.abs(d.card.x+d.card.w-d.button.x-d.button.w)<=1&&Math.abs(d.card.y-d.button.y)<=1;
 const where=r=>({rect:r?.rect,bet:r?.bet,vw:r?.vw,docked:r?.dock?.docked});
@@ -254,12 +257,15 @@ async function hudStates(b){
     const live=()=>p.eval(`${HUD}.querySelector('.live')?.textContent||''`);
     const flop=await preset(p,'flop'),flopText=await live();
     check('Without the Mac helper the flop gets the labelled Simple guide, never a solver strategy',/Simple\./.test(flopText)&&!/Complex|Too large/.test(flopText),flopText.slice(0,200));
+    check('The Simple guide’s play is yellow',await playColour(p)===ESTIMATE,await playColour(p));
     await shot(p,'HUD state 1 flop simple guide','HUD: a heads-up flop without the Mac helper gets the Simple guide (equity against estimated ranges, compared with the price).');
     const pre=await preset(p,'preflop'),preText=await live();
     check('Preflop shows the labelled chart play with an exact size',/Raise to 50/.test(pre)&&/Chart\./.test(preText),preText.slice(0,200));
+    check('The chart’s play is green',await playColour(p)===SOLVED,await playColour(p));
     await shot(p,'HUD state 2 preflop chart','HUD: preflop advice comes from the chart, labelled as a chart, with the exact raise size.');
     const multi=await preset(p,'multi'),multiText=await live();
     check('Three players get the labelled multiway model, never a solver strategy',/Multiway\./.test(multiText)&&!/Complex/.test(multiText),multiText.slice(0,200));
+    check('The multiway model’s play is yellow',await playColour(p)===ESTIMATE,await playColour(p));
     await p.eval(`window.__qa.set({three:false})`);
     // The table is ahead of the log (the villain's bet is not logged yet): advice starts from the table at once.
     const started=Date.now(),ahead=await preset(p,'ahead'),aheadText=await live(),seconds=(Date.now()-started)/1000;
@@ -270,7 +276,8 @@ async function hudStates(b){
     const refusedAt=Date.now(),refused=await preset(p,'refused'),refusedText=await live(),refusedSeconds=(Date.now()-refusedAt)/1000;
     check('When PokerNow refuses the hand log, advice comes from the table’s own record of the hand',/Raise to 50/.test(refused)&&/Chart\./.test(refusedText)&&!/Catching/.test(refusedText),{refused,refusedSeconds,text:refusedText.slice(0,160)});
     note('Seconds from the deal to advice while PokerNow refuses the log',refusedSeconds.toFixed(1));
-    const river=await preset(p,'river');note('River verdict',river);
+    const river=await preset(p,'river'),riverText=await live();note('River verdict',river);
+    check('The solver’s finished play is green',/Complex\. Solved strategy/.test(riverText)?await playColour(p)===SOLVED:await playColour(p)===ESTIMATE,{colour:await playColour(p),text:riverText.slice(0,80)});
     await p.eval(`window.__qa.set({turn:false})`);await sleep(900);
     // Between turns the card may show the decision you just made, but only inside its labelled review block.
     const wait=await p.eval(`(()=>{const r=${HUD},live=[...r.querySelectorAll('.verdict')].filter(v=>!v.closest('.review')).map(v=>v.textContent.trim());return {status:[...r.querySelectorAll('p.status')].map(s=>s.textContent).join('|'),live,review:r.querySelector('.review .rpos')?.textContent||''};})()`);
@@ -343,6 +350,7 @@ async function hudStaleSpot(b){
     await p.eval(`window.__solveDelay=8000;window.__qa.preset('turn')`);await p.eval(`window.__atlasPreview.forcePoll()`);
     const guide=await p.waitFor(`(()=>{const t=${HUD}.querySelector('.live')?.textContent||'';return /Simple\./.test(t)?t:'';})()`,{timeout:8000,interval:100}).catch(()=>'');
     check('A slow heads-up spot gets the labelled Simple guide while the solver works',/Simple\./.test(guide)&&/solver is still working on this spot/.test(guide),guide.slice(0,240));
+    check('The Simple guide standing in while the solver works is yellow',await playColour(p)===ESTIMATE,await playColour(p));
     await shot(p,'HUD state Simple guide while solving','HUD: a heads-up turn the solver is still working on shows the Simple guide, labelled, until the solver’s play replaces it.');
     // You act on the turn; the next hand's preflop spot comes while that solve is still running.
     await p.eval(`window.__qa.set({turn:false})`);await sleep(300);
@@ -351,8 +359,46 @@ async function hudStaleSpot(b){
     const seconds=(Date.now()-at)/1000;
     check('A solve still running for a spot you left does not hold up the next one',/Raise to 50/.test(next)&&seconds<3,{next,seconds});
     note('Seconds to the next spot’s play while an earlier solve was still running (fixture)',seconds.toFixed(2));
+    // On your turn, the stand-in is yellow until the solver's play replaces it, in green.
+    await p.eval(`window.__solveDelay=3000;window.__qa.preset('river')`);await p.eval(`window.__atlasPreview.forcePoll()`);
+    const stand=await p.waitFor(`(()=>{const t=${HUD}.querySelector('.live')?.textContent||'';return /solver is still working on this spot/.test(t)?t:'';})()`,{timeout:8000,interval:100}).catch(()=>''),standColour=await playColour(p);
+    const solved=await p.waitFor(`(()=>{const t=${HUD}.querySelector('.live')?.textContent||'';return /Complex\\./.test(t)?t:'';})()`,{timeout:40000,interval:200}).catch(()=>'');
+    check('A stand-in is yellow until the solver’s play replaces it, in green',!!stand&&standColour===ESTIMATE&&/Complex\. Solved strategy/.test(solved)&&await playColour(p)===SOLVED,{standColour,colour:await playColour(p),text:solved.slice(0,120)});
     check('No page errors',!p.errors.length,p.errors.slice(0,3));
   }finally{await p.close();}
+}
+/* The hand after a player busts from the small blind: PokerNow puts the button on the empty seat and names no
+   dealer. On November 8, 2026 such a hand got no play for the user's pocket aces in 8.9 s: Atlas's record refused it,
+   and Atlas's reader dropped PokerNow's log of it. */
+async function hudDeadButton(b){
+  if(only&&!'hud dead button'.includes(only))return;
+  console.log('\nHUD · the hand after a bust: the button on an empty seat (1440×900)');
+  const p=await hudPage(b,{w:1440,h:900});
+  try{
+    const live=()=>p.eval(`${HUD}.querySelector('.live')?.textContent||''`),ctx=()=>p.eval(`${HUD}.querySelector('.ctx')?.textContent||''`);
+    // Hand 15: Atlas sees the deal, with Third Seat (before the small blind) to act first. PokerNow refuses the log
+    // for a while, so your play can only come from Atlas's own record of the hand.
+    await p.eval(`window.__qa.preset('dead')`);await p.eval(`window.__atlasPreview.forcePoll()`);await sleep(700);
+    const at=Date.now();await p.eval(`window.__qa.set({actor:null,thirdFolded:true,turn:true})`);
+    const verdict=await p.waitFor(`(()=>{const t=${verdictReady};return t&&!/Waiting/.test(t)?t:'';})()`,{timeout:15000,interval:100}).catch(()=>''),seconds=(Date.now()-at)/1000,text=await live(),seat=await ctx();
+    check('A dead button: your play comes from Atlas’s record of the table at once',/Chart\./.test(text)&&!/Catching/.test(text)&&seconds<3,{verdict,seconds,text:text.slice(0,160)});
+    check('A dead button: the card names your seat, the small blind',/SB$/.test(seat.trim()),seat);
+    note('Seconds from your turn to the play in a dead-button hand (fixture)',seconds.toFixed(2));
+    // Hand 16: Atlas first sees the hand after Third Seat's fold, so it has no record of it; the play comes from
+    // PokerNow's log, whose first line names no dealer.
+    const from=Date.now(),logged=await preset(p,'deadlog'),loggedText=await live(),loggedSeconds=(Date.now()-from)/1000;
+    check('A dead button: PokerNow’s log of the hand is read when Atlas has no record of it',/Chart\./.test(loggedText)&&!/Catching/.test(loggedText),{logged,loggedSeconds,text:loggedText.slice(0,160)});
+    note('Seconds to the play from PokerNow’s log in a dead-button hand (fixture)',loggedSeconds.toFixed(2));
+    // Once PokerNow lets the log of hand 15 through, it agrees with the record: nothing differs, nothing unread.
+    await sleep(4500);await p.eval(`window.__atlasPreview.forcePoll()`);await sleep(800);
+    const warned=await p.eval(`AtlasLog.entries().then(list=>list.map(e=>e.message).filter(m=>/differs|does not read|never had/.test(m)))`);
+    check('A dead button: PokerNow’s log agrees with Atlas’s record, and every log is read',!warned.length,warned.slice(0,3));
+    const speed=await p.eval(`chrome.storage.local.get('atlas:speed').then(s=>(s['atlas:speed']||[]).filter(e=>e.hand===15).map(e=>AtlasLog.speedLine(e)))`).catch(e=>[e.message]);
+    if(!speed.length)note('Speed log (all hands)',await p.eval(`chrome.storage.local.get('atlas:speed').then(s=>(s['atlas:speed']||[]).map(e=>AtlasLog.speedLine(e)))`).catch(e=>e.message));
+    check('A dead button: the speed log says the play came from the table',speed.length===1&&/: play in [\d.]+ s \(Chart, from the table/.test(speed[0]),speed);
+  }catch(e){check('HUD dead button: scenario completed',false,e.message);}
+  check('HUD dead button: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));
+  await p.close();
 }
 async function hudLargeText(b){
   if(only&&!'hud large text'.includes(only))return;
@@ -945,7 +991,7 @@ if(captureDir)await mkdir(captureDir,{recursive:true});
 const started=Date.now();let chromePath='';
 // Each group gets its own throwaway profile so fixture state from one group never affects another.
 try{
-  for(const group of [hudScenarios,hudStates,hudStaleSpot,hudLargeText,hudDealing,hudLifecycle,hudFullTable,hudAdvice,hudReview,hudDock,hudNarrowLong,journalScenarios,journalFeatures,journalSettings,journalStress]){
+  for(const group of [hudScenarios,hudStates,hudStaleSpot,hudDeadButton,hudLargeText,hudDealing,hudLifecycle,hudFullTable,hudAdvice,hudReview,hudDock,hudNarrowLong,journalScenarios,journalFeatures,journalSettings,journalStress]){
     const browser=await launch();chromePath=browser.chrome;
     try{await group(browser);}catch(e){check(`${group.name}: group completed`,false,e.message);}finally{await browser.close();}
   }

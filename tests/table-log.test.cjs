@@ -3,17 +3,20 @@ const assert=require('node:assert/strict');
 const T=require('../extension/table-log.js'),D=require('../extension/decision-core.js'),H=require('../extension/history-core.js');
 
 /* A small PokerNow table: it deals, takes actions, and gives both what Atlas's adapter would read at each moment
-   (frame) and the public log PokerNow would write for the same hand (log). */
-function table({players,dealer,sb=10,bb=20,number=5}){
+   (frame) and the public log PokerNow would write for the same hand (log). A tournament's dead button rule:
+   deadSB leaves the small blind out ("Dead Small Blind", the big blind next to the button); deadButton is the empty
+   seat PokerNow puts the button on, and dealer is then the player before it, who plays in its place. */
+function table({players,dealer,sb=10,bb=20,number=5,deadSB=false,deadButton=null}){
   const ps=players.map((p,i)=>({id:p.id,name:p.name,seat:p.seat??i+1,stack:p.stack??2000,bet:0,folded:false,active:true}));
   const t={ps,board:[],acting:null,pot:0,lines:[],frames:[]};
   const tag=id=>{const p=ps.find(x=>x.id===id);return `"${p.name} @ ${p.id}"`;};
   const seats=[...ps].sort((a,b)=>a.seat-b.seat),d=seats.findIndex(p=>p.id===dealer),ring=[...seats.slice(d),...seats.slice(0,d)];
-  const [s,b]=ring.length===2?ring:[ring[1],ring[2]];
-  t.lines.push(`-- starting hand #${number} (id: real${number}) No Limit Texas Hold'em (dealer: ${tag(dealer)}) --`,'Player stacks: '+seats.map(p=>`#${p.seat} ${tag(p.id)} (${p.stack})`).join(' | '));
+  const [s,b]=ring.length===2?ring:deadSB?[null,ring[1]]:[ring[1],ring[2]];
+  t.lines.push(`-- starting hand #${number} (id: real${number}) No Limit Texas Hold'em (${deadButton!=null?'dead button':'dealer: '+tag(dealer)}) --`,'Player stacks: '+seats.map(p=>`#${p.seat} ${tag(p.id)} (${p.stack})`).join(' | '));
   const put=(p,to)=>{const add=to-p.bet;p.stack-=add;p.bet=to;t.pot+=add;};
-  put(s,sb);put(b,bb);t.lines.push(`${tag(s.id)} posts a small blind of ${sb}`,`${tag(b.id)} posts a big blind of ${bb}`);
-  t.frame=(extra={})=>({handNumber:number,variant:"No Limit Texas Hold'em",supported:true,dealerSeat:ps.find(p=>p.id===dealer).seat,bigBlind:bb,smallBlind:sb,board:[...t.board],pot:t.pot,acting:t.acting,
+  if(s){put(s,sb);t.lines.push(`${tag(s.id)} posts a small blind of ${sb}`);}else t.lines.push('Dead Small Blind');
+  put(b,bb);t.lines.push(`${tag(b.id)} posts a big blind of ${bb}`);
+  t.frame=(extra={})=>({handNumber:number,variant:"No Limit Texas Hold'em",supported:true,dealerSeat:deadButton??ps.find(p=>p.id===dealer).seat,bigBlind:bb,smallBlind:sb,board:[...t.board],pot:t.pot,acting:t.acting,
     players:ps.map(p=>({id:p.id,name:p.name,seat:p.seat,stack:p.stack,bet:p.bet,folded:p.folded,active:!p.folded,hasCards:!p.folded})),...extra});
   t.turn=id=>{t.acting=id;return t;};
   t.act=(id,kind,to)=>{
@@ -167,13 +170,17 @@ test('an all-in bigger than the other stack comes back as PokerNow returns it, a
    At every one of your turns the record must say exactly what PokerNow's log says, and with two players left after
    the flop, give the solver the same spot. */
 function rng(seed){let s=seed>>>0;return ()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/4294967296;};}
-function randomHand(seed,{onlyYourTurn=false,linger=false}={}){
-  const r=rng(seed),n=2+Math.floor(r()*5),ids=['a','b','c','d','e','f'].slice(0,n);
+// dead: 'sb' (a dead small blind), 'button' (the button on an empty seat), 'both', or none; three players or more.
+function randomHand(seed,{onlyYourTurn=false,linger=false,dead=null}={}){
+  const r=rng(seed),n=(dead?3:2)+Math.floor(r()*(dead?4:5)),ids=['a','b','c','d','e','f'].slice(0,n);
   const players=ids.map((id,i)=>({id,name:'P'+id,seat:[1,3,4,6,8,9][i],stack:[2000,1500,800,3000,1200,2600][(i+seed)%6]}));
-  const dealer=ids[Math.floor(r()*n)],hero=ids[Math.floor(r()*n)];
-  const t=table({players,dealer});const ps=t.ps;
-  const seats=[...ps].sort((a,b)=>a.seat-b.seat),d=seats.findIndex(p=>p.id===dealer),ring=[...seats.slice(d),...seats.slice(0,d)];
-  const order=street=>street===0?(n===2?ring:[...ring.slice(3),...ring.slice(0,3)]):(n===2?[ring[1],ring[0]]:[...ring.slice(1),ring[0]]);
+  let dealer=ids[Math.floor(r()*n)];const hero=ids[Math.floor(r()*n)];
+  // A dead button sits on the empty seat after the player who plays in its place.
+  const taken=new Set(players.map(p=>p.seat)),deadButton=dead==='button'||dead==='both'?(()=>{const p=players.find(p=>!taken.has(p.seat+1)&&p.id===dealer)||players.find(p=>!taken.has(p.seat+1));dealer=p.id;return p.seat+1;})():null;
+  const deadSB=dead==='sb'||dead==='both';
+  const t=table({players,dealer,deadSB,deadButton});const ps=t.ps;
+  const seats=[...ps].sort((a,b)=>a.seat-b.seat),d=seats.findIndex(p=>p.id===dealer),ring=[...seats.slice(d),...seats.slice(0,d)],bbAt=n===2||deadSB?1:2;
+  const order=street=>street===0?[...ring.slice(bbAt+1),...ring.slice(0,bbAt+1)]:[...ring.slice(1),ring[0]];
   const frames=[];let pending=new Set(),shown=false;
   const emit=(why)=>{const f=t.frame();if(onlyYourTurn&&f.acting!==hero)f.acting=null;frames.push({frame:f,lines:t.lines.length,yourTurn:t.acting===hero,why});pending=new Set();
     // Sometimes a frame with the stack moved but not the chips (or the reverse), which must change nothing.
@@ -337,4 +344,84 @@ test('live advice from the table’s record: no wait for the log, no extra reque
   assert.equal(corrected.supported,false);assert.match(corrected.reason,/^Waiting/);
   assert.equal(warnings.filter(w=>w.source==='table').length,1);assert.match(warnings[0].message,/differs from Atlas’s record of the table \(step 3\) in hand #5; the log is used/);
   await ask();assert.equal(warnings.filter(w=>w.source==='table').length,1);
+});
+
+/* A tournament's dead button rule. A player who busts from the big blind leaves the next hand without a small blind
+   ("Dead Small Blind") and the hand after with the button on their empty seat. In the user's game of November 8,
+   2026 (hands #24, #25 and #32), Atlas's record refused both kinds of hand, and its reader dropped PokerNow's log of a
+   dead-button hand, so the pocket aces of hand #25 got no play in 8.9 seconds. */
+test('random hands with a dead small blind, a dead button or both: the record says what PokerNow’s log says',()=>{
+  let turns=0,solves=0;
+  // The last mode draws every bet and raise before anything else happens (and the lingering mark of each player who
+  // just acted), so the whole hand can be held to PokerNow's log at the end; the others only at your turns.
+  for(const dead of ['sb','button','both'])for(const mode of [{},{onlyYourTurn:true},{linger:true}])for(let seed=1;seed<=150;seed++){
+    const {onlyYourTurn=false,linger=false}=mode,{t,frames,hero}=randomHand(seed,{...mode,dead}),log=t.log();
+    const j=T.start(frames[0].frame);assert(j,`${dead} seed ${seed}: a fresh deal starts a record (${T.why(frames[0].frame)})`);
+    for(const {frame,lines,yourTurn,half} of frames){
+      T.advance(j,frame);assert.equal(j.ok,true,`${dead} seed ${seed}: ${j.why}`);
+      if(half||!yourTurn)continue;
+      const truth=log.slice(0,lines),mine=T.entries(j);
+      assert.deepEqual(steps(mine,hero),steps(truth,hero),`${dead} seed ${seed}${onlyYourTurn?' (only your turn marked)':linger?' (lingering marks)':''}`);
+      assert.equal(T.agrees(truth,mine,hero,5).agrees,true,`${dead} seed ${seed}: the record agrees with the log so far`);
+      turns++;
+      if(frame.board.length>=3&&frame.players.filter(p=>!p.folded).length===2){
+        const state=spot(frame,hero,['Kc','Qc']);if(state.hero.stack<=0)continue;
+        const a=D.prepare(state,mine,{players:[]},{betSizes:'33%, 75%',raiseSizes:'a'}),b=D.prepare(state,truth,{players:[]},{betSizes:'33%, 75%',raiseSizes:'a'});
+        assert.deepEqual(a,b,`${dead} seed ${seed}: the same spot for the solver`);if(a.supported)solves++;
+      }
+    }
+    if(linger)assert.equal(T.agrees(log,T.entries(j),hero,5).conflict,'',`${dead} seed ${seed}: no difference from the whole log`);
+  }
+  assert(turns>1500&&solves>120,`${turns} turns, ${solves} solver spots`);
+});
+
+// The user's seats in hands #24 and #25 (names changed). Seat 6 is the empty seat of the player who busted in #23.
+const BUST=[{id:'me',name:'Me',seat:1,stack:874},{id:'p2',name:'Two',seat:2,stack:1090},{id:'p3',name:'Three',seat:3,stack:3142},{id:'p4',name:'Four',seat:4,stack:36},
+  {id:'p5',name:'Five',seat:5,stack:545},{id:'p7',name:'Seven',seat:7,stack:415},{id:'p10',name:'Ten',seat:10,stack:1898}];
+test('the hand after a bust from the big blind: no small blind, and the record follows it as PokerNow logs it',()=>{
+  const t=table({players:BUST,dealer:'p5',deadSB:true,sb:75,bb:150,number:24});
+  assert.match(t.lines[2],/^Dead Small Blind$/);
+  const j=T.start(t.turn('p10').frame());assert(j,T.why(t.frame()));
+  assert.equal(T.entries(j)[2].msg,'Dead Small Blind');
+  // The player after the big blind opens; you are next, two seats after the big blind.
+  t.act('p10','raises to',300).turn('me');T.advance(j,t.frame());
+  assert.deepEqual(steps(T.entries(j),'me',24),steps(t.log(),'me',24));
+  assert.deepEqual(T.positions(j),{p5:'BTN',p7:'BB',p10:'UTG',me:'UTG+1',p2:'UTG+2',p3:'HJ',p4:'CO'});
+  t.act('me','folds').act('p2','folds').act('p3','folds').act('p4','folds').act('p5','folds').act('p7','folds');T.advance(j,t.frame());
+  assert.deepEqual(T.agrees(t.log(),T.entries(j),'me',24),{agrees:true,ahead:0,conflict:''});
+});
+test('the hand after that: the button on the empty seat, the player before it last to act, and a play for your aces at once',()=>{
+  const P=require('../extension/preflop.js');
+  const t=table({players:BUST,dealer:'p5',deadButton:6,sb:75,bb:150,number:25});
+  assert.match(t.lines[0],/\(dead button\) --$/);
+  // You are first to act, at the deal.
+  const j=T.start(t.turn('me').frame());assert(j,T.why(t.frame()));
+  assert.match(T.entries(j)[0].msg,/\(dead button\) --$/);
+  assert.deepEqual(T.positions(j),{p5:'BTN',p7:'SB',p10:'BB',me:'UTG',p2:'UTG+1',p3:'HJ',p4:'CO'});
+  const state=spot(t.frame(),'me',['Ad','As']);
+  const fromTable=P.advise(state,T.entries(j),{players:[]}),fromLog=P.advise(state,t.log(),{players:[]});
+  assert.equal(fromTable.supported,true,fromTable.reason);assert.equal(fromTable.choices[0].kind,'allin');
+  assert.deepEqual(fromTable.choices,fromLog.choices);                       // the same play once PokerNow’s log reads
+  // Everyone folds to your raise, in the order of play from you round to the big blind.
+  t.act('me','raises to',525);T.advance(j,t.frame());
+  for(const id of ['p2','p3','p4','p5','p7','p10']){t.act(id,'folds');T.advance(j,t.frame());}
+  assert.deepEqual(steps(T.entries(j),'me',25),steps(t.log(),'me',25));
+  assert.deepEqual(T.agrees(t.log(),T.entries(j),'me',25),{agrees:true,ahead:0,conflict:''});
+  // With no button on the page at all, the seat before the first blind plays in its place.
+  const k=T.start(table({players:BUST,dealer:'p5',deadButton:6,sb:75,bb:150,number:25}).turn('me').frame({dealerSeat:null}));
+  assert(k);assert.deepEqual(T.positions(k),T.positions(T.start(table({players:BUST,dealer:'p5',deadButton:6,sb:75,bb:150,number:25}).turn('me').frame())));
+});
+test('a dead button or a missing small blind is read only when the chips in front show exactly that',()=>{
+  const three=[{id:'a',name:'A',seat:1},{id:'b',name:'B',seat:3},{id:'c',name:'C',seat:5}];
+  // Heads-up the button is always a player: an empty button seat there is not read as a dead button.
+  assert.equal(T.why(table({players:three.slice(0,2),dealer:'a'}).frame({dealerSeat:2})),'the dealer button was not at a seat with cards');
+  // The button on an empty seat that the blinds do not follow.
+  assert.equal(T.why(table({players:three,dealer:'a'}).frame({dealerSeat:4})),'the dealer button was not at a seat with cards');
+  // A big blind next to the button with the small blind’s chips missing only counts when it is the table’s big blind.
+  const half=table({players:three,dealer:'a',deadSB:true}),f=half.frame();
+  assert(T.start(f));assert.equal(T.why({...f,bigBlind:0}),'the blinds were not in front of the blind seats');
+  assert.equal(T.why({...f,bigBlind:40}),'the blinds were not in front of the blind seats');
+  // A small blind still being drawn (its chips out, the big blind’s not yet) waits for the next frame.
+  const early=table({players:three,dealer:'a'}).frame();early.players.find(p=>p.id==='a').bet=0;early.players.find(p=>p.id==='c').bet=0;
+  assert.equal(T.start(early),null);
 });

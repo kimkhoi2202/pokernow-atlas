@@ -12,7 +12,7 @@ globalThis.AtlasHudCSS = String.raw`
   --rule:#E5DED0;--line:#D2C9B6;--hover:rgba(23,25,30,.05);--selected:rgba(23,25,30,.08);--track:rgba(23,25,30,.12);--cell:rgba(23,25,30,.06);
   --focus:#2557C7;
   --t-fold:#8C8E95;--t-check:#0F7A72;--t-call:#2F62C8;--t-size1:#EFA338;--t-size2:#E4702C;--t-size3:#C4441A;--t-allin:#9F1D4B;
-  --win:#1A7230;--loss:#B42318;--warn:#8F5A00;
+  --win:#1A7230;--loss:#B42318;--warn:#8F5A00;--solved:#1A7230;--estimate:#8A6100;
   --dot-ok:#2F8A47;--dot-warn:#D38B1C;--dot-bad:#C8342A;--dot-rec:#D2551F;--dot-idle:#9A968C;
   --suit-s:#17191E;--suit-c:#17191E;--suit-h:#C8102E;--suit-d:#C8102E;
   --shadow:0 16px 40px -12px rgba(6,8,12,.55),0 2px 8px rgba(6,8,12,.22);
@@ -26,7 +26,7 @@ globalThis.AtlasHudCSS = String.raw`
   --rule:#272E3A;--line:#363E4D;--hover:rgba(236,232,223,.06);--selected:rgba(236,232,223,.1);--track:rgba(236,232,223,.16);--cell:rgba(236,232,223,.07);
   --focus:#8DB0FF;
   --t-fold:#7F848E;--t-check:#3CC2B6;--t-call:#7EA4FF;--t-size1:#F5BE62;--t-size2:#FF8F4F;--t-size3:#FF6438;--t-allin:#F0679A;
-  --win:#62CF80;--loss:#FF8077;--warn:#F3BE64;
+  --win:#62CF80;--loss:#FF8077;--warn:#F3BE64;--solved:#62CF80;--estimate:#F2C94C;
   --dot-ok:#4FBF6E;--dot-warn:#E8A93F;--dot-bad:#FF6B61;--dot-rec:#FF8A50;--dot-idle:#6F7480;
   --suit-s:#ECE8DF;--suit-c:#ECE8DF;--suit-h:#FF7A85;--suit-d:#FF7A85;
   --shadow:0 16px 40px -12px rgba(0,0,0,.75),0 2px 8px rgba(0,0,0,.4);color-scheme:dark;
@@ -40,7 +40,7 @@ globalThis.AtlasHudCSS = String.raw`
   --rule:#3d3d3d;--line:#4e4e4e;--hover:rgba(255,255,255,.06);--selected:#4e4e4e;--track:rgba(255,255,255,.16);--cell:rgba(255,255,255,.07);
   --focus:#8DB0FF;--green:#62a973;
   --t-fold:#8C8C8C;--t-check:#3CC2B6;--t-call:#7EA4FF;--t-size1:#F5BE62;--t-size2:#FF8F4F;--t-size3:#FF6438;--t-allin:#F0679A;
-  --win:#62CF80;--loss:#FF8077;--warn:#F3BE64;
+  --win:#62CF80;--loss:#FF8077;--warn:#F3BE64;--solved:#62CF80;--estimate:#F2C94C;
   --dot-ok:#4FBF6E;--dot-warn:#E8A93F;--dot-bad:#FF6B61;--dot-rec:#FF8A50;--dot-idle:#6F7480;
   --suit-s:#fff;--suit-c:#fff;--suit-h:#FF6B6B;--suit-d:#FF6B6B;
   --shadow:0 0 2.5rem rgba(0,0,0,.55);
@@ -94,6 +94,11 @@ ul,ol{padding:0;list-style:none}
 .verdict{display:flex;flex-wrap:wrap;align-items:baseline;gap:.1em .5em;font:700 1.75em/1.15 var(--sans);letter-spacing:-.02em;color:var(--ink);overflow-wrap:anywhere}
 .verdict small{font:500 .55em/1.2 var(--sans);letter-spacing:0;color:var(--ink-3)}
 .verdict.quiet{font-size:1.25em;font-weight:650;letter-spacing:-.01em;line-height:1.25}
+/* A play's colour says how it was worked out, and the method word under it says the same in words: green when
+   solved (the solver's finished strategy, or the preflop chart), yellow for an estimate (the Simple guide, the
+   multiway model, a solve that did not converge) or a play standing in while the solver works. */
+:is(.verdict,.tk-verdict,.detail b,.pill span).solved{color:var(--solved)}
+:is(.verdict,.tk-verdict,.detail b,.pill span).estimate{color:var(--estimate)}
 .sub{font-size:.8125em;color:var(--ink-3)}
 .detail{font-size:.8125em;line-height:1.45;color:var(--ink-2)}
 .detail.warn{color:var(--warn)}
@@ -256,6 +261,7 @@ details.more[open] summary .ico{transform:rotate(90deg)}
 .launch:hover .ltip{display:block}
 .lread{display:flex;align-items:baseline;gap:.4em;padding:5px 8px;background:rgba(0,0,0,.72);color:#fff;font:800 13px/1.2 Mulish,var(--sans)}
 .lread small{font-weight:600;font-size:11px;color:#bcbcbc}
+.lread.solved{color:#62CF80}.lread.estimate{color:#F2C94C}
 /* Docked, the open card sits on the button, so the button hides under it until the card folds back into it. */
 .atlas[data-docked] .launch{visibility:hidden}
 .atlas[data-col=row] .ltip{display:none!important}

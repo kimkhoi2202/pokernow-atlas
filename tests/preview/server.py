@@ -2,7 +2,7 @@
 
 /games/atlas-preview          PokerNow markup + real PokerNow CSS + the manifest's content scripts
 /extension/review.html        the real journal page (add ?stress=400 for a simulated long library)
-/api/games/<id>/log_v3        fixture public logs; hands #6-#9 are flop/turn/river/facing-a-bet spots
+/api/games/<id>/log_v3        fixture public logs; hands #6-#9 are flop/turn/river/facing-a-bet spots, #15-#16 a dead button
 """
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
@@ -14,10 +14,10 @@ project = Path(__file__).resolve().parents[2]
 os.chdir(project)
 FIXTURE_RUNTIME = ['/extension/error-log.js', '/extension/history-db.js', '/extension/recorder.js', '/extension/preflop-data.js', '/extension/pushfold-data.js', '/extension/preflop.js', '/extension/multiway.js', '/extension/solver-service.js', '/tests/preview/runtime.js']
 HERO, VILLAIN = '"Atlas Test @ yBVkcZtgdn"', '"River Test @ lYoq2R_pgH"'
-STREETS = {6: 'flop', 7: 'turn', 8: 'river', 9: 'bet', 10: 'preflop', 11: 'multi', 12: 'ahead', 13: 'bet', 14: 'preflop'}
+STREETS = {6: 'flop', 7: 'turn', 8: 'river', 9: 'bet', 10: 'preflop', 11: 'multi', 12: 'ahead', 13: 'bet', 14: 'preflop', 15: 'dead', 16: 'dead'}
 # Hand 14 is hand 10's preflop spot, but PokerNow refuses its log (429) for the first few requests, as when it
-# rate-limits a table: advice must come from the table's own record of the hand.
-REFUSED = {14: 3}
+# rate-limits a table: advice must come from the table's own record of the hand. So does hand 15, a dead button.
+REFUSED = {14: 3, 15: 3}
 # Lines a QA step adds to a hand's log after it was dealt (your own action, for the review): /qa/act?hand=13&line=…
 EXTRA = {}
 THIRD = '"Third Seat @ t3rdPlayer"'
@@ -47,6 +47,13 @@ def hand_log(number):
                  'Player stacks: #1 "Atlas Test @ yBVkcZtgdn" (2000) | #2 "River Test @ lYoq2R_pgH" (2000)',
                  f'{HERO} posts a small blind of 10', f'{VILLAIN} posts a big blind of 20', f'{HERO} calls 20', f'{VILLAIN} checks',
                  'Flop:  [8♥, 9♦, 8♠]']
+        return [{'msg': msg, 'createdAt': str(base + i)} for i, msg in enumerate(lines)][::-1]
+    if street == 'dead':
+        # Hands 15 and 16: the hand after a player busted from the small blind. PokerNow puts the button on the empty
+        # seat and names no dealer (a "dead button"); Third Seat, before the small blind, plays in its place and folds.
+        lines = [f'-- starting hand #{number} (id: preview{number}) No Limit Texas Hold\'em (dead button) --',
+                 f'Player stacks: #1 {HERO} (2000) | #2 {VILLAIN} (1980) | #3 {THIRD} (1980)',
+                 f'{HERO} posts a small blind of 10', f'{VILLAIN} posts a big blind of 20', f'{THIRD} folds']
         return [{'msg': msg, 'createdAt': str(base + i)} for i, msg in enumerate(lines)][::-1]
     if street in ('preflop', 'multi'):
         # Hand 10: heads-up, the hero opens from the small blind. Hand 11: three players see a limped flop.

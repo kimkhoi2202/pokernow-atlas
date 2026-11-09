@@ -294,6 +294,12 @@
 
   // How each recommendation was made, in the words the HUD and journal use.
   const METHOD={solver:'Complex',simple:'Simple',chart:'Chart',multiway:'Multiway'};
-  const api={held,near,METHOD,esc,num,signed,pct,share,NA,freq,evText,sizes,rangeSource,longNumber,MINUS,SUIT,valid,cardText,cardName,card,cards,cardsInline,icon,choiceLabel,strategy,reason,metricView,sampleNote,dateTime,timeOnly,dayLabel,ago,morph,handGrid,gridKey,gridIndex,gridName,gridTones,gridAction,didLabel,verdictOf,would,youVsAtlas};
+  /* How a play was worked out, shown as its colour (the label under it says the same in words):
+     - 'solved' (green): the solver's finished strategy for this spot, or the preflop chart.
+     - 'estimate' (yellow): the Simple guide, the multiway model, or a solve that did not converge. Also a play that
+       stands in while the solver works: the Simple guide meanwhile (interim), or the closest solved size while the
+       exact one is solved (refining). */
+  const playKind=(v,refining=false)=>!v?'':v.method==='chart'||v.method==='solver'&&v.converged&&!v.interim&&!refining?'solved':'estimate';
+  const api={held,near,METHOD,playKind,esc,num,signed,pct,share,NA,freq,evText,sizes,rangeSource,longNumber,MINUS,SUIT,valid,cardText,cardName,card,cards,cardsInline,icon,choiceLabel,strategy,reason,metricView,sampleNote,dateTime,timeOnly,dayLabel,ago,morph,handGrid,gridKey,gridIndex,gridName,gridTones,gridAction,didLabel,verdictOf,would,youVsAtlas};
   if(typeof module!=='undefined')module.exports=api;else root.AtlasUI=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

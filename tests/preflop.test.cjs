@@ -240,3 +240,31 @@ test('a short all-in reads as a shove, and a call of it as a matter of price',()
   const opened=H.parse({origin:'',gameId:'',entries:log(SEVEN,'bt',[ISO[0],ISO[1],['u1','folds'],['u2','folds'],['hj','folds'],['co','raises to 250'],['bt','calls 250']]),heroId:'sb'}).find(h=>h.number===5);
   assert.match(P.lineRange(opened,'co').label,/open/);
 });
+
+/* The user's hands #24 and #25 of November 8, 2026 (names changed): a player busted from the big blind in #23, so #24
+   had no small blind and #25 had the button on the empty seat (between Five and Seven). */
+const BUST=[{id:'me',name:'Me',stack:874},{id:'p2',name:'Two',stack:1090},{id:'p3',name:'Three',stack:3142},{id:'p4',name:'Four',stack:36},
+  {id:'p5',name:'Five',stack:545},{id:'p7',name:'Seven',stack:565},{id:'p10',name:'Ten',stack:1748}];
+test('a dead small blind: the player after the big blind opens, and the chart counts the seats behind you',()=>{
+  const entries=log(BUST,'p5',[[null,'Dead Small Blind'],['p7','posts a big blind of 150']]);
+  // The table already shows Ten's open; the log does not have it yet.
+  const state=table(BUST,'me',['7s','Qc'],{p7:150,p10:300});
+  const filled=D.fill(state,entries);
+  assert.deepEqual(filled.entries.filter(e=>e.provisional).map(e=>e.msg),['"Ten @ p10" raises to 300']);
+  const sc=P.scene(state,filled.entries);
+  assert.equal(sc.heroPos,'EP');assert.equal(sc.behind,5);assert.deepEqual(sc.order.map(p=>p.id),['p10','me','p2','p3','p4','p5','p7']);
+  assert.equal(sc.name(sc.ring.find(p=>p.id==='p7')),'BB');assert(!sc.ring.some(p=>sc.name(p)==='SB'));
+  const r=P.advise(state,filled.entries);
+  assert.equal(r.supported,true,r.reason);assert.equal(top(r).kind,'fold');assert.match(r.why,/against an early open/);
+});
+test('a dead button: the seat before the small blind plays the button, and your aces get their play from the log',()=>{
+  const stacks=BUST.map(p=>p.id==='p7'?{...p,stack:415}:p.id==='p10'?{...p,stack:1898}:p);
+  const entries=log(stacks,'p5',[['p7','posts a small blind of 75'],['p10','posts a big blind of 150']]);
+  entries[0]={...entries[0],msg:"-- starting hand #5 (id: test5) No Limit Texas Hold'em (dead button) --"};
+  const state=table(stacks,'me',['Ad','As'],{p7:75,p10:150});
+  const sc=P.scene(state,entries);
+  assert.equal(sc.behind,6);assert.deepEqual(sc.order.map(p=>p.id),['me','p2','p3','p4','p5','p7','p10']);
+  assert.equal(sc.name(sc.ring.find(p=>p.id==='p5')),'BTN');assert.equal(sc.name(sc.ring.find(p=>p.id==='p7')),'SB');
+  const r=P.advise(state,entries);
+  assert.equal(r.supported,true,r.reason);assert.equal(top(r).kind,'allin');assert.equal(chips(top(r)),874);
+});

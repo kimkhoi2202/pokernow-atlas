@@ -132,11 +132,10 @@
     const stack=Math.min(...stacks);
     if(rootPot<=0||stack<=0||rootPot+stack>10000000)return fail('Stack or pot is outside solver limits');
     if(Math.abs(state.pot-(rootPot+[...bet.values()].reduce((a,b)=>a+b,0)))>.011)return fail('Waiting for the pot in the public log');
-    // PokerNow rotates seats from the button; postflop the last player before it is IP.
-    const dealer=parsed.rawEntries[0]?.msg.match(/dealer: ".*? @ ([^"]+)"/)?.[1];
-    const seatOrder=[...parsed.players].sort((a,b)=>a.seat-b.seat),d=seatOrder.findIndex(p=>p.id===dealer);
-    if(d<0)return fail('Dealer position was not captured');
-    const order=[...seatOrder.slice(d+1),...seatOrder.slice(0,d+1)].filter(p=>remaining.some(q=>q.id===p.id));
+    // Postflop the order runs from the button's left, the button (or, with a dead button, the seat before it) last: IP.
+    const seat=H.seating(parsed);
+    if(!seat)return fail('Dealer position was not captured');
+    const order=seat.postflop.filter(p=>remaining.some(q=>q.id===p.id));
     const hero=order.findIndex(p=>p.id===state.hero.id);
     if(hero<0)return fail('Your position is unknown');
     let turn=0;const line=[];
@@ -184,10 +183,9 @@
     if(behind<0||behind>1||!(state.board?.length===(BOARD[street]||0)))return none;
     // The street the log is on must show the table's cards so far.
     if(behind===1&&logged!=='preflop'&&marks.at(-1).board.join('')!==state.board.slice(0,BOARD[logged]).join(''))return none;
-    const dealer=hand.rawEntries[0]?.msg.match(/dealer: ".*? @ ([^"]+)"/)?.[1],seats=[...hand.players].sort((a,b)=>a.seat-b.seat),d=seats.findIndex(p=>p.id===dealer);
-    if(d<0)return none;
-    const ring=[...seats.slice(d),...seats.slice(0,d)],n=ring.length;
-    const orderOf=st=>st==='preflop'?(n===2?ring:[...ring.slice(3),...ring.slice(0,3)]):(n===2?[ring[1],ring[0]]:[...ring.slice(1),ring[0]]);
+    const seat=H.seating(hand);
+    if(!seat)return none;
+    const n=seat.n,orderOf=st=>st==='preflop'?seat.preflop:seat.postflop;
     const folded=new Set(hand.actions.filter(a=>a.kind==='folds').map(a=>a.playerId)),bets=new Map(hand.players.map(p=>[p.id,p.streetBet]));
     const spent=new Map(hand.players.map(p=>[p.id,p.invested])),left=p=>p.startStack-spent.get(p.id);
     const tag=p=>`"${p.name} @ ${p.id}"`,lines=[];

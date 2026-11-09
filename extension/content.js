@@ -143,7 +143,7 @@
   }
   function headline(m){
     switch(m.phase){
-      case 'ready':return {text:m.view.top.label,freq:U.freq(m.view.top.frequency),rough:m.view.method==='solver'&&!m.view.converged,method:U.METHOD[m.view.method]};
+      case 'ready':return {text:m.view.top.label,freq:U.freq(m.view.top.frequency),rough:m.view.method==='solver'&&!m.view.converged,method:U.METHOD[m.view.method],kind:U.playKind(m.view,!!m.d?.quick&&!!solvingKey)};
       case 'solving':return {text:'Solving…'};
       case 'blocked':return {text:m.info.title};
       case 'waiting':return {text:'Waiting for your turn'};
@@ -201,12 +201,13 @@
   // and when you step back through earlier decisions.
   // refining: an answer read at the closest size is on screen while the exact one is being solved.
   function strategyHTML(v,refining=false){
-    const top=v.top,f=U.freq(top.frequency);
-    return `<p class="verdict"><span>${esc(top.label)}</span>${f?`<small>${f}</small>`:''}</p>`+
+    // The play's colour: green when solved, yellow for an estimate or a stand-in while the solver works (U.playKind).
+    const top=v.top,f=U.freq(top.frequency),kind=U.playKind(v,refining),label=word=>`<b class="${kind}">${word}.</b>`;
+    return `<p class="verdict ${kind}"><span>${esc(top.label)}</span>${f?`<small>${f}</small>`:''}</p>`+
       (top.potShare&&!v.mixed?`<p class="sub">${pct(top.potShare,0)} pot</p>`:'')+
       (v.mixed?`<div class="mix" role="img" aria-label="Strategy: ${esc(v.shown.map(c=>c.label+' '+(U.freq(c.frequency)||'100%')).join(', '))}">${v.shown.map(c=>`<i class="tone-${c.tone}" style="flex:${c.frequency.toFixed(4)} 1 0"></i>`).join('')}</div><ul class="legend">${v.shown.map(c=>`<li><span class="sw tone-${c.tone}"></span><span class="nm">${esc(c.label)}${c.potShare?`<em>${pct(c.potShare,0)} pot</em>`:''}</span><span class="fq">${U.freq(c.frequency)||'100%'}</span></li>`).join('')}</ul>`:'')+
-      (v.method==='chart'?`<p class="detail"><b>Chart.</b> ${esc(v.why)}</p>`:v.method==='simple'?`<p class="detail"><b>Simple.</b> ${esc(v.why)}</p>${v.interim?'<p class="detail">The solver is still working on this spot. Its play replaces this one when it is ready.</p>':''}`:v.method==='multiway'?`<p class="detail"><b>Multiway.</b> ${esc(v.why)}</p>`:
-        (v.converged?'<p class="detail"><b>Complex.</b> Solved strategy for this spot.</p>':'<p class="detail warn"><b>Complex.</b> Did not converge. Treat this as a rough guide.</p>')+(v.held?`<p class="detail">${esc(v.held)}</p>`:'')+
+      (v.method==='chart'?`<p class="detail">${label('Chart')} ${esc(v.why)}</p>`:v.method==='simple'?`<p class="detail">${label('Simple')} ${esc(v.why)}</p>${v.interim?'<p class="detail">The solver is still working on this spot. Its play replaces this one when it is ready.</p>':''}`:v.method==='multiway'?`<p class="detail">${label('Multiway')} ${esc(v.why)}</p>`:
+        (v.converged?`<p class="detail">${label('Complex')} Solved strategy for this spot.</p>`:`<p class="detail warn">${label('Complex')} Did not converge. Treat this as a rough guide.</p>`)+(v.held?`<p class="detail">${esc(v.held)}</p>`:'')+
         (v.near?`<p class="detail">${esc(v.near)}${refining?' Solving the exact size now.':''}</p>`:''));
   }
   function liveHTML(m){
@@ -373,19 +374,19 @@
   function tickerHTML(m){
     const h=headline(m),s=state;
     const sub=(notice?`<span>${esc(notice)}</span>`:'')+(h.method&&!h.rough?`<span>${esc(h.method)}</span>`:'')+(h.rough?'<span class="rough">Rough guide</span>':'')+(s?.hero?.active?`<span>Pot <b>${num(s.pot)}</b></span>${s.toCall>0?`<span>To call <b>${num(s.toCall)}</b></span><span>Break-even <b>${priceText()}</b></span>`:'<span>Nothing to call</span>'}`:`<span>${esc(ctxText(m)||'PokerNow Atlas')}</span>`);
-    return `<div class="ticker" data-key="ticker" role="region" aria-label="PokerNow Atlas"><button class="tk-open" data-act="sheet" aria-expanded="false" aria-label="Expand Atlas: ${esc(spoken(h))}"><span class="tk-text"><span class="tk-verdict">${esc(h.text)}${h.freq?`<small>${h.freq}</small>`:''}</span><span class="tk-sub">${sub}</span></span>${m.cards.length?`<span class="hole">${U.cardsInline(m.cards)}</span>`:''}</button><button class="ib" data-act="minimize" aria-label="Minimize Atlas">${icon('minus')}</button></div>`;
+    return `<div class="ticker" data-key="ticker" role="region" aria-label="PokerNow Atlas"><button class="tk-open" data-act="sheet" aria-expanded="false" aria-label="Expand Atlas: ${esc(spoken(h))}"><span class="tk-text"><span class="tk-verdict${h.kind?' '+h.kind:''}">${esc(h.text)}${h.freq?`<small>${h.freq}</small>`:''}</span><span class="tk-sub">${sub}</span></span>${m.cards.length?`<span class="hole">${U.cardsInline(m.cards)}</span>`:''}</button><button class="ib" data-act="minimize" aria-label="Minimize Atlas">${icon('minus')}</button></div>`;
   }
   /* Atlas's button at the foot of PokerNow's control column. While Atlas is minimised it shows the current play
    * beside it, the way PokerNow shows its own button tips. */
   function launchHTML(m){
     const h=headline(m),open=!!prefs.open,show=!open&&(m.phase==='ready'||m.phase==='offline');
     const small=m.phase==='ready'?[h.freq,h.rough?'rough':''].filter(Boolean).join(', '):'';
-    return `<div class="launch" data-key="launch"><button class="lb" data-act="toggle" aria-expanded="${open}" aria-label="Atlas${show?': '+esc(spoken(h)):''}">${icon('globe')}</button>${show?`<span class="lread" aria-hidden="true">${esc(h.text)}${small?`<small>${esc(small)}</small>`:''}</span>`:'<span class="ltip" aria-hidden="true">Atlas</span>'}</div>`;
+    return `<div class="launch" data-key="launch"><button class="lb" data-act="toggle" aria-expanded="${open}" aria-label="Atlas${show?': '+esc(spoken(h)):''}">${icon('globe')}</button>${show?`<span class="lread${h.kind?' '+h.kind:''}" aria-hidden="true">${esc(h.text)}${small?`<small>${esc(small)}</small>`:''}</span>`:'<span class="ltip" aria-hidden="true">Atlas</span>'}</div>`;
   }
   function pillHTML(m){
     const h=headline(m),ready=m.phase==='ready';
     const small=ready?[h.freq,h.rough?'rough':''].filter(Boolean).join(', '):'';
-    return `<button class="pill" data-key="pill" data-act="expand" aria-label="Open Atlas${ready?': '+esc(spoken(h)):''}"><span>${ready?esc(h.text):'Atlas'}</span>${small?`<small>${small}</small>`:''}</button>`;
+    return `<button class="pill" data-key="pill" data-act="expand" aria-label="Open Atlas${ready?': '+esc(spoken(h)):''}"><span${ready&&h.kind?` class="${h.kind}"`:''}>${ready?esc(h.text):'Atlas'}</span>${small?`<small>${small}</small>`:''}</button>`;
   }
   function tagsHTML(){
     if(!prefs.badges||!prefs.open||isNarrow()||!state)return '';
@@ -975,8 +976,11 @@
     }
     if(!tableRecord||tableRecord.trying){
       const j=T.start(state);if(j){tableRecord=Object.assign(j,{started:true});return;}
-      const preflop=!state.board.length;
-      tableRecord={number:state.handNumber,ok:false,trying:preflop,dealt:!!tableRecord?.dealt||preflop&&state.hero?.cards?.length===2,why:preflop?T.why(state):tableRecord?.why||'joined after the deal'};
+      // The reason kept for the error log is the first one seen once the cards were out: by a hand's last frames
+      // everyone has folded or the cards are gone, which says nothing about why it could not be followed.
+      const preflop=!state.board.length,dealt=preflop&&state.hero?.cards?.length===2&&state.players.filter(p=>p.active).length>=2;
+      const why=preflop?T.why(state):'',first=tableRecord?.first||(dealt?why:'');
+      tableRecord={number:state.handNumber,ok:false,trying:preflop,dealt:!!tableRecord?.dealt||preflop&&state.hero?.cards?.length===2,first,why:first||why||tableRecord?.why||'joined after the deal'};
       return;
     }
     // A hidden tab gets fewer frames (Chrome slows its timers): the record goes on, but PokerNow's log is fetched during
@@ -991,6 +995,8 @@
     if(!chrome.runtime?.id){retire();return;}
     if(gameOf()!==game){stop();host.remove();return;}
     state=AtlasAdapter.snapshot();if(!state.yourTurn)turnShownAt=0;const followed=!!tableRecord?.ok;followHand();
+    // Seat names from the deal while the hand is followed (the page alone renames seats as players fold).
+    if(tableRecord?.ok&&tableRecord.number===state.handNumber){const names=globalThis.AtlasTableLog.positions(tableRecord);for(const p of state.players)if(names[p.id])p.position=names[p.id];}
     // The table's record just took over: a spot still waiting for PokerNow's log is asked again now, not at its next retry.
     if(!followed&&tableRecord?.ok&&decisionKey===spotKey()&&decision&&!decision.supported)attemptedKey='';
     render();recordObservation();calculate();queueSolve();presolve();

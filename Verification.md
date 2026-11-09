@@ -1,4 +1,4 @@
-# Atlas 1.12.1: even spacing in the card's review, after 1.12.0's simpler Settings, timed decisions and the fixes from the first real games — November 8, 2026
+# Atlas 1.12.2: a play in the hands after a bust, after 1.12.1's review spacing and 1.12.0's simpler Settings, timed decisions and the fixes from the first real games — November 8, 2026
 
 The user wrote, with screenshots of the card's Settings tray: *"The Settings have too many things going on."* On a focused range field: *"I don't like the UI for this. When I click on it or when it's active, it should have a ring on it."* *"Remove things like: PokerNow matches the table. Paper, Night and System are the journal’s themes. / Mac helper … / Atlas Version … / Error log … / Table data … / Stats definition. For those we should have them in the real settings page when I click on the extension."* *"What's the difference between Auto and Pinned?"* *"The dropdown should use our own UI for the extension."* And: *"I want it to be the default placement to be the extension of the Atlas button … and you can't drag it anywhere. You can only close and open it the extension."* This is a UI release: recording, storage, the solver, the helper (1.4.0) and the Convex backend are unchanged.
 
@@ -78,3 +78,62 @@ The user sent a screenshot of the card between turns (*#3 Flop, facing 150*, *Ra
 - **Change (`hud-style.js`).** `.review` is a grid with the same 0.45em gap; the nav row and *what you did* lose their own margins. The rule sits halfway between the table's state and the review: 0.35em above and below, plus the room the arrow buttons already leave above their text. The tray's status rules are scoped to `.tray`.
 - **Measured on the fixture.** Gaps between the card's lines were about 33, 31, 31, 36, 8, 21 and 33 px (at 2×). They are now even, about 13–14 px between each line of the review, and the rule is centred. The Hands tray's status row keeps its dot layout.
 - **Validation (1.12.1).** `npm test` 126 of 126, `npm run check` passed, `scripts/ui-check.mjs` 760 of 760 and `scripts/extension-check.mjs` 19 of 19 (evidence recaptured).
+
+## 1.12.2: the hands after a bust
+
+The user sent a screenshot of the card in hand #25 of a tournament (A♦ A♠, preflop, *Not worked out yet: You acted before Atlas finished*) and asked: *"Why did the bot not be able to give me a betting size for preflop when I have pocket Aces? Can you check that for me?"*
+
+- **What `atlas.log` showed.** *Preflop, hand #25: no play in 8.9 s, until your turn ended (Catching up with the hand log; seen at 0.1 s)*. Hand #24 had already gone unfollowed (*Atlas did not follow hand #24 from the table (fewer than two players had cards)*), and so had #25 and, later, #32. Every other preflop play that session took 0.2–0.6 s from the table.
+- **The hands themselves.** With the user's approval, the table's 35 hands were read from the Convex archive with Atlas's recording key, as before for hand #16. The key stayed inside the script, and only this table's hands were kept.
+  - A player busted from the big blind in #23. PokerNow's log of #24 reads *Dead Small Blind*, then the big blind posted by the player after the button.
+  - In #25, every seat Atlas read had no position: the button sat on the empty seat. The user, under the gun with 874 chips at 75/150, was first to act.
+  - Two players busted in #31 (one from the small blind), and #32 again had the button on an empty seat.
+  - #25 and #32 had no PokerNow log at all (still *in progress* in the archive). Every other hand had one.
+- **Cause.**
+  - The reader required *(dealer: "…")* on a hand's first line (`history-core.js`), so PokerNow's log of a dead-button hand was dropped every time it was fetched, during the hand and after it.
+  - Atlas's own record of the table (`table-log.js`) required the button on a seat with cards and the small blind next to it, so it refused both #24 and #25.
+  - With neither, the chart waited for a log that could not arrive.
+  - The reason in `atlas.log` was misleading. The record retried every preflop frame and kept the last frame's reason, which in a hand that ends preflop is always *fewer than two players had cards*.
+  - In #24, which was answered from PokerNow's log, the order of play was also wrong: everything counted the small blind and big blind as the two seats after the button. The player after the big blind was taken for the big blind, and the user for the first to act.
+- **Change.**
+  - `AtlasHistory.seating` finds the button and the blinds from who actually posted, gives the order of play before and after the flop, and names the seats. With a dead button, the player before the first blind takes the button's place. With a dead small blind, the big blind sits next to the button.
+  - The chart (`preflop.js`), the solver's order of play and the log gap-filling (`decision-core.js`), the record's comparison with PokerNow's log, and the journal's seat names now all use it.
+  - The reader accepts any first line.
+  - The record reads a button on an empty seat (or no button on the page: the seat before the first blind), and a big blind next to the button with no small blind. Each is accepted only when the chips in front show exactly that, against the table's blinds. It writes *(dead button)* and *Dead Small Blind* as PokerNow does.
+  - The card's seat names come from the record while a hand is followed.
+  - `atlas.log` keeps the first reason seen once the cards are out.
+  - The recorder (`recorder.js`) asks PokerNow once more for recent hands whose log never came (in progress, with a later hand at the same table, from the last week, never a table still open), two per regular check. It stops asking for a past hand whose log still can't be read after four tries, and logs how that log began, with names left out.
+  - The chart's *against a early open* now reads *against an early open*.
+- **The user's hands, replayed through the new record** (the dealer seat and turn mark filled in from the hands around them, since saved frames do not keep them).
+  - #24 follows the table, and the record matches PokerNow's log step for step. Seats are named button, big blind, then UTG and on. The user, two after the big blind, folds Q♣7♠ against an early open.
+  - #25 follows from the deal. The chart at the user's turn, from the table alone: **all-in for 874** (under 6 big blinds with AA, six players to act).
+  - #32 follows to the walk.
+  - The same results come with no button on the page at all.
+- **Tests (10 new, 136 in all).**
+  - `table-log.test.cjs`: 1,350 random hands with a dead small blind, a dead button or both (450 each), in three drawing modes. At every one of your turns the record says what PokerNow's log says and agrees with it, including the seats. Hands where every bet is drawn are held to the whole log. Heads-up spots after the flop give the solver the same input as the log.
+  - Also in `table-log.test.cjs`: replicas of #24 and #25, and the refusals that must stay: heads-up with an empty button seat, blinds that do not follow the button, a big blind that is not the table's, and a small blind still being drawn.
+  - `history.test.cjs`: dead-button and unknown first lines are read, and a dealer name with brackets and quotes reads as before. A dead small blind's seating is checked, as are the recorder's one more try (a 429 leaves the hand for later) and the four-try limit with one warning.
+  - `preflop.test.cjs`: #24's spot. The log gap is filled with the open, there are five seats behind, and nobody is the small blind. #25's spot gives all-in for 874 from PokerNow's log.
+  - All 10 fail on 1.12.1; the 39 earlier tests in those files pass on both.
+- **Fixture.** `ui-check.mjs` gained *hud dead button*: hands 15 and 16 on the fixture, with the button on seat 10, Third Seat in the button's place, and you in the small blind.
+  - Hand 15: PokerNow refuses the log three times, so the play can only come from Atlas's record. It came 0.31 s after the turn, the card names the seat *SB*, and the speed log says *from the table*.
+  - Hand 16 is seen only after the first fold, so Atlas has no record of it. The play comes from PokerNow's dead-button log in about 2 s.
+  - No differences or unread logs follow. On 1.12.1 the same group fails: *Catching up with the hand log* for 15 s, and no seat name.
+- **Green and yellow plays.** The user then asked: *"When the bot gives a simple decision, does it keep going for the complex output? Because what if I'm willing to wait? And if it's a simple decision, the output should be a yellow color UI and the complex one is green."*
+  - **Does it keep going?** On a heads-up street the Simple guide is a stand-in, shown after a second while the solver works, and the solver's play replaces it while it is still your turn. If you act first, the next spot takes the solver, and the one you left is worked out between turns.
+  - **Where Simple is final.** It is final where the solver cannot take the spot: a street that began with three or more players and is heads-up after a fold. In the user's session that was 4 decisions (hands #1, #12 twice, #21: *A multiway street needs a different solver*). Every other heads-up street got the solver, and every pot of three or more got the multiway model.
+  - **The change.** `AtlasUI.playKind` gives *solved* (the solver's converged play at the exact size, or the preflop chart) or *estimate* (the Simple guide, the multiway model, a solve that did not converge, the interim Simple guide, or the closest size while the exact one is solved). The card's play and its method word take `--solved` (green) or `--estimate` (yellow) in every look: #62CF80 and #F2C94C on PokerNow and Night, #1A7230 and #8A6100 on Paper. So do the ticker, the play beside the minimised button (always on PokerNow's black tip, so always the bright pair), the review between turns and the journal.
+  - **Tests.** `ui.test.cjs` checks the mapping and both colours in every look of the card and the journal. `ui-check.mjs` checks the computed colour on the card:
+    - Simple and Multiway are yellow; Chart and the finished solve are green.
+    - The Simple guide standing in for a held-back river solve is yellow and turns green when the solver's play replaces it.
+- **Validation (1.12.2).**
+  - `npm test`: 137 of 137 (126 before, 10 new for dead blinds, 1 for the colours).
+  - `npm run check`: passed.
+  - `scripts/ui-check.mjs`: 772 of 772, with evidence recaptured in `UI Evidence/Fixture`.
+    - In a dead-button hand, the play from Atlas's record came 0.30 s after your turn, and the play from PokerNow's log in 3.2 s.
+    - The next spot's play behind a held-back solve came in 0.31 s.
+  - `scripts/extension-check.mjs`: 19 of 19. River 1.6 s and 1.4 s (Complex, this browser), flop 0.5 s (Simple).
+- **Replay checks.** The user's hands were replayed through the new code from the scratchpad copy of the table's archive (`hand25/replay.cjs`). Before the release, all 10 new unit tests and the new *hud dead button* fixture group were run against 1.12.1, and all failed there.
+
+Not tested here: the live PokerNow page's own markup for a dead button. The fixture puts PokerNow's button on the empty seat, and the record also handles a page with no button. PokerNow's exact first line for a dead-button hand was not seen either, because the log of #25 and #32 was never kept. The reader takes any first line, and the next dead-button hand at a real table will show both in `atlas.log`.
+

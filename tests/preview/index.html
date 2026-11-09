@@ -23,14 +23,17 @@ for(const [seat,id,name,hole] of [[1,'yBVkcZtgdn','Atlas Test',['Qh','5h']],[2,'
 }
 // A full ring: seven players who have folded take seats 4-10, so the seats around the table are filled while the pot stays heads-up.
 for(let seat=4;seat<=10;seat++){const el=document.createElement('div');el.className=`table-player table-player-${seat} fold`;el.style.display='none';el.innerHTML=`<div class="table-player-cards"></div><div class="table-player-infos-ctn"><div class="infos-ctn-container"><div class="table-player-name"><span><a href="/players/seat${seat}">Seat ${seat}</a></span></div><p class="table-player-stack"><span class="chips-value"><span class="normal-value">2000</span></span></p></div></div>`;seats.append(el);players[seat]=el;}
-const S={hand:6,board:['8h','9d','8s'],turn:true,folded:false,three:false,full:false,omaha:false,bet:0,long:false,paused:false,raise:false};
-const PRESETS={flop:{hand:6,board:['8h','9d','8s'],bet:0},turn:{hand:7,board:['8h','9d','8s','Ah'],bet:0},river:{hand:8,board:['8h','9d','8s','Ah','2h'],bet:0},bet:{hand:9,board:['8h','9d','8s','Ah','2h'],bet:30},preflop:{hand:10,board:[],bet:20,heroBet:10,pot:30},multi:{hand:11,board:['8h','9d','8s'],bet:0,three:true,pot:60},ahead:{hand:12,board:['8h','9d','8s'],bet:30},review:{hand:13,board:['8h','9d','8s','Ah','2h'],bet:30},refused:{hand:14,board:[],bet:20,heroBet:10,pot:30}};
+const S={hand:6,board:['8h','9d','8s'],turn:true,folded:false,three:false,full:false,omaha:false,bet:0,long:false,paused:false,raise:false,dealer:1,actor:null,thirdFolded:false};
+const PRESETS={flop:{hand:6,board:['8h','9d','8s'],bet:0},turn:{hand:7,board:['8h','9d','8s','Ah'],bet:0},river:{hand:8,board:['8h','9d','8s','Ah','2h'],bet:0},bet:{hand:9,board:['8h','9d','8s','Ah','2h'],bet:30},preflop:{hand:10,board:[],bet:20,heroBet:10,pot:30},multi:{hand:11,board:['8h','9d','8s'],bet:0,three:true,pot:60},ahead:{hand:12,board:['8h','9d','8s'],bet:30},review:{hand:13,board:['8h','9d','8s','Ah','2h'],bet:30},refused:{hand:14,board:[],bet:20,heroBet:10,pot:30},dead:{hand:15,board:[],bet:20,heroBet:10,pot:30,three:true,dealer:10,actor:'third'},deadlog:{hand:16,board:[],bet:20,heroBet:10,pot:30,three:true,dealer:10,thirdFolded:true}};
 function apply(){
   document.documentElement.setAttribute('data-atlas-hand-number',String(S.hand));
   document.querySelector('.table-cards').innerHTML=S.board.map(c=>cardMarkup(c)).join('');
   const hero=players[1],villain=players[2],third=players[3];
   hero.classList.toggle('decision-current',S.turn&&!S.folded);hero.classList.toggle('fold',S.folded);
   third.style.display=S.three?'':'none';for(let seat=4;seat<=10;seat++)players[seat].style.display=S.full?'':'none';third.className=S.three?'table-player table-player-3':'table-player table-player-3 table-player-seat';
+  // The button (on seat 10 for a dead button), Third Seat's turn, and Third Seat's fold (PokerNow takes a folder's cards away).
+  document.querySelector('.dealer-button-ctn').className=`dealer-button-ctn dealer-position-${S.dealer||1}`;
+  third.classList.toggle('decision-current',S.actor==='third');third.classList.toggle('fold',!!S.thirdFolded);third.querySelector('.table-player-cards').classList.toggle('hide-cards',!!S.thirdFolded);
   document.querySelector('.table-game-type').textContent=S.omaha?'Pot Limit Omaha':"No Limit Texas Hold'em";
   for(const [el,amount] of [[villain,S.bet],[hero,S.heroBet||0]]){el.querySelector('.table-player-bet-value')?.remove();if(amount)el.insertAdjacentHTML('beforeend',`<div class="table-player-bet-value"><span class="chips-value"><span class="normal-value">${amount}</span></span></div>`);}
   document.querySelector('.add-on-container').classList.toggle('hidden',!S.bet);document.getElementById('pot-total').textContent=String(S.pot??40+S.bet);
@@ -51,7 +54,7 @@ function apply(){
     decide.insertAdjacentHTML('beforeend',`<form class="raise-controller-form"><div class="raise-controller"><div class="default-bet-buttons">${['Min Raise','1/2 Pot','3/4 Pot','Pot','All In'].map(l=>`<button type="button" class="button-1 default-bet-button">${l}</button>`).join('')}</div><div class="slider"><button type="button" class="control-button decrease">-</button><input class="slider-control" type="range" min="40" max="1980" value="60"><button type="button" class="control-button increase">+</button></div></div><div class="action-buttons"><input type="submit" class="button-1 green" value="Raise"><button type="button" class="button-1 gray">Back</button></div></form>`);
   }
 }
-window.__qa={state:S,apply,set(next){Object.assign(S,next);apply();return {...S};},preset(name){Object.assign(S,{heroBet:0,pot:undefined},PRESETS[name]||{},{turn:true,folded:false});apply();return {...S};}};
+window.__qa={state:S,apply,set(next){Object.assign(S,next);apply();return {...S};},preset(name){Object.assign(S,{heroBet:0,pot:undefined,dealer:1,actor:null,thirdFolded:false},PRESETS[name]||{},{turn:!PRESETS[name]?.actor,folded:false});apply();return {...S};}};
 document.getElementById('qa').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.id==='qa-toggle'){e.currentTarget.toggleAttribute('data-collapsed');return;}

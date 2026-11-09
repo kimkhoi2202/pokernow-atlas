@@ -30,7 +30,24 @@
       const burst=this.urgentTimes.length>=5?this.urgentTimes[0]+15000-now:0;
       return Math.max(gap-(now-t.lastPoll),burst);
     }
-    async init(){const saved=await this.chrome.storage.local.get(['atlas:recorders','atlas:closed-jobs','atlas:lastCloud']);this.trackers=saved['atlas:recorders']||{};this.closedJobs=saved['atlas:closed-jobs']||{};this.lastCloud=saved['atlas:lastCloud']||0;await this.db.open();}
+    async init(){const saved=await this.chrome.storage.local.get(['atlas:recorders','atlas:closed-jobs','atlas:lastCloud']);this.trackers=saved['atlas:recorders']||{};this.closedJobs=saved['atlas:closed-jobs']||{};this.lastCloud=saved['atlas:lastCloud']||0;await this.db.open();this.findMissing().catch(()=>{});}
+    /* Hands whose PokerNow log never came in. Before 1.12.2 Atlas could not read the log of a hand with a dead button
+       (the hand after a player busts from the blinds), so those hands kept only what the table showed. Each such hand
+       from the last week, with a later hand at the same table after it, is asked for once more on the regular polls,
+       two at a time through the same gate as every log request; never a table still open in a tab. */
+    async findMissing(){
+      const k='atlas:log-retried',tried=new Set((await this.chrome.storage.local.get(k))[k]||[]),week=this.now()-7*864e5,rows=await this.db.summary(),last=new Map();
+      const table=h=>`${h.origin}|${h.gameId}|${h.heroId}`;
+      for(const h of rows)last.set(table(h),Math.max(last.get(table(h))||0,h.number));
+      this.missing=rows.filter(h=>h.status==='in-progress'&&h.startedAt>=week&&h.number<last.get(table(h))&&!tried.has(h.key)).slice(0,40);
+    }
+    async retried(h){this.missing=(this.missing||[]).filter(x=>x.key!==h.key);const k='atlas:log-retried',list=(await this.chrome.storage.local.get(k))[k]||[];await this.chrome.storage.local.set({[k]:[...list,h.key].slice(-500)});}
+    // A past hand whose log never reads (a start Atlas does not know): asked for four times, then left with what the
+    // table showed, and the error log says how PokerNow's log began (names left out).
+    unreadable(n,entries){
+      const first=H.sortEntries(entries).find(e=>/^-- starting hand/.test(e.msg))?.msg;
+      this.report('warn','pokernow-log',first?`PokerNow’s log for hand #${n} begins in a way Atlas does not read (${first.replace(/"[^"]*"/g,'"…"').slice(0,140)}); Atlas stopped asking for it`:`PokerNow’s log never had hand #${n}; Atlas stopped asking for it`);
+    }
     async connection(){const saved=await this.chrome.storage.local.get('atlas:cloud');if(saved['atlas:cloud']?.token)return saved['atlas:cloud'];try{const r=await this.fetch(this.chrome.runtime.getURL('.private/connection.json'));if(!r.ok)return null;const c=await r.json();if(c.endpoint!==ENDPOINT||c.deployment!=='frugal-mongoose-110'||!/^atlas_[A-Za-z0-9_-]{40,100}$/.test(c.token))return null;await this.chrome.storage.local.set({'atlas:cloud':c});return c;}catch{return null;}}
     async configure(c){if(c.endpoint!==ENDPOINT||c.deployment!=='frugal-mongoose-110'||!/^atlas_[A-Za-z0-9_-]{40,100}$/.test(c.token))throw new Error('Choose the recording connection for frugal-mongoose-110');const prior=(await this.chrome.storage.local.get('atlas:cloud'))['atlas:cloud'];await this.chrome.storage.local.set({'atlas:cloud':{version:1,endpoint:ENDPOINT,deployment:'frugal-mongoose-110',token:c.token,name:String(c.name||prior?.name||'').trim().slice(0,40)}});await this.flush();return this.status();}
     // Several people can share one archive; the name says whose recordings a hand came from.
@@ -88,7 +105,7 @@
     // A regular poll still catching up on earlier hands steps aside for your turn: it stops before its next request.
     async poll({urgent=false}={}){
       await this.ready;if(urgent&&this.polling){this.urgentWanted=true;this.deferUrgent(400);return;}
-      if(this.polling||this.now()<this.backoff||(!Object.keys(this.trackers).length&&!Object.keys(this.closedJobs).length))return;this.polling=true;
+      if(this.polling||this.now()<this.backoff||(!Object.keys(this.trackers).length&&!Object.keys(this.closedJobs).length&&!(this.missing?.length&&!urgent)))return;this.polling=true;
       this.urgentWanted=false;
       try{
         const seen=new Set();
@@ -111,6 +128,8 @@
               if(controller.signal.aborted||!this.trackers[tabId])break;
               const found=await this.capture(t,n,entries);if(found&&n<t.handNumber)t.pending=t.pending.filter(p=>p!==n);if(n===t.cursor&&n<t.handNumber)t.cursor++;
               t.logError=found?'':`Hand #${n} was not available from PokerNow`;
+              if(found||n>=t.handNumber){if(t.misses)delete t.misses[n];}
+              else if(((t.misses||={})[n]=(t.misses[n]||0)+1)>=4){delete t.misses[n];t.pending=t.pending.filter(p=>p!==n);t.logError='';this.unreadable(n,entries);}
             }catch(error){if(error.name==='AbortError'){if(this.trackers[tabId])this.report('warn','pokernow-log','A PokerNow log request timed out after 10 s');}else{t.logError=error.message;if(!/^PokerNow log unavailable \(\d+\)$/.test(error.message)){if(error instanceof TypeError&&!/format/.test(error.message))this.refused(0);else this.report('warn','pokernow-log',error.message);}}break;}finally{clearTimeout(timeout);this.controllers.delete(Number(tabId));}
           }
         }
@@ -122,6 +141,20 @@
           for(const n of numbers){if(!urgent&&this.urgentWanted)break;const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);try{const r=await this.request(`${t.origin}/api/games/${encodeURIComponent(t.gameId)}/log_v3?hand_number=${n}`,controller.signal,!urgent);if(!r)break;if(!r.ok){this.refused(r.status,r.headers?.get?.('retry-after'));break;}const list=await r.json();if(!Array.isArray(list))break;await this.capture(t,n,list.filter(e=>Math.floor(Number(e.createdAt)/100)<=t.closedAt));t.pending=t.pending.filter(p=>p!==n);if(n===t.cursor)t.cursor++;}catch{break;}finally{clearTimeout(timeout);}}
           if(!t.pending.length&&t.cursor>=t.handNumber)delete this.closedJobs[jobId];
           break;
+        }
+        // Hands whose log never came in (findMissing): a refusal or a closed gate leaves them for a later poll; any
+        // other answer (the log, or a game PokerNow no longer has) is their one more try.
+        const open=new Set(Object.values(this.trackers).map(t=>`${t.origin}|${t.gameId}|${t.heroId}`));
+        for(const h of urgent?[]:(this.missing||[]).filter(h=>!open.has(`${h.origin}|${h.gameId}|${h.heroId}`)).slice(0,2)){
+          if(this.urgentWanted)break;const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
+          try{
+            const r=await this.request(`${h.origin}/api/games/${encodeURIComponent(h.gameId)}/log_v3?hand_number=${h.number}`,controller.signal,true);
+            if(!r)break;
+            if(r.status===429){this.refused(429,r.headers?.get?.('retry-after'));break;}
+            await this.retried(h);
+            const list=r.ok?await r.json():null;
+            if(Array.isArray(list))await this.capture({origin:h.origin,gameId:h.gameId,heroId:h.heroId,heroName:h.heroName},h.number,list);
+          }catch{break;}finally{clearTimeout(timeout);}
         }
         await this.remember();
       }finally{this.polling=false;this.queueFlush();}

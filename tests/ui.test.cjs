@@ -123,3 +123,24 @@ test('interface copy and styles stay free of decorative separators, stripes and 
   assert(/\.note textarea\{[^}]*resize:none/.test(journal),'notes have no manual resize handle');
   assert(!/<svg[^>]*class="mark"/.test(read('review.html')),'the journal masthead is the word Atlas, without a logo');
 });
+
+/* The user, November 8, 2026: "If it's a simple decision, the output should be a yellow color UI and the complex one
+   is green so that I can distinguish between the simple the complex one." */
+test('a play is green when solved, yellow when it is an estimate or stands in while the solver works',()=>{
+  const v=(method,extra={})=>({method,converged:true,...extra});
+  assert.equal(U.playKind(v('solver')),'solved');                            // Complex, finished
+  assert.equal(U.playKind(v('chart')),'solved');                             // the preflop chart
+  assert.equal(U.playKind(v('simple')),'estimate');
+  assert.equal(U.playKind(v('multiway')),'estimate');
+  assert.equal(U.playKind(v('solver',{converged:false})),'estimate');        // a rough guide
+  assert.equal(U.playKind(v('simple',{interim:true})),'estimate');           // the Simple guide while the solver works
+  assert.equal(U.playKind(v('solver'),true),'estimate');                     // the closest size while the exact one solves
+  assert.equal(U.playKind(null),'');
+  // Every look of the card and of the journal has both colours, and they differ.
+  const hud=require('fs').readFileSync(path.join(extension,'hud-style.js'),'utf8'),journal=require('fs').readFileSync(path.join(extension,'review.css'),'utf8');
+  const blocks=(css,heads)=>heads.map(h=>css.slice(css.indexOf(h),css.indexOf('}',css.indexOf(h))));
+  for(const b of [...blocks(hud,['.atlas{','.atlas[data-theme=night]{','.atlas[data-theme=pokernow]{']),...blocks(journal,[':root,[data-theme=paper]{','[data-theme=night]{'])]){
+    const solved=b.match(/--solved:(#[0-9A-Fa-f]{6})/)?.[1],estimate=b.match(/--estimate:(#[0-9A-Fa-f]{6})/)?.[1];
+    assert(solved&&estimate&&solved!==estimate,b.slice(0,40));
+  }
+});

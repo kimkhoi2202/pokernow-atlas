@@ -1,4 +1,4 @@
-# PokerNow Atlas 1.12.1
+# PokerNow Atlas 1.12.2
 
 A decision HUD for PokerNow with a real local postflop solver, honest player statistics, automatic hand recording, and a hand journal backed up to your Convex development deployment.
 
@@ -9,6 +9,14 @@ Version 1.4.1 stops the "equity estimate unavailable: Invalid Hold’em input" w
 Version 1.5 moves Atlas into PokerNow's own interface. Its button sits at the foot of PokerNow's control column (sound, pause, stop) and copies those buttons' size, outline and colour from PokerNow's live styles. The card uses PokerNow's font, dark panels and outlined uppercase buttons by default, and never covers PokerNow's controls. When a flop is too big to solve in the browser, Atlas now says how much memory it would need. Heads-up hands use heads-up default ranges, and strategy shares never round a sliver to 0% or a near-certainty to 100%.
 
 Version 1.4.2 makes the HUD appear on games you create from PokerNow's start page. PokerNow opens these without loading a new page, and Chrome only adds extension scripts on a page load, so before this fix the table stayed blank until you reloaded it. Atlas now runs on every PokerNow page and starts when the address becomes a game. A tab left open while Atlas is reloaded shows **Reload this tab** instead of stale advice and "Extension context invalidated" errors.
+
+Version 1.12.2 gives a play in the two hands after a player busts from the blinds, and colours each play by how it was worked out. In a tournament, PokerNow then leaves out the small blind for one hand (*Dead Small Blind*: the big blind is posted next to the button). In the hand after that, it puts the button on the empty seat and names no dealer (a dead button). Atlas's own record of the table turned both kinds of hand down, and its reader dropped PokerNow's log of a hand that names no dealer. So a dead-button hand got no play at all: in a tournament on November 8, pocket aces waited 8.9 seconds for a log that never came.
+- **Atlas's record follows both hands.** It takes the blinds as they were posted. With a dead button, the player just before the empty seat acts last, in the button's place. Those aces now get their play the moment it is your turn: all-in, with under 6 big blinds.
+- **PokerNow's log of a dead-button hand is read.** Every part of Atlas now finds the button and the blinds from who actually posted: the chart, the multiway model, the solver's order of play, and the seat names in the card and the journal. In a hand with a dead small blind, the player after the big blind is now the first to act, and nobody is called the small blind.
+- **Hands with a missing log are fetched once more.** Atlas asks PokerNow once more, a few at a time, for recent hands whose log never arrived, so the journal can show their results. A past hand whose log still can't be read is asked for four times instead of on every check, and `atlas.log` shows how its first line looked.
+- **`atlas.log` gives the real reason a hand wasn't followed.** It used to give the reason from the hand's last moment, usually *fewer than two players had cards*.
+- **The card's seat names come from the deal.** Before, they were counted from the players still holding cards, so they changed as players folded.
+- **Green or yellow, by how the play was worked out.** The play is green when it is solved: the solver's finished strategy (*Complex*) or the preflop chart. It is yellow when it is an estimate: the Simple guide, the multiway model, or a solve that didn't converge. It is also yellow while it stands in for a solve still running; the solver's play then replaces it, in green, while it is still your turn. The method word under the play takes the same colour, and so do the one-line ticker, the play beside the minimised Atlas button, the review between turns and the journal.
 
 Version 1.12.1 evens out the spacing of the card's review between turns: one gap between every line (the play, its mix, how it was made and what you did), as on your turn, and the rule halfway between the table's state and the review. Before, the explanation sat right under the play.
 
