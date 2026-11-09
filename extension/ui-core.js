@@ -83,8 +83,19 @@
     // against estimated ranges) or 'chart' (preflop).
     return {choices,shown,top,mixed:top.frequency<.9&&shown.length>1,converged:!!result.converged,gapPercent:Number(result.gapPercent),
       iterations:result.iterations,elapsedMs:result.elapsedMs,memory:result.memory,model:result.model,solvedAt:result.solvedAt,
-      method:result.method||'solver',chart:result.chart||'',why:result.why||'',note:result.note||'',equity:result.equity,needed:result.needed,grid:result.grid||null,range:result.range||null,held:held(result.input),near:near(result.input,result.near),interim:!!result.interim};
+      method:result.method||'solver',chart:result.chart||'',why:result.why||'',note:result.note||'',equity:result.equity,needed:result.needed,grid:result.grid||null,range:result.range||null,held:held(result.input),near:near(result.input,result.near),interim:!!result.interim,
+      replayed:(result.method||'solver')==='solver'?replayed(result.model):''};
   }
+  // A street that began with more players and is solved as if only the two left had played it (decision-core
+  // prepare, model.replayed): who folded, and who is left with you.
+  function replayed(model){
+    const out=Array.isArray(model?.replayed)?model.replayed:[];if(!out.length)return '';
+    const names=out.map(p=>String(p?.name||'').trim()||'A player'),list=names.length<3?names.join(' and '):names.slice(0,-1).join(', ')+' and '+names.at(-1);
+    const other=String((model.ranges||[]).find(r=>r.position!==model.hero)?.name||'').trim()||'the other player';
+    return `${list} folded, so this street is solved as if only you and ${other} had played it.`;
+  }
+  // Why a street solved that way is an estimate (the card's model sheet and the journal say it under the play).
+  const REPLAYED_WHY='A bet made while more players were in usually means a stronger hand than the solver assumes, so this play is shown as an estimate.';
   // An answer read from a street already solved, with a size it did not have taken as its closest (helper path_near):
   // which bet was read as which. Amounts are in hundredths of a chip.
   function near(input,list){
@@ -197,6 +208,7 @@
     if(/^Waiting for (the public action log|the board|the latest bet|the pot|the action log|the recorded hand|a new decision|your)/i.test(t))
       return r('wait','Catching up with the hand log','PokerNow’s log trails the table by a moment.');
     if(/preflop/i.test(t))return r('scope','Preflop uses the chart','The solver starts on the flop; preflop advice comes from the charts.');
+    if(/folded on this street/i.test(t))return r('scope','Street began with more players','Someone who folded on this street had put chips in first, so the solver cannot replay it with two players.');
     if(/multiway/i.test(t))return r('scope','Multiway pot','The solver needs exactly two players in the pot; the multiway model answers instead.');
     if(/no-limit Hold|Solver supports/i.test(t))return r('scope','Game type not covered','The solver covers no-limit Texas Hold’em on a single board.');
     if(/Multiple boards/i.test(t))return r('scope','Multiple boards','Run-it-twice and multi-board deals are not covered.');
@@ -298,8 +310,9 @@
      - 'solved' (green): the solver's finished strategy for this spot, or the preflop chart.
      - 'estimate' (yellow): the Simple guide, the multiway model, or a solve that did not converge. Also a play that
        stands in while the solver works: the Simple guide meanwhile (interim), or the closest solved size while the
-       exact one is solved (refining). */
-  const playKind=(v,refining=false)=>!v?'':v.method==='chart'||v.method==='solver'&&v.converged&&!v.interim&&!refining?'solved':'estimate';
-  const api={held,near,METHOD,playKind,esc,num,signed,pct,share,NA,freq,evText,sizes,rangeSource,longNumber,MINUS,SUIT,valid,cardText,cardName,card,cards,cardsInline,icon,choiceLabel,strategy,reason,metricView,sampleNote,dateTime,timeOnly,dayLabel,ago,morph,handGrid,gridKey,gridIndex,gridName,gridTones,gridAction,didLabel,verdictOf,would,youVsAtlas};
+       exact one is solved (refining). And a solve of a street replayed as if only the two players left had played
+       it (replayed): it is solved, but for a slightly different street. */
+  const playKind=(v,refining=false)=>!v?'':v.method==='chart'||v.method==='solver'&&v.converged&&!v.interim&&!refining&&!v.replayed?'solved':'estimate';
+  const api={held,near,replayed,REPLAYED_WHY,METHOD,playKind,esc,num,signed,pct,share,NA,freq,evText,sizes,rangeSource,longNumber,MINUS,SUIT,valid,cardText,cardName,card,cards,cardsInline,icon,choiceLabel,strategy,reason,metricView,sampleNote,dateTime,timeOnly,dayLabel,ago,morph,handGrid,gridKey,gridIndex,gridName,gridTones,gridAction,didLabel,verdictOf,would,youVsAtlas};
   if(typeof module!=='undefined')module.exports=api;else root.AtlasUI=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

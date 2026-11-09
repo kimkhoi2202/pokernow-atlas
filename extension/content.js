@@ -97,7 +97,7 @@
   let pace=null,paceHeld='',turnShownAt=0,markUsed=0;
   function sendPace(p,now){
     if(p.first===null&&now-p.at<500)return;
-    try{chrome.runtime.sendMessage({type:'atlas:speed',entry:{hand:p.hand,street:p.street,firstMs:p.first,firstWas:p.firstWas,exactMs:p.exact,turnMs:now-p.at,seenMs:p.seen,changes:p.changes,settledMs:p.settled,movedMs:p.moved,method:p.method,where:p.where,fromTable:p.fromTable,waited:p.waited,hidden:p.hidden}}).catch(()=>{});}catch{}
+    try{chrome.runtime.sendMessage({type:'atlas:speed',entry:{hand:p.hand,street:p.street,firstMs:p.first,firstWas:p.firstWas,exactMs:p.exact,turnMs:now-p.at,seenMs:p.seen,changes:p.changes,settledMs:p.settled,movedMs:p.moved,method:p.method,replayed:p.replayed,where:p.where,fromTable:p.fromTable,waited:p.waited,hidden:p.hidden}}).catch(()=>{});}catch{}
   }
   function timePace(m){
     const now=Date.now(),turn=!offline&&!!state?.yourTurn&&!!state.hero?.active&&state.hero.cards?.length===2,key=turn?spotKey():'';
@@ -125,7 +125,7 @@
       // Only a turn's first decision starts at PokerNow's mark; one that follows a table that moved starts now.
       const mark=!moved&&turnShownAt&&turnShownAt!==markUsed&&now-turnShownAt<30000?turnShownAt:0;if(mark)markUsed=mark;
       const at=mark||now;
-      pace={key,at,seen:mark?now-mark:null,hand:state.handNumber,street,bet:state.hero.bet,stack:state.hero.stack,first:null,firstWas:'',exact:null,changes:0,settled:null,moved:null,method:'',where:'',fromTable:false,waited:'',hidden:false};
+      pace={key,at,seen:mark?now-mark:null,hand:state.handNumber,street,bet:state.hero.bet,stack:state.hero.stack,first:null,firstWas:'',exact:null,changes:0,settled:null,moved:null,method:'',replayed:false,where:'',fromTable:false,waited:'',hidden:false};
     }
     if(document.hidden)pace.hidden=true;
     // The first play may be read from the closest solved size, or be the Simple guide shown while the solver works;
@@ -136,7 +136,7 @@
       if(!stand)pace.exact=now-pace.at;
       // A solve carries no method of its own: it is the solver's (Complex), on the Mac helper or in this browser.
       const method=m.d.method||'solver';
-      pace.method=U.METHOD[method]||'';pace.where=/Mac helper/.test(m.d.engine||'')?'Mac helper':method==='solver'?'this browser':'';
+      pace.method=U.METHOD[method]||'';pace.replayed=method==='solver'&&!!m.d.model?.replayed?.length;pace.where=/Mac helper/.test(m.d.engine||'')?'Mac helper':method==='solver'?'this browser':'';
       // What the background actually read: the table's record or PokerNow's log.
       pace.fromTable=m.d.source?m.d.source==='table':!!tableEntries();
     }else if(pace.first===null&&m.phase!=='ready')pace.waited=m.phase==='blocked'?m.info?.title||'':m.phase==='solving'?'still working it out':m.phase==='preparing'?'not asked yet':pace.waited;
@@ -207,7 +207,7 @@
       (top.potShare&&!v.mixed?`<p class="sub">${pct(top.potShare,0)} pot</p>`:'')+
       (v.mixed?`<div class="mix" role="img" aria-label="Strategy: ${esc(v.shown.map(c=>c.label+' '+(U.freq(c.frequency)||'100%')).join(', '))}">${v.shown.map(c=>`<i class="tone-${c.tone}" style="flex:${c.frequency.toFixed(4)} 1 0"></i>`).join('')}</div><ul class="legend">${v.shown.map(c=>`<li><span class="sw tone-${c.tone}"></span><span class="nm">${esc(c.label)}${c.potShare?`<em>${pct(c.potShare,0)} pot</em>`:''}</span><span class="fq">${U.freq(c.frequency)||'100%'}</span></li>`).join('')}</ul>`:'')+
       (v.method==='chart'?`<p class="detail">${label('Chart')} ${esc(v.why)}</p>`:v.method==='simple'?`<p class="detail">${label('Simple')} ${esc(v.why)}</p>${v.interim?'<p class="detail">The solver is still working on this spot. Its play replaces this one when it is ready.</p>':''}`:v.method==='multiway'?`<p class="detail">${label('Multiway')} ${esc(v.why)}</p>`:
-        (v.converged?`<p class="detail">${label('Complex')} Solved strategy for this spot.</p>`:`<p class="detail warn">${label('Complex')} Did not converge. Treat this as a rough guide.</p>`)+(v.held?`<p class="detail">${esc(v.held)}</p>`:'')+
+        (v.converged?`<p class="detail">${label('Complex')} ${v.replayed?esc(v.replayed):'Solved strategy for this spot.'}</p>`:`<p class="detail warn">${label('Complex')} Did not converge. Treat this as a rough guide.</p>${v.replayed?`<p class="detail">${esc(v.replayed)}</p>`:''}`)+(v.held?`<p class="detail">${esc(v.held)}</p>`:'')+
         (v.near?`<p class="detail">${esc(v.near)}${refining?' Solving the exact size now.':''}</p>`:''));
   }
   function liveHTML(m){
@@ -308,6 +308,7 @@
       const v=m.view,r=m.d.model,rootPot=r.rootPot||state?.pot||0,gap=Number.isFinite(v.gapPercent)?`${v.gapPercent.toFixed(2)}% of the pot`:'Not reported';
       return `<h3>Strategy</h3><ul class="strat"><li class="head"><span></span><span>Line</span><span class="fq">Frequency</span><span class="ev" title="Expected chips compared with the highest-EV line. Differences inside the convergence gap show as about 0.">ΔEV</span></li>${v.choices.map(c=>`<li><span class="sw tone-${c.tone}"></span><span class="nm">${esc(c.label)}</span><span class="fq">${U.share(c.frequency)}</span><span class="ev">${U.evText(c,v,rootPot)}</span></li>`).join('')}</ul>
         <p class="note">${v.converged?'Converged after':'Stopped after'} ${num(v.iterations)} iterations, with a gap of ${gap}.</p>
+        ${v.replayed?`<p class="note">${esc(v.replayed)} ${esc(U.REPLAYED_WHY)}</p>`:''}
         ${solverGrids(v,m)}
         <details class="more" data-detail="assumptions"><summary>${icon('next')}Assumptions</summary>
         <h4>Estimated ranges</h4>${r.ranges.map(x=>`<div class="kv"><span>${esc(x.name)}, ${esc(x.position)}</span><b>${x.source==='Manual'?'Manual':pct(x.fraction,0)+' of hands'}</b><small>${esc(U.rangeSource(x))}${x.combos?`. ${num(x.combos)} combos.`:''}</small></div>`).join('')}
@@ -317,7 +318,7 @@
     }
     // The card above already names this spot's limit, so the tray only says what Atlas can solve.
     return `<h3>How Atlas advises</h3><p class="note"><b>Chart</b> preflop: opening, 3-bet and 4-bet ranges by seat, and a computed shove-or-fold chart at 15 big blinds or less.</p>
-      <p class="note"><b>Complex</b> when two players are left after the flop: a solved strategy for the hand as the table shows it, checked against PokerNow’s log when it arrives. The flop needs the Mac helper; the turn and river also solve in the browser.</p>
+      <p class="note"><b>Complex</b> when two players are left after the flop: a solved strategy for the hand as the table shows it, checked against PokerNow’s log when it arrives. The flop needs the Mac helper; the turn and river also solve in the browser. When others fold partway through a street without putting chips in, the street is solved as if only you two had played it, and shown as an estimate.</p>
       <p class="note"><b>Multiway</b> with three or more players: the expected value of each play against every opponent’s estimated range. <b>Simple</b> compares your equity with the price where nothing else can run.</p>
       <p class="note">Ranges start from each player’s seat and actions on the preflop charts, then adjust to how they have played at this table. Atlas never bets for you.</p>`;
   }

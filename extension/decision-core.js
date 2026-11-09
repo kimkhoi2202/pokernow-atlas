@@ -118,10 +118,20 @@
     if(parsed.status==='complete')return fail('This hand has ended');
     const street=rounds[state.board.length],marker=parsed.actions.findIndex(a=>a.kind==='street'&&a.street===street);
     if(marker<0||parsed.actions.at(-1)?.board.join('')!==state.board.join(''))return fail('Waiting for the board in the public log');
-    const before=parsed.actions.slice(0,marker),current=parsed.actions.slice(marker+1).filter(a=>['checks','bets','raises to','calls','folds'].includes(a.kind));
+    const before=parsed.actions.slice(0,marker),acted=parsed.actions.slice(marker+1).filter(a=>['checks','bets','raises to','calls','folds'].includes(a.kind));
     const folded=new Set(before.filter(a=>a.kind==='folds').map(a=>a.playerId));
-    const remaining=parsed.players.filter(p=>!folded.has(p.id));
-    if(remaining.length!==2||remaining.some(p=>!alive.some(q=>q.id===p.id)))return fail('A multiway street needs a different solver');
+    const started=parsed.players.filter(p=>!folded.has(p.id)),remaining=started.filter(p=>alive.some(q=>q.id===p.id));
+    if(remaining.length!==2||alive.some(p=>!remaining.some(q=>q.id===p.id)))return fail('A multiway street needs a different solver');
+    /* A street that began with three or more players and is heads-up now: when everyone who has left it folded
+       without putting a chip in on it (they checked, or folded to the first bet), it is replayed as if only the two
+       players left had been in it from the start. The pot is the same and their checks and folds drop out of the line.
+       A bet made before they folded was aimed at more players, which usually means a stronger hand than the solver
+       assumes, so the play is labelled as worked out this way (model.replayed). Someone who bet, raised or called
+       first left chips on this street that a two-player tree cannot place: the Simple guide answers instead. */
+    const out=started.filter(p=>!remaining.includes(p)),by=id=>acted.filter(a=>a.playerId===id);
+    if(out.some(p=>!by(p.id).some(a=>a.kind==='folds')))return fail('Waiting for the public action log');
+    if(out.some(p=>by(p.id).some(a=>a.kind!=='checks'&&a.kind!=='folds')))return fail('A player who folded on this street had put chips in first');
+    const current=acted.filter(a=>remaining.some(p=>p.id===a.playerId));
     const bet=new Map(remaining.map(p=>[p.id,0]));
     for(const a of current)if(bet.has(a.playerId)&&['bets','raises to','calls'].includes(a.kind))bet.set(a.playerId,a.amount);
     if(alive.some(p=>Math.abs((p.bet||0)-bet.get(p.id))>.011))return fail('Waiting for the latest bet in the public log');
@@ -158,7 +168,8 @@
       betSizes:legalBets(options.betSizes||'50%, a',rootPot,bb),raiseSizes:options.raiseSizes||'2.5x',rake:Number(options.rake||0)/100,rakeCap:chip(Number(options.rakeCap||0)),
       // A flop solve builds the turn and river with a smaller menu of their own.
       ...(options.streets?{turnSizes:options.streets.turn,riverSizes:options.streets.river}:{})};
-    return {supported:true,input,model:{street,hero:hero?'IP':'OOP',ranges:order.map((p,i)=>({id:p.id,name:p.name,position:i?'IP':'OOP',source:options[i?'ipRange':'oopRange']?'Manual':'History estimate',fraction:ranges[i].fraction,sample:ranges[i].sample,combos:ranges[i].combos,basis:ranges[i].basis,label:ranges[i].label,ratio:ranges[i].ratio,headsUp:ranges[i].headsUp})),betSizes:input.betSizes,raiseSizes:input.raiseSizes,laterSizes:options.streets?{turn:options.streets.turn,river:options.streets.river}:null,rake:input.rake,rakeCap:input.rakeCap/100,rootPot,effectiveStack:stack}};
+    return {supported:true,input,model:{street,hero:hero?'IP':'OOP',ranges:order.map((p,i)=>({id:p.id,name:p.name,position:i?'IP':'OOP',source:options[i?'ipRange':'oopRange']?'Manual':'History estimate',fraction:ranges[i].fraction,sample:ranges[i].sample,combos:ranges[i].combos,basis:ranges[i].basis,label:ranges[i].label,ratio:ranges[i].ratio,headsUp:ranges[i].headsUp})),betSizes:input.betSizes,raiseSizes:input.raiseSizes,laterSizes:options.streets?{turn:options.streets.turn,river:options.streets.river}:null,rake:input.rake,rakeCap:input.rakeCap/100,rootPot,effectiveStack:stack,
+      ...(out.length?{replayed:out.map(p=>({id:p.id,name:p.name}))}:{})}};
   }
   /* ---------- Whichever comes first: the table or PokerNow's log ----------
    * When it is your turn, the log usually has everything except the last action or two, which the table already

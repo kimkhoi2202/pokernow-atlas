@@ -1,4 +1,4 @@
-# Atlas 1.12.2: a play in the hands after a bust, after 1.12.1's review spacing and 1.12.0's simpler Settings, timed decisions and the fixes from the first real games — November 8, 2026
+# Atlas 1.12.3: the solver takes a street after a fold, after 1.12.2's hands after a bust, 1.12.1's review spacing and 1.12.0's simpler Settings, timed decisions and the fixes from the first real games — November 9, 2026
 
 The user wrote, with screenshots of the card's Settings tray: *"The Settings have too many things going on."* On a focused range field: *"I don't like the UI for this. When I click on it or when it's active, it should have a ring on it."* *"Remove things like: PokerNow matches the table. Paper, Night and System are the journal’s themes. / Mac helper … / Atlas Version … / Error log … / Table data … / Stats definition. For those we should have them in the real settings page when I click on the extension."* *"What's the difference between Auto and Pinned?"* *"The dropdown should use our own UI for the extension."* And: *"I want it to be the default placement to be the extension of the Atlas button … and you can't drag it anywhere. You can only close and open it the extension."* This is a UI release: recording, storage, the solver, the helper (1.4.0) and the Convex backend are unchanged.
 
@@ -137,3 +137,39 @@ The user sent a screenshot of the card in hand #25 of a tournament (A♦ A♠, p
 
 Not tested here: the live PokerNow page's own markup for a dead button. The fixture puts PokerNow's button on the empty seat, and the record also handles a page with no button. PokerNow's exact first line for a dead-button hand was not seen either, because the log of #25 and #32 was never kept. The reader takes any first line, and the next dead-button hand at a real table will show both in `atlas.log`.
 
+## 1.12.3: the solver after a fold
+
+After 1.12.2, the user asked what it meant that the Simple guide stays the final answer *"for spots where a street started with three players and one folded"*. Atlas's explanation compared three answers in such a spot and recommended the solver. The user: *"Okay, if your recommendation is Option 2, then let's go with that."*
+
+- **The spot.** A flop, turn or river begins with three or more players, and one or more of them fold before your decision. The solver (`decision-core.js` `prepare`) took only a street that began heads-up (*A multiway street needs a different solver*), and the multiway model runs only while three or more players are in. So the Simple guide was the final answer, in yellow, with no solve to wait for. `atlas.log` since 1.12.0 has 6 final Simple plays in about 120 decisions after the flop. The log doesn't record why, but all six fit this spot, and three came right after a Multiway play on the same street.
+- **What was compared.** The spot: 8♥ 9♦ 2♠, the small blind bets 100 into 150, the big blind folds, and the button acts.
+  - Simple calls with J♣ 10♣, A♠ 8♠, 5♥ 5♣ and Q♠ J♥, folds A♥ K♦ and raises 9♠ 2♣.
+  - The multiway model, given one opponent, raises to 300 with J♣ 10♣, 7♣ 6♣, A♥ K♦, 5♥ 5♣ and Q♠ J♥. It assumes a raise gets exactly the folds it needs to break even and never models a re-raise. It does the same in real three-way pots: as the big blind with the button behind, it raises 5♥ 5♣ and Q♠ J♥ where Simple folds. That option was withdrawn, and a fix to the multiway model's folds and re-raises was offered separately.
+  - The Mac helper's solve of the street as if heads-up from the start (the live flop tree) calls with all seven hands, at 100%. Each solve took about 15 s at low priority. The flop tree's only raise is all-in.
+- **Change.**
+  - `prepare` replays a street that began with more players when everyone who left it folded without putting a chip in on it (they only checked, then folded). The pot at the street's start is the same, their actions drop out of the line, and the two players left keep their order. The model carries `replayed`, which lists who folded.
+  - If someone who folded had bet, raised or called first on that street, the Simple guide still answers, with the reason *A player who folded on this street had put chips in first*. A fold the table shows before PokerNow's log does is waited for.
+  - `AtlasUI.playKind` makes a replayed solve an estimate (yellow), even when it converged. The card says *Complex. Bo folded, so this street is solved as if only you and Ana had played it.* The model sheet and the journal add why it is an estimate, and the card's *How Atlas advises* says the same.
+  - The speed log and `atlas.log` mark these plays *as if heads-up*.
+  - Once the street is heads-up and the other player is still to act, the Mac helper solves it ahead, as for any heads-up street. `content.js` already asks whenever two players are left.
+- **Tests (8 new, 145 in all).** `replay.test.cjs` covers:
+  - **The example spot.** It gives exactly the input of the same street begun heads-up (the big blind's fold moved before the flop): line, pot, stacks and both ranges.
+  - **Other lines.** Out of position; a check, then a fold; raises after the fold; four players with two folds; a folder who bet first; a fold not yet in the log; three players still in; solving ahead while the other player decides.
+  - **The background's choice of method.** `solver-service.js` runs with the real decision code and a stand-in Mac helper. The replayed street reaches the solver and keeps its label. The folder who bet first gets the Simple guide with its note.
+  - **The real WASM solver** takes a replayed river and returns fold, call and raise, summing to 1.
+  - **The labels.** The card's and the journal's text, and the play's colour.
+  - `ui.test.cjs` and `errorlog.test.cjs` gained the new reason, the colour and the speed-log mark.
+  - All 8 fail on 1.12.2.
+- **Fixture.** Hand 17 is a river that began three-handed: River Test bets 30, and Third Seat folds.
+  - `ui-check.mjs` gained the group *hud replayed street*. The card shows *Raise to 75* in yellow, under *Complex. Third Seat folded, so this street is solved as if only you and River Test had played it.* The browser solver took 2.2 to 2.5 s.
+  - The model sheet says why the play is an estimate, and the speed log says *Complex, as if heads-up*.
+  - On 1.12.2 the same spot gets the Simple guide's *Raise to 90*, with *A multiway street needs a different solver*, and four of the six checks fail.
+  - `extension-check.mjs` plays the same river through the real extension's service worker and offscreen solver.
+- **Validation (1.12.3).**
+  - `npm test`: 145 of 145.
+  - `npm run check`: passed.
+  - `scripts/ui-check.mjs`: 778 of 778, with evidence recaptured in `UI Evidence/Fixture`.
+    - A first full run had two page loads where the card was not placed within 30 s: the mobile 390×844 scenario and the step that unpins a card pinned in 1.11. Neither touches this change. Both groups then passed on their own (54 and 9 checks), and a second full run passed 778 of 778.
+  - `scripts/extension-check.mjs`: 20 of 20, with evidence recaptured in `UI Evidence/Extension test profile`. The replayed river took 1.2 s.
+
+Not tested here: a replayed flop with the Mac helper on the live page. The fixture has no Mac helper, so its replayed street is a river solved in the browser. In a script, the Mac helper's solve of the example flop took about 15 s at low priority. On a live flop, `atlas.log` will show how long the Simple guide stood in: *first play in … (Simple guide), exact in … (Complex, as if heads-up, Mac helper, …)*.

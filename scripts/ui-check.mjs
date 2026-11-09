@@ -120,7 +120,7 @@ async function hudPage(b,{w,h,dpr=1,font=0},query='?clean'){
   await p.waitFor(`!!document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('[data-placed] .panel,[data-placed] .ticker,[data-placed] .pill')||!!document.getElementById('pokernow-atlas')?.shadowRoot?.querySelector('.atlas[data-placed]')`);
   return p;
 }
-const PRESET_STREET={flop:'Flop',turn:'Turn',river:'River',bet:'River',preflop:'Preflop',multi:'Flop',ahead:'Flop',review:'River',refused:'Preflop',dead:'Preflop',deadlog:'Preflop'};
+const PRESET_STREET={flop:'Flop',turn:'Turn',river:'River',bet:'River',preflop:'Preflop',multi:'Flop',ahead:'Flop',review:'River',refused:'Preflop',dead:'Preflop',deadlog:'Preflop',replay:'River'};
 async function preset(p,name){
   const state=await p.eval(`window.__qa.preset(${JSON.stringify(name)})`);
   await p.eval(`window.__atlasPreview.forcePoll()`);
@@ -398,6 +398,33 @@ async function hudDeadButton(b){
     check('A dead button: the speed log says the play came from the table',speed.length===1&&/: play in [\d.]+ s \(Chart, from the table/.test(speed[0]),speed);
   }catch(e){check('HUD dead button: scenario completed',false,e.message);}
   check('HUD dead button: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));
+  await p.close();
+}
+/* A street that began three-handed and is heads-up after a fold, before your decision. Until 1.12.3 it got the Simple
+   guide as its final answer; on November 8, 2026 the user chose to have the solver take it ("let's go with that"):
+   the street is solved as if only the two players left had played it, and the play is shown as an estimate. */
+async function hudReplayedStreet(b){
+  if(only&&!'hud replayed street'.includes(only))return;
+  console.log('\nHUD · a river that began three-handed, heads-up after a fold (1440×900)');
+  const p=await hudPage(b,{w:1440,h:900});
+  try{
+    const live=()=>p.eval(`${HUD}.querySelector('.live')?.textContent||''`);
+    const at=Date.now(),verdict=await preset(p,'replay'),text=await live(),seconds=(Date.now()-at)/1000;
+    check('A street that began three-handed and is heads-up after a fold gets the solver’s play, not the Simple guide as its answer',/Complex\./.test(text)&&!/Simple\./.test(text)&&/Call|Fold|Raise|All-in/.test(verdict),{verdict,text:text.slice(0,200)});
+    check('The card says who folded and that the street is solved as if only the two players left had played it',/Complex\. Third Seat folded, so this street is solved as if only you and River Test had played it\./.test(text),text.slice(0,240));
+    check('A replayed street’s play is yellow, an estimate, though the solve converged',await playColour(p)===ESTIMATE,await playColour(p));
+    note('Seconds to the replayed river’s play (fixture, browser solver)',seconds.toFixed(1));
+    await shot(p,'HUD state replayed street','HUD: a river that began three-handed is heads-up after a fold; the solver takes it as if only the two players left had played it, shown in yellow as an estimate.');
+    await hudClick(p,'[data-tray="model"]');await sleep(300);
+    const sheet=await p.eval(`${HUD}.querySelector('.tray')?.textContent||${HUD}.textContent`);
+    check('The model sheet says why a replayed street is an estimate',/as if only you and River Test had played it\. A bet made while more players were in usually means a stronger hand than the solver assumes/.test(sheet),sheet.slice(0,300));
+    await hudClick(p,'[data-tray="model"]');
+    // The speed log marks the play, so atlas.log shows how often these spots come up and how long they take.
+    await p.eval(`window.__qa.set({turn:false})`);await sleep(900);
+    const speed=await p.eval(`chrome.storage.local.get('atlas:speed').then(s=>(s['atlas:speed']||[]).filter(e=>e.hand===17).map(e=>AtlasLog.speedLine(e)))`).catch(e=>[e.message]);
+    check('The speed log marks the play as solved as if heads-up',speed.length===1&&/\(Complex, as if heads-up, this browser, from PokerNow’s log/.test(speed[0]),speed);
+  }catch(e){check('HUD replayed street: scenario completed',false,e.message);}
+  check('HUD replayed street: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));
   await p.close();
 }
 async function hudLargeText(b){
@@ -991,7 +1018,7 @@ if(captureDir)await mkdir(captureDir,{recursive:true});
 const started=Date.now();let chromePath='';
 // Each group gets its own throwaway profile so fixture state from one group never affects another.
 try{
-  for(const group of [hudScenarios,hudStates,hudStaleSpot,hudDeadButton,hudLargeText,hudDealing,hudLifecycle,hudFullTable,hudAdvice,hudReview,hudDock,hudNarrowLong,journalScenarios,journalFeatures,journalSettings,journalStress]){
+  for(const group of [hudScenarios,hudStates,hudStaleSpot,hudDeadButton,hudReplayedStreet,hudLargeText,hudDealing,hudLifecycle,hudFullTable,hudAdvice,hudReview,hudDock,hudNarrowLong,journalScenarios,journalFeatures,journalSettings,journalStress]){
     const browser=await launch();chromePath=browser.chrome;
     try{await group(browser);}catch(e){check(`${group.name}: group completed`,false,e.message);}finally{await browser.close();}
   }

@@ -45,7 +45,7 @@ test('captured decisions collapse into one entry per spot and keep the latest so
 test('every solver reason is phrased as wait, scope, limit or error',()=>{
   const tone=r=>U.reason(r).tone;
   for(const r of ['Waiting for the public action log','Waiting for the board in the public log','Waiting for the latest bet in the public log','Waiting for the pot in the public log','Waiting for the action log to match your turn','Waiting for a new decision','Waiting for the recorded hand'])assert.equal(tone(r),'wait',r);
-  for(const r of ['No preflop solution installed','Multiway solver unavailable','A multiway street needs a different solver','No-limit Hold’em only','Solver supports no-limit Hold’em','Multiple boards are not supported','Exposed opponent cards need a different model','Stack or pot is outside solver limits','This hand has ended'])assert.equal(tone(r),'scope',r);
+  for(const r of ['No preflop solution installed','Multiway solver unavailable','A multiway street needs a different solver','A player who folded on this street had put chips in first','No-limit Hold’em only','Solver supports no-limit Hold’em','Multiple boards are not supported','Exposed opponent cards need a different model','Stack or pot is outside solver limits','This hand has ended'])assert.equal(tone(r),'scope',r);
   for(const r of ['This tree exceeds 256 MB. Use fewer bet sizes or narrower ranges.','Solve exceeded 25 seconds. Narrow the ranges or tree.','Another solve is running. Try again shortly.'])assert.equal(tone(r),'limit',r);
   assert.equal(tone('Solver worker failed'),'error');assert.equal(U.reason('').tone,'error');
   assert.match(U.reason('Multiway solver unavailable').detail,/multiway model answers/);assert.equal(tone('Waiting for the solver: another spot took the Mac helper'),'wait');
@@ -135,6 +135,7 @@ test('a play is green when solved, yellow when it is an estimate or stands in wh
   assert.equal(U.playKind(v('solver',{converged:false})),'estimate');        // a rough guide
   assert.equal(U.playKind(v('simple',{interim:true})),'estimate');           // the Simple guide while the solver works
   assert.equal(U.playKind(v('solver'),true),'estimate');                     // the closest size while the exact one solves
+  assert.equal(U.playKind(v('solver',{replayed:'Bo folded, so this street is solved as if only you and Ana had played it.'})),'estimate'); // a street replayed for two
   assert.equal(U.playKind(null),'');
   // Every look of the card and of the journal has both colours, and they differ.
   const hud=require('fs').readFileSync(path.join(extension,'hud-style.js'),'utf8'),journal=require('fs').readFileSync(path.join(extension,'review.css'),'utf8');

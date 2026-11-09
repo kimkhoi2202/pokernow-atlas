@@ -29,8 +29,15 @@ const work=await mkdtemp(path.join(tmpdir(),'atlas-ext-'));
 const ext=path.join(work,'extension');
 await cp(path.join(root,'extension'),ext,{recursive:true,filter:src=>!src.split(path.sep).includes('.private')});
 execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=www.pokernow.com','-addext','subjectAltName=DNS:www.pokernow.com,DNS:pokernow.com','-keyout',path.join(work,'key.pem'),'-out',path.join(work,'cert.pem')],{stdio:'ignore'});
-const HERO='"Atlas Test @ yBVkcZtgdn"',VIL='"River Test @ lYoq2R_pgH"',STREETS={6:'flop',7:'turn',8:'river',9:'bet'};
+const HERO='"Atlas Test @ yBVkcZtgdn"',VIL='"River Test @ lYoq2R_pgH"',THIRD='"Third Seat @ t3rdPlayer"',STREETS={6:'flop',7:'turn',8:'river',9:'bet',17:'replay'};
 function handLog(n){
+  // Hand 17: three players check to the river, where River Test bets 30 and Third Seat folds (as tests/preview/server.py).
+  if(STREETS[n]==='replay'){
+    const lines=[`-- starting hand #${n} (id: preview${n}) No Limit Texas Hold'em (dealer: "Atlas Test @ yBVkcZtgdn") --`,'Player stacks: #1 "Atlas Test @ yBVkcZtgdn" (2000) | #2 "River Test @ lYoq2R_pgH" (2000) | #3 "Third Seat @ t3rdPlayer" (2000)',
+      `${VIL} posts a small blind of 10`,`${THIRD} posts a big blind of 20`,`${HERO} calls 20`,`${VIL} calls 20`,`${THIRD} checks`,'Flop:  [8♥, 9♦, 8♠]',`${VIL} checks`,`${THIRD} checks`,`${HERO} checks`,
+      'Turn: 8♥, 9♦, 8♠ [A♥]',`${VIL} checks`,`${THIRD} checks`,`${HERO} checks`,'River: 8♥, 9♦, 8♠, A♥ [2♥]',`${VIL} bets 30`,`${THIRD} folds`];
+    const base=179284900000000+n*1000000;return lines.map((msg,i)=>({msg,createdAt:String(base+i)})).reverse();
+  }
   const street=STREETS[n],lines=[`-- starting hand #${n} (id: preview${n}) No Limit Texas Hold'em (dealer: "Atlas Test @ yBVkcZtgdn") --`,'Player stacks: #1 "Atlas Test @ yBVkcZtgdn" (2000) | #2 "River Test @ lYoq2R_pgH" (2000)',`${HERO} posts a small blind of 10`,`${VIL} posts a big blind of 20`,`${HERO} calls 20`,`${VIL} checks`,'Flop:  [8♥, 9♦, 8♠]',`${VIL} checks`];
   if(['turn','river','bet'].includes(street))lines.push(`${HERO} checks`,'Turn: 8♥, 9♦, 8♠ [A♥]',`${VIL} checks`);
   if(['river','bet'].includes(street))lines.push(`${HERO} checks`,'River: 8♥, 9♦, 8♠, A♥ [2♥]',street==='bet'?`${VIL} bets 30`:`${VIL} checks`);
@@ -81,6 +88,12 @@ try{
   const flopText=await p.eval(`${HUD}.querySelector('.live')?.textContent||''`);
   check('Without the Mac helper the flop gets the labelled Simple guide',/Simple\./.test(flopText)&&!/Complex/.test(flopText),flopText.slice(0,200));
   await sleep(600);await shot(p,'Extension 4 HUD flop simple guide','Real extension: without the Mac helper, the flop gets the Simple guide.');
+  // A river that began three-handed and is heads-up after a fold: the service worker sends it to the offscreen solver as
+  // if only the two players left had played it, and the card labels it so, as an estimate.
+  await presetAndWait(p,'replay','River',17);
+  const replayText=await p.waitFor(`(()=>{const t=${HUD}.querySelector('.live')?.textContent||'';return /Complex\\./.test(t)?t:'';})()`,{timeout:60000,interval:300}).catch(()=>'');
+  check('A river that began three-handed and is heads-up after a fold is solved as if only the two players left had played it',/Complex\. Third Seat folded, so this street is solved as if only you and River Test had played it\./.test(replayText)&&/Call|Raise|Fold|All-in/.test(replayText),replayText.slice(0,200));
+  await sleep(600);await shot(p,'Extension 4b HUD replayed street','Real extension: a river that began three-handed is heads-up after a fold; the offscreen solver takes it as if only the two players left had played it, shown in yellow.');
   // History tray → open the journal on one specific hand (background deep link).
   await p.eval(`window.__qa.preset('river')`);await sleep(1500);
   await hudClick(p,'.tab[data-tray="hands"]');

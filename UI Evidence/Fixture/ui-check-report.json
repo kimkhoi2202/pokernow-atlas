@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-11-09T01:58:42.574Z",
+  "generatedAt": "2026-11-09T10:34:58.737Z",
   "surface": "Local fixture (tests/preview) in a throwaway headless Chrome for Testing profile. Not the installed extension; cloud transport is simulated.",
   "chrome": "/Users/khoilam/.cache/puppeteer/chrome/mac_arm-151.0.7922.47/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-  "durationSeconds": 364,
-  "passed": 772,
+  "durationSeconds": 386,
+  "passed": 778,
   "failed": 0,
   "results": [
     {
@@ -707,7 +707,7 @@
         "x": 981,
         "y": 257,
         "w": 280,
-        "h": 241
+        "h": 258
       }
     },
     {
@@ -720,7 +720,7 @@
           "x": 981,
           "y": 257,
           "w": 280,
-          "h": 241
+          "h": 258
         }
       }
     },
@@ -772,7 +772,7 @@
           "x": 981,
           "y": 257,
           "w": 280,
-          "h": 241
+          "h": 258
         },
         "betAgain": {
           "x": 981,
@@ -1312,7 +1312,7 @@
         "x": 739,
         "y": 269,
         "w": 271,
-        "h": 248
+        "h": 241
       }
     },
     {
@@ -1325,7 +1325,7 @@
           "x": 739,
           "y": 269,
           "w": 271,
-          "h": 248
+          "h": 241
         }
       }
     },
@@ -1377,7 +1377,7 @@
           "x": 739,
           "y": 269,
           "w": 271,
-          "h": 248
+          "h": 241
         },
         "betAgain": {
           "x": 739,
@@ -3926,7 +3926,7 @@
       "ok": true,
       "detail": {
         "ahead": "Fold",
-        "seconds": 2.033,
+        "seconds": 2.026,
         "text": "FoldSimple. Equity 28% against the estimated range is below the 30% a call needs."
       }
     },
@@ -3941,7 +3941,7 @@
       "ok": true,
       "detail": {
         "refused": "Raise to 50",
-        "refusedSeconds": 1.771,
+        "refusedSeconds": 1.77,
         "text": "Raise to 50Chart. Q5s is in the small blind's opening range (71% of hands)."
       }
     },
@@ -3983,19 +3983,19 @@
         {
           "street": "Flop",
           "hand": 12,
-          "first": 1786,
+          "first": 1819,
           "firstWas": "",
-          "exact": 1786,
-          "turn": 2033,
+          "exact": 1819,
+          "turn": 2029,
           "method": "Simple",
           "table": false
         },
         {
           "street": "Preflop",
           "hand": 14,
-          "first": 159,
+          "first": 156,
           "firstWas": "",
-          "exact": 159,
+          "exact": 156,
           "turn": 1770,
           "method": "Chart",
           "table": true
@@ -4003,9 +4003,9 @@
         {
           "street": "River",
           "hand": 8,
-          "first": 1057,
+          "first": 1060,
           "firstWas": "",
-          "exact": 1057,
+          "exact": 1060,
           "turn": 1266,
           "method": "Complex",
           "table": false
@@ -4026,8 +4026,8 @@
           {
             "street": "Turn",
             "hand": 7,
-            "first": 1958,
-            "turn": 2671,
+            "first": 1959,
+            "turn": 2666,
             "seen": 141,
             "changes": 1,
             "settled": 446,
@@ -4250,7 +4250,7 @@
       "ok": true,
       "detail": {
         "next": "Raise to 50",
-        "seconds": 0.31
+        "seconds": 0.311
       }
     },
     {
@@ -4278,7 +4278,7 @@
       "ok": true,
       "detail": {
         "verdict": "Fold",
-        "seconds": 0.305,
+        "seconds": 0.309,
         "text": "FoldChart. Q5s is outside the small blind opening range."
       }
     },
@@ -4291,14 +4291,14 @@
       "name": "Seconds from your turn to the play in a dead-button hand (fixture)",
       "ok": true,
       "info": true,
-      "detail": "0.30"
+      "detail": "0.31"
     },
     {
       "name": "A dead button: PokerNow’s log of the hand is read when Atlas has no record of it",
       "ok": true,
       "detail": {
         "logged": "Fold",
-        "loggedSeconds": 3.163,
+        "loggedSeconds": 2.469,
         "text": "FoldChart. Q5s is outside the small blind opening range."
       }
     },
@@ -4306,7 +4306,7 @@
       "name": "Seconds to the play from PokerNow’s log in a dead-button hand (fixture)",
       "ok": true,
       "info": true,
-      "detail": "3.16"
+      "detail": "2.47"
     },
     {
       "name": "A dead button: PokerNow’s log agrees with Atlas’s record, and every log is read",
@@ -4322,6 +4322,47 @@
     },
     {
       "name": "HUD dead button: no page errors or Atlas warnings",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "A street that began three-handed and is heads-up after a fold gets the solver’s play, not the Simple guide as its answer",
+      "ok": true,
+      "detail": {
+        "verdict": "Raise to 75>99.9%",
+        "text": "Raise to 75>99.9%Complex. Third Seat folded, so this street is solved as if only you and River Test had played it."
+      }
+    },
+    {
+      "name": "The card says who folded and that the street is solved as if only the two players left had played it",
+      "ok": true,
+      "detail": "Raise to 75>99.9%Complex. Third Seat folded, so this street is solved as if only you and River Test had played it."
+    },
+    {
+      "name": "A replayed street’s play is yellow, an estimate, though the solve converged",
+      "ok": true,
+      "detail": "rgb(242, 201, 76)"
+    },
+    {
+      "name": "Seconds to the replayed river’s play (fixture, browser solver)",
+      "ok": true,
+      "info": true,
+      "detail": "2.2"
+    },
+    {
+      "name": "The model sheet says why a replayed street is an estimate",
+      "ok": true,
+      "detail": "StrategyLineFrequencyΔEVRaise to 75>99.9%≈0All-in 1,980<0.1%−28.91Fold0%−106.43Call 300%−19.54\n        Converged after 350 iterations, with a gap of 0.48% of the pot.\n        Third Seat folded, so this street is solved as if only you and River Test had played it. A bet made while more players were i"
+    },
+    {
+      "name": "The speed log marks the play as solved as if heads-up",
+      "ok": true,
+      "detail": [
+        "River, hand #17: play in 2.0 s (Complex, as if heads-up, this browser, from PokerNow’s log; seen at 0.2 s)"
+      ]
+    },
+    {
+      "name": "HUD replayed street: no page errors or Atlas warnings",
       "ok": true,
       "detail": []
     },
@@ -6354,7 +6395,7 @@
       "ok": true,
       "detail": {
         "stored": "Race check AB",
-        "status": "Saved 5:57 PM"
+        "status": "Saved 2:34 AM"
       }
     },
     {
@@ -6367,7 +6408,7 @@
           "fog": "Later actions are hidden.",
           "next": "Next street",
           "count": "Step 1",
-          "aside": "Saved 5:57 PM",
+          "aside": "Saved 2:34 AM",
           "details": "Hand detailsGameNo Limit Texas Hold'emYou played asAtlas TestPokerNow tableatlas-previewStatusCompleteSeparate recording perspectives stay separate. Private cards from other sessions are never merged.Export this hand",
           "decisions": 0
         },
@@ -6388,7 +6429,7 @@
       "ok": true,
       "detail": {
         "fog": "Later actions are hidden.",
-        "aside": "Saved 5:57 PM",
+        "aside": "Saved 2:34 AM",
         "decisions": 0
       }
     },
@@ -6396,7 +6437,7 @@
       "name": "Notes and stars persist across a reload",
       "ok": true,
       "detail": {
-        "note": "Fixture check: I checked back the river with a flush draw that got there — 1794189475009",
+        "note": "Fixture check: I checked back the river with a flush draw that got there — 1794220451332",
         "starred": "true",
         "tools": [
           "Star",
@@ -6620,8 +6661,8 @@
         "hands": true,
         "selects": 0,
         "dialogs": 0,
-        "version": "AboutAtlasVersion 1.12.2After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version.",
-        "manifest": "1.12.2"
+        "version": "AboutAtlasVersion 1.12.3After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version.",
+        "manifest": "1.12.3"
       }
     },
     {
@@ -6645,14 +6686,14 @@
         "hands": true,
         "selects": 0,
         "dialogs": 0,
-        "version": "AboutAtlasVersion 1.12.2After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version.",
-        "manifest": "1.12.2"
+        "version": "AboutAtlasVersion 1.12.3After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version.",
+        "manifest": "1.12.3"
       }
     },
     {
       "name": "About shows the version of Atlas that is installed",
       "ok": true,
-      "detail": "AboutAtlasVersion 1.12.2After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version."
+      "detail": "AboutAtlasVersion 1.12.3After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version."
     },
     {
       "name": "Settings page: no horizontal page overflow",
@@ -7018,17 +7059,17 @@
       "name": "The import dropdown names the archive’s tables as the hand list does, with the day",
       "ok": true,
       "detail": [
-        "Game at 4:58 PM (Today)"
+        "Game at 1:34 AM (Today)"
       ]
     },
     {
       "name": "Importing a PokerNow log adds it to the table’s saved hands and its live stats",
       "ok": true,
       "detail": {
-        "msg": "Imported 19 log entries into Game at 4:58 PM (Today).",
+        "msg": "Imported 19 log entries into Game at 1:34 AM (Today).",
         "cache": 19,
         "rows": [
-          "Game at 4:58 PMToday, 19 log entries, hands 5 to 5ExportReset"
+          "Game at 1:34 AMToday, 19 log entries, hands 5 to 5ExportReset"
         ],
         "kept": 19,
         "unique": 19
@@ -7039,7 +7080,7 @@
       "ok": true,
       "detail": {
         "line": "1 warning in the last day",
-        "latest": "Nov 8, 5:58 PMQA warning for the error log",
+        "latest": "Nov 9, 2:34 AMQA warning for the error log",
         "buttons": [
           "Export error log",
           "Clear"
@@ -7140,19 +7181,19 @@
         {
           "open": "true",
           "name": "Thursday Night Home Game — Deep-Stacked Practice Table With An Unusually Long Name That Keeps On Going",
-          "sub": "Today, 7:25 AM, 58 hands",
+          "sub": "Yesterday, 4:01 PM, 58 hands",
           "rows": 58
         },
         {
           "open": "false",
           "name": "Owner: Atlas Test",
-          "sub": "Today, 7:26 AM, 274 hands",
+          "sub": "Yesterday, 4:02 PM, 274 hands",
           "rows": 0
         },
         {
           "open": "false",
           "name": "Owner: Maximilian-Alexander Featherstonehaugh",
-          "sub": "Today, 7:33 AM, 68 hands",
+          "sub": "Yesterday, 4:09 PM, 68 hands",
           "rows": 0
         }
       ]
@@ -7180,7 +7221,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -7192,7 +7233,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -7204,7 +7245,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -7216,7 +7257,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -7228,7 +7269,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -7240,7 +7281,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -7252,7 +7293,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -7264,7 +7305,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -7289,7 +7330,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -7301,7 +7342,7 @@
         "clipped": 0,
         "escaping": 0,
         "minHeight": 59,
-        "maxHeight": 78
+        "maxHeight": 59
       }
     },
     {
@@ -7360,19 +7401,19 @@
         {
           "open": "true",
           "name": "Thursday Night Home Game — Deep-Stacked Practice Table With An Unusually Long Name That Keeps On Going",
-          "sub": "Today, 7:25 AM, 58 hands",
+          "sub": "Yesterday, 4:01 PM, 58 hands",
           "rows": 58
         },
         {
           "open": "false",
           "name": "Owner: Atlas Test",
-          "sub": "Today, 7:26 AM, 274 hands",
+          "sub": "Yesterday, 4:02 PM, 274 hands",
           "rows": 0
         },
         {
           "open": "false",
           "name": "Owner: Maximilian-Alexander Featherstonehaugh",
-          "sub": "Today, 7:33 AM, 68 hands",
+          "sub": "Yesterday, 4:09 PM, 68 hands",
           "rows": 0
         }
       ]
@@ -7685,6 +7726,10 @@
     {
       "file": "HUD state Simple guide while solving.png",
       "caption": "HUD: a heads-up turn the solver is still working on shows the Simple guide, labelled, until the solver’s play replaces it."
+    },
+    {
+      "file": "HUD state replayed street.png",
+      "caption": "HUD: a river that began three-handed is heads-up after a fold; the solver takes it as if only the two players left had played it, shown in yellow as an estimate."
     },
     {
       "file": "HUD large-text-1024x768 1 ticker.png",

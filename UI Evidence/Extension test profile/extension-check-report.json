@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-11-09T01:59:20.857Z",
+  "generatedAt": "2026-11-09T10:35:45.056Z",
   "surface": "Real unpacked extension (sanitized copy, no credentials) in an isolated Chrome for Testing profile; PokerNow hostnames resolved to a local HTTPS fixture. Not the user’s installed Chrome extension or data.",
-  "passed": 19,
+  "passed": 20,
   "failed": 0,
   "results": [
     {
@@ -39,19 +39,24 @@
       "detail": "CheckSimple. Equity 46% against the estimated range is below the 60% a value bet wants, so check."
     },
     {
+      "name": "A river that began three-handed and is heads-up after a fold is solved as if only the two players left had played it",
+      "ok": true,
+      "detail": "Raise to 75Complex. Third Seat folded, so this street is solved as if only you and River Test had played it."
+    },
+    {
       "name": "HUD hand row opens the journal deep-linked to that hand",
       "ok": true,
-      "detail": "chrome-extension://njgkkamgbnggdhpegcaioindopjmojgb/review.html?hand=https%3A%2F%2Fwww.pokernow.com%7Catlas-preview%7C9%7CyBVkcZtgdn"
+      "detail": "chrome-extension://mhpffecbgadgcleaopgflfiplcennhlg/review.html?hand=https%3A%2F%2Fwww.pokernow.com%7Catlas-preview%7C17%7CyBVkcZtgdn"
     },
     {
       "name": "Journal (chrome-extension:// page) selected the deep-linked hand",
       "ok": true,
-      "detail": "9"
+      "detail": "17"
     },
     {
       "name": "Journal lists the hands recorded by the real recorder",
       "ok": true,
-      "detail": 8
+      "detail": 9
     },
     {
       "name": "Live solver result was recorded with the captured decision and shows in the journal",
@@ -64,30 +69,30 @@
         "stored": [
           {
             "method": "solver",
-            "solvedAt": 1794189531229
+            "solvedAt": 1794220512306
           },
           {
             "method": "solver",
-            "solvedAt": 1794189537866
+            "solvedAt": 1794220512306
           }
         ],
-        "openedAt": 1794189539375
+        "openedAt": 1794220523804
       }
     },
     {
       "name": "All settings on the card opens the journal on its Settings page",
       "ok": true,
-      "detail": "chrome-extension://njgkkamgbnggdhpegcaioindopjmojgb/review.html?view=settings&hand=https%3A%2F%2Fwww.pokernow.com%7Catlas-preview%7C9%7CyBVkcZtgdn"
+      "detail": "chrome-extension://mhpffecbgadgcleaopgflfiplcennhlg/review.html?view=settings&hand=https%3A%2F%2Fwww.pokernow.com%7Catlas-preview%7C17%7CyBVkcZtgdn"
     },
     {
       "name": "The Settings page shows the installed version, the Mac helper and the error log, with no native dropdown",
       "ok": true,
       "detail": {
         "heads": "Backup|Display|Mac helper|Speed|Recorded equity|Table data|Error log|Stat definitions|About",
-        "about": "AboutAtlasVersion 1.12.2After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version.",
+        "about": "AboutAtlasVersion 1.12.3After pressing Reload in chrome://extensions, reload your PokerNow tabs so they run this version.",
         "helper": "Not installed",
         "errors": "No errors in the last day",
-        "version": "1.12.2",
+        "version": "1.12.3",
         "selects": 0
       }
     },
@@ -96,19 +101,10 @@
       "ok": true,
       "detail": [
         {
-          "street": "Flop",
-          "hand": 6,
-          "first": 528,
-          "turn": 1003,
-          "method": "Simple",
-          "where": "",
-          "table": false
-        },
-        {
           "street": "River",
           "hand": 8,
-          "first": 1604,
-          "turn": 3951,
+          "first": 2228,
+          "turn": 4950,
           "method": "Complex",
           "where": "this browser",
           "table": false
@@ -116,8 +112,8 @@
         {
           "street": "River",
           "hand": 9,
-          "first": 1433,
-          "turn": 2394,
+          "first": 1460,
+          "turn": 2433,
           "method": "Complex",
           "where": "this browser",
           "table": false
@@ -125,31 +121,34 @@
         {
           "street": "Flop",
           "hand": 6,
-          "first": 513,
-          "turn": 1389,
+          "first": 525,
+          "turn": 1918,
           "method": "Simple",
           "where": "",
+          "table": false
+        },
+        {
+          "street": "River",
+          "hand": 17,
+          "first": 1228,
+          "turn": 2407,
+          "method": "Complex",
+          "where": "this browser",
           "table": false
         }
       ]
     },
     {
-      "name": "Seconds from your turn to the play, flop (real extension, hand #6)",
-      "ok": true,
-      "info": true,
-      "detail": "0.5 (Simple)"
-    },
-    {
       "name": "Seconds from your turn to the play, river (real extension, hand #8)",
       "ok": true,
       "info": true,
-      "detail": "1.6 (Complex, this browser)"
+      "detail": "2.2 (Complex, this browser)"
     },
     {
       "name": "Seconds from your turn to the play, river (real extension, hand #9)",
       "ok": true,
       "info": true,
-      "detail": "1.4 (Complex, this browser)"
+      "detail": "1.5 (Complex, this browser)"
     },
     {
       "name": "Seconds from your turn to the play, flop (real extension, hand #6)",
@@ -158,9 +157,15 @@
       "detail": "0.5 (Simple)"
     },
     {
+      "name": "Seconds from your turn to the play, river (real extension, hand #17)",
+      "ok": true,
+      "info": true,
+      "detail": "1.2 (Complex, this browser)"
+    },
+    {
       "name": "Chrome’s Options for Atlas opens the Settings page",
       "ok": true,
-      "detail": "chrome-extension://njgkkamgbnggdhpegcaioindopjmojgb/review.html?view=settings"
+      "detail": "chrome-extension://mhpffecbgadgcleaopgflfiplcennhlg/review.html?view=settings"
     },
     {
       "name": "No errors on the Settings page",
@@ -216,6 +221,10 @@
     {
       "file": "Extension 4 HUD flop simple guide.png",
       "caption": "Real extension: without the Mac helper, the flop gets the Simple guide."
+    },
+    {
+      "file": "Extension 4b HUD replayed street.png",
+      "caption": "Real extension: a river that began three-handed is heads-up after a fold; the offscreen solver takes it as if only the two players left had played it, shown in yellow."
     },
     {
       "file": "Extension 5 HUD hands tray.png",

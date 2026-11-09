@@ -57,7 +57,7 @@
   // Times count from PokerNow marking your seat. "seen at" is when Atlas had read the page; table changes before a play
   // was up mean the table was still being drawn, and one after it means Atlas's half-second wait was too short.
   function speedLine(e){
-    const how=[e.method,e.where,e.fromTable?'from the table':'from PokerNow’s log',e.hidden?'tab in the background':''].filter(Boolean).join(', '),at=`${e.street}, hand #${e.hand}`;
+    const how=[e.method,e.replayed?'as if heads-up':'',e.where,e.fromTable?'from the table':'from PokerNow’s log',e.hidden?'tab in the background':''].filter(Boolean).join(', '),at=`${e.street}, hand #${e.hand}`;
     const n=e.changes||0,table=[Number.isFinite(e.seenMs)?`seen at ${sec(e.seenMs)}`:'',n&&Number.isFinite(e.settledMs)?`the table changed ${n===1?'once':n===2?'twice':n+' times'} until ${sec(e.settledMs)}`:''].filter(Boolean).join(', ');
     const moved=Number.isFinite(e.movedMs)?`, then the table changed at ${sec(e.movedMs)}`:'';
     if(e.firstMs===null)return `${at}: no play in ${sec(e.turnMs)}, until your turn ended${e.waited||table?` (${[e.waited,table].filter(Boolean).join('; ')})`:''}`;
@@ -69,7 +69,7 @@
   }
   async function speed(raw={}){
     const ms=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=0?Math.round(Number(v)):null;
-    const e={at:Date.now(),hand:ms(raw.hand),street:clean(raw.street,12),firstMs:ms(raw.firstMs),firstWas:['closest size','Simple guide'].includes(raw.firstWas)?raw.firstWas:'',exactMs:ms(raw.exactMs),turnMs:ms(raw.turnMs),seenMs:ms(raw.seenMs),changes:Math.min(99,ms(raw.changes)??0),settledMs:ms(raw.settledMs),movedMs:ms(raw.movedMs),method:clean(raw.method,20),where:clean(raw.where,30),fromTable:raw.fromTable===true,hidden:raw.hidden===true,waited:clean(raw.waited,120),version:root.chrome?.runtime?.getManifest?.().version||''};
+    const e={at:Date.now(),hand:ms(raw.hand),street:clean(raw.street,12),firstMs:ms(raw.firstMs),firstWas:['closest size','Simple guide'].includes(raw.firstWas)?raw.firstWas:'',exactMs:ms(raw.exactMs),turnMs:ms(raw.turnMs),seenMs:ms(raw.seenMs),changes:Math.min(99,ms(raw.changes)??0),settledMs:ms(raw.settledMs),movedMs:ms(raw.movedMs),method:clean(raw.method,20),replayed:raw.replayed===true,where:clean(raw.where,30),fromTable:raw.fromTable===true,hidden:raw.hidden===true,waited:clean(raw.waited,120),version:root.chrome?.runtime?.getManifest?.().version||''};
     if(!e.street||e.turnMs===null||e.hand===null)return null;
     await loadSpeed();
     speedList.push(e);if(speedList.length>SPEED_MAX)speedList.splice(0,speedList.length-SPEED_MAX);

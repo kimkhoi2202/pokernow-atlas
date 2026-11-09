@@ -147,8 +147,13 @@ test('a speed line says when Atlas read your turn and whether the table was stil
   // The Simple guide shown while the solver worked, then the solver's play; or only the guide before you acted.
   const guide=await L.speed({hand:24,street:'Flop',firstMs:1150,firstWas:'Simple guide',exactMs:7900,turnMs:9000,seenMs:200,method:'Complex',where:'Mac helper',fromTable:true});
   assert.equal(L.speedLine(guide),'Flop, hand #24: first play in 1.1 s (Simple guide), exact in 7.9 s (Complex, Mac helper, from the table; seen at 0.2 s)');
+  // A street that began with more players, solved as if only the two left had played it.
+  assert.equal(L.speedLine({...guide,replayed:true}),'Flop, hand #24: first play in 1.1 s (Simple guide), exact in 7.9 s (Complex, as if heads-up, Mac helper, from the table; seen at 0.2 s)');
   assert.equal(L.speedLine({...guide,exactMs:null,method:'Simple',where:''}),'Flop, hand #24: Simple guide in 1.1 s, no exact play before your turn ended (Simple, from the table; seen at 0.2 s)');
   assert.equal((await L.speed({hand:25,street:'Flop',firstMs:1,firstWas:'<b>x</b>',turnMs:2})).firstWas,'');
+  // Only a real true marks a replayed street.
+  assert.equal((await L.speed({hand:27,street:'Flop',firstMs:1,turnMs:2,method:'Complex',replayed:true})).replayed,true);
+  assert.equal((await L.speed({hand:28,street:'Flop',firstMs:1,turnMs:2,method:'Complex',replayed:'yes'})).replayed,false);
   // No play: what Atlas was doing when your turn ended.
   assert.equal(L.speedLine({hand:26,street:'Flop',firstMs:null,exactMs:null,turnMs:6200,seenMs:200,waited:'still working it out'}),'Flop, hand #26: no play in 6.2 s, until your turn ended (still working it out; seen at 0.2 s)');
 });
