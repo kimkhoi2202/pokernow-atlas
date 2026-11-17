@@ -1,4 +1,4 @@
-# Atlas 1.12.3: the solver takes a street after a fold, after 1.12.2's hands after a bust, 1.12.1's review spacing and 1.12.0's simpler Settings, timed decisions and the fixes from the first real games — November 9, 2026
+# Atlas 1.12.4: seats identified again after PokerNow changed its table, after 1.12.3's solver after a fold, 1.12.2's hands after a bust, 1.12.1's review spacing and 1.12.0's simpler Settings, timed decisions and the fixes from the first real games — November 17, 2026
 
 The user wrote, with screenshots of the card's Settings tray: *"The Settings have too many things going on."* On a focused range field: *"I don't like the UI for this. When I click on it or when it's active, it should have a ring on it."* *"Remove things like: PokerNow matches the table. Paper, Night and System are the journal’s themes. / Mac helper … / Atlas Version … / Error log … / Table data … / Stats definition. For those we should have them in the real settings page when I click on the extension."* *"What's the difference between Auto and Pinned?"* *"The dropdown should use our own UI for the extension."* And: *"I want it to be the default placement to be the extension of the Atlas button … and you can't drag it anywhere. You can only close and open it the extension."* This is a UI release: recording, storage, the solver, the helper (1.4.0) and the Convex backend are unchanged.
 
@@ -173,3 +173,44 @@ After 1.12.2, the user asked what it meant that the Simple guide stays the final
   - `scripts/extension-check.mjs`: 20 of 20, with evidence recaptured in `UI Evidence/Extension test profile`. The replayed river took 1.2 s.
 
 Not tested here: a replayed flop with the Mac helper on the live page. The fixture has no Mac helper, so its replayed street is a river solved in the browser. In a script, the Mac helper's solve of the example flop took about 15 s at low priority. On a live flop, `atlas.log` will show how long the Simple guide stood in: *first play in … (Simple guide), exact in … (Complex, as if heads-up, Mac helper, …)*.
+
+## 1.12.4: seats identified after PokerNow changed its table
+
+On November 17 the user wrote: *"Can you take a look and inspect this extension for me why is it not working? Like I don't see its decisions anymore? Can you check its logs or something?"*
+
+- **What the logs showed.** `atlas.log` ended on November 14 at 7:47 PM PST (hand #70, a chart play in 0.4 s), with no error after it. `helper.log` showed a table tab asking for the Mac helper every minute on November 17, from 12:35 to 1:09 AM and again from 3:36 AM. That call comes from the card's own script on a game page. So Atlas was loaded and running at a table for both sessions, and it logged no decision, no solve and no failure.
+- **What the live page showed.** The user's open PokerNow tab was inspected through Chrome DevTools, read-only: nothing was clicked or changed.
+  - It had seven seats (`.table-player`) and no `.table-player-name a` in any of them. Each name was plain text in `<span class="table-player-name-text">`.
+  - Atlas's card held only its button.
+  - PokerNow's table script, `game.bundle-ea4a39c8077c4b98535f.js`, was last modified on November 16 at 21:30 GMT (1:30 PM PST). It draws every name as plain text. The link to a player's page is now in the box that opens when a seat is clicked.
+- **Cause.** `adapter.js` kept only the seats whose name was a link, and took the player ID from the link's address. With no links it returned no players. The card's state stayed *Reading the table…* (`live()`: `boot`), and nothing was observed or solved. An empty table was not a failure to Atlas, so the error log got nothing either.
+- **Change.**
+  - `hand-number.js` is the page bridge that already read the hand number from PokerNow's React props. It now also lists the player ID of each occupied seat, in `data-atlas-seats` as `{"seat":["ID","name"]}`. This is the ID the link carried, and the one PokerNow's public log gives each player, so `heroId`, the journal's keys and the stats are unchanged. A seat is listed only when the props name the player the page shows there. React keeps two copies of a component's props, and the copy an element points at can be a render behind, so both are tried. Nothing else crosses the bridge.
+  - `adapter.js` reads a name that is still a link as before. Otherwise it takes the seat's ID from the bridge, only while the bridge's name for the seat is the name on the page and the ID looks like one.
+  - A table with a seat Atlas can't identify is not read at all: `players` is empty and `unidentified` counts the seats. A play never comes from a table with a player missing or wrong.
+  - `content.js` skips such a frame and reads the table again for up to 1.5 s, which covers a player who has just sat down. After that the card says *Cannot read this table* (`unread`), and the error log gets one warning each time it happens: *PokerNow’s page does not say who sits in 6 of its 6 occupied seats, so Atlas cannot read this table and gives no plays (PokerNow may have changed its page)*.
+- **Checked against the live table.** The new bridge and adapter were run inside the user's open PokerNow tab, read-only. The bridge's attribute writes went to a stand-in object, not to the page.
+  - They identified 6 of 6 seats with 6 different IDs, each 10 characters long like every PokerNow player ID, and found the user in seat 1 with two cards, blinds of 30/60, a pot of 150 and hand #16.
+  - The same adapter without the bridge reported 6 of 6 seats unidentified.
+  - Everything else Atlas reads from the page was where it was before the update: cards, bets, stacks, the pot, the blinds, the button, the turn mark, the betting buttons and PokerNow's control column.
+  - PokerNow's log address in the new script is unchanged (`/api/games/…/log_v3?hand_number=…`).
+- **Tests (3 new, 148 in all)**, in `integration.test.cjs`:
+  - **The bridge.** It lists a seat whose props name the player shown, and takes the other copy when the first is a render behind. It leaves out a seat that neither copy names, an ID that isn't one, a seat with no name and an element with no props. Cards and other props don't cross. A page with no table gets no attribute.
+  - **The adapter.** It identifies plain-text seats through the bridge. It reads no players when the bridge names someone else in a seat, has no entry for it, carries something that isn't an ID, or is missing or malformed.
+  - **Linked names.** A name that is still a link is read from the link, whatever the bridge says.
+  - The first two fail on 1.12.3. The third fails there only because 1.12.3 has no `unidentified` count.
+- **Fixture.** `tests/preview` now draws PokerNow's new markup: plain-text names, with the React props the bridge reads on each seat. `server.py` loads the bridge on the fixture page, so every HUD group runs on the new markup. `?names=links` draws the table as it was, and `__qa.set({lost:true})` takes the props away.
+  - `ui-check.mjs` gained the group *hud seats* (19 checks):
+    - the play on plain-text names;
+    - a seat the bridge is a moment behind on keeps the play, with nothing logged;
+    - a table whose seats can't be identified shows *Cannot read this table*, with no play and one warning in the error log;
+    - the play returns when the seats can be identified again;
+    - linked names still give a play.
+  - `extension-check.mjs` runs unchanged on the new markup. The real extension's bridge runs in the page's MAIN world there, and its content scripts read the seats from it.
+- **Validation (1.12.4).**
+  - `npm test`: 148 of 148.
+  - `npm run check`: passed.
+  - `scripts/ui-check.mjs`: 797 of 797 on the first full run, with evidence recaptured in `UI Evidence/Fixture`.
+  - `scripts/extension-check.mjs`: 20 of 20, with evidence recaptured in `UI Evidence/Extension test profile`.
+
+Not tested here: the installed extension at a live table. The new code was run inside the user's open PokerNow tab (above), but Atlas has to be reloaded in the user's Chrome before it uses it. After Reload, `atlas.log` should show *Atlas 1.12.4 started* and `speed:` lines again. A table Atlas can't read would show *does not say who sits*.

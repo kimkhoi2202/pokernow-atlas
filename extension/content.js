@@ -75,7 +75,7 @@
     const hero=s.hero,key=spotKey(),d=decisionKey===key?decision:null,inHand=s.players.filter(p=>p.active).length;
     const base={hand:s.handNumber,street:STREET[s.board.length]||'',position:hero?.position||'',cards:hero?.cards||[],inHand,postflop:s.board.length>=3,solvable:s.board.length>=4||s.board.length===3&&helper?.threads>=8,paused:s.paused};
     if(offline)return {...base,phase:'offline'};
-    if(!s.players.length)return {...base,phase:'boot'};
+    if(!s.players.length)return {...base,phase:s.unidentified?'unread':'boot'};
     if(!hero)return {...base,phase:'spectate'};
     if(hero.folded)return {...base,phase:'folded'};
     if(!hero.active||hero.cards.length!==2)return {...base,phase:'between'};
@@ -152,6 +152,7 @@
       case 'between':return {text:'Waiting for the deal'};
       case 'spectate':return {text:'Watching this table'};
       case 'offline':return {text:'Reload this tab'};
+      case 'unread':return {text:'Cannot read this table'};
       default:return {text:'Reading the table…'};
     }
   }
@@ -226,6 +227,8 @@
       case 'between':body=reviewShown(m)?`<p class="status">Waiting for the deal</p>${reviewHTML()}`:quiet('Waiting for the deal',archiveStatus?`${num(archiveStatus.hands)} ${archiveStatus.hands===1?'hand':'hands'} on this device.`:'');break;
       case 'offline':body=quiet('Reload this tab','Atlas was reloaded or updated, so this copy has stopped. Reload the page to reconnect.');break;
       case 'spectate':body=quiet('Watching this table','Public hands are still recorded. Take a seat to get a strategy for your own cards.');break;
+      // PokerNow's page no longer says who sits where (tick): no plays, and the error log has a line about it.
+      case 'unread':body=quiet('Cannot read this table','PokerNow’s page does not say who sits in each seat, so Atlas has no plays here. PokerNow may have changed its page; Atlas’s error log has the details.');break;
       default:body=quiet('Reading the table…','Atlas starts once PokerNow shows the players.');
     }
     const flags=[m.paused?'Game paused.':'',notice].filter(Boolean);
@@ -991,11 +994,23 @@
     if(was&&!tableRecord.ok)report('info','table',`Atlas stopped following hand #${tableRecord.number} from the table (${tableRecord.why}); it waits for PokerNow’s log for the rest of it`);
   }
   const tableEntries=()=>tableRecord?.ok&&tableRecord.number===state?.handNumber?globalThis.AtlasTableLog.entries(tableRecord):null;
+  /* A seat whose player Atlas cannot identify leaves the whole table unread (adapter.js). Someone who has just sat
+     down is identified within a second (the page bridge follows the page), so such a frame is skipped and read again
+     for up to 1.5 s. A table that stays unread is PokerNow's page having changed: the error log gets a line, once
+     each time it happens, and the card says so. (On 16 Nov 2026 PokerNow stopped linking player names; Atlas found
+     no players, and neither its card nor its log said anything.) */
+  let unreadSince=0,unreadTold=false;
   function tick(){
     if(destroyed)return;
     if(!chrome.runtime?.id){retire();return;}
     if(gameOf()!==game){stop();host.remove();return;}
-    state=AtlasAdapter.snapshot();if(!state.yourTurn)turnShownAt=0;const followed=!!tableRecord?.ok;followHand();
+    const next=AtlasAdapter.snapshot();
+    if(next.unidentified){
+      unreadSince||=Date.now();
+      if(Date.now()-unreadSince<1500){clearTimeout(debounce);debounce=setTimeout(tick,200);return;}
+      if(!unreadTold){unreadTold=true;report('warn','table',`PokerNow’s page does not say who sits in ${next.unidentified} of its ${next.seats} occupied ${next.seats===1?'seat':'seats'}, so Atlas cannot read this table and gives no plays (PokerNow may have changed its page)`);}
+    }else{unreadSince=0;unreadTold=false;}
+    state=next;if(!state.yourTurn)turnShownAt=0;const followed=!!tableRecord?.ok;followHand();
     // Seat names from the deal while the hand is followed (the page alone renames seats as players fold).
     if(tableRecord?.ok&&tableRecord.number===state.handNumber){const names=globalThis.AtlasTableLog.positions(tableRecord);for(const p of state.players)if(names[p.id])p.position=names[p.id];}
     // The table's record just took over: a spot still waiting for PokerNow's log is asked again now, not at its next retry.

@@ -427,6 +427,52 @@ async function hudReplayedStreet(b){
   check('HUD replayed street: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));
   await p.close();
 }
+/* Who sits where. Until November 16, 2026 PokerNow linked each player's name to their page, and Atlas read the seat's
+   player ID from that link. PokerNow then made names plain text: Atlas found no players, gave no plays for two
+   sessions, and neither its card nor its log said anything. The ID now comes through Atlas's page bridge
+   (hand-number.js); a table whose seats cannot be identified says so on the card and in the error log. */
+async function hudSeats(b){
+  if(only&&!'hud seats'.includes(only))return;
+  console.log('\nHUD · names as plain text, and a table whose seats cannot be identified (1440×900)');
+  const p=await hudPage(b,{w:1440,h:900});
+  try{
+    const live=()=>p.eval(`${HUD}.querySelector('.live')?.textContent||''`);
+    const unread=()=>p.eval(`AtlasLog.entries().then(list=>list.filter(e=>/does not say who sits/.test(e.message)).map(e=>e.level+' ×'+e.count+': '+e.message))`);
+    const layout=await p.eval(`({links:document.querySelectorAll('.table-player-name a').length,names:document.querySelectorAll('.table-player:not(.table-player-seat) .table-player-name-text').length,bridge:Object.keys(JSON.parse(document.documentElement.getAttribute('data-atlas-seats')||'{}')).length})`);
+    check('The fixture draws names as PokerNow does now: plain text, with no link to the player’s page',layout.links===0&&layout.names>=3,layout);
+    check('Atlas’s page bridge lists every seat’s player',layout.bridge===layout.names,layout);
+    const verdict=await preset(p,'bet'),text=await live();
+    check('With names as plain text, Atlas identifies the seats and gives its play',/Complex\./.test(text)&&/Call|Fold|Raise|All-in/.test(verdict),{verdict,text:text.slice(0,160)});
+    // A player renamed on the page a moment before the bridge catches up: the table is read again, not blanked.
+    await p.eval(`document.querySelector('.table-player-2 .table-player-name-text').textContent='River Test II'`);await sleep(600);
+    const during=await live();await p.eval(`window.__qa.apply()`);await sleep(600);
+    check('A seat the bridge is a moment behind on keeps the play on the card',/Complex\./.test(during)&&!/Cannot read|Reading the table/.test(during),during.slice(0,160));
+    check('…and nothing is logged for it',!(await unread()).length,await unread());
+    // PokerNow's page stops carrying the IDs where the bridge reads them.
+    const at=Date.now();await p.eval(`window.__qa.set({lost:true})`);
+    const said=await p.waitFor(`/Cannot read this table/.test(${HUD}.querySelector('.live')?.textContent||'')`,{timeout:8000,interval:100}).then(()=>true,()=>false),seconds=(Date.now()-at)/1000,lost=await live();
+    check('A table whose seats cannot be identified says so on the card, with no play',said&&/PokerNow’s page does not say who sits in each seat/.test(lost)&&!/Complex\.|Call|Fold|Raise/.test(lost),{seconds,text:lost.slice(0,200)});
+    await sleep(2600);const logged=await unread();
+    check('…and the error log has one warning that counts the seats',logged.length===1&&/^warn ×1: PokerNow’s page does not say who sits in (\d+) of its \1 occupied seats, so Atlas cannot read this table and gives no plays/.test(logged[0]),logged);
+    await shot(p,'HUD state unread table','HUD: PokerNow’s page no longer says who sits in each seat, so the card says it cannot read the table instead of staying silent; the error log has the same line.');
+    await hudAsserts(p,'Unread table');
+    // The IDs are back (an Atlas update, or PokerNow's page): the play returns without a reload.
+    await p.eval(`window.__qa.set({lost:false})`);
+    const back=await p.waitFor(`(()=>{const t=${verdictReady};return t&&!/Cannot|Waiting/.test(t)?t:'';})()`,{timeout:15000,interval:100}).catch(()=>''),again=await live();
+    check('When the seats can be identified again the play is back',/Complex\./.test(again)&&/Call|Fold|Raise|All-in/.test(back),{back,text:again.slice(0,160)});
+  }catch(e){check('HUD seats: scenario completed',false,e.message);}
+  check('HUD seats: no page errors or Atlas warnings',!p.errors.length&&!atlasWarnings(p).length,[...p.errors,...atlasWarnings(p)].slice(0,3));
+  await p.close();
+  // The table as PokerNow drew it before: names that link to the player's page still identify the seats.
+  const q=await hudPage(b,{w:1440,h:900},'?clean&names=links');
+  try{
+    const layout=await q.eval(`({links:document.querySelectorAll('.table-player-name a').length,names:document.querySelectorAll('.table-player-name-text').length})`);
+    const verdict=await preset(q,'bet'),text=await q.eval(`${HUD}.querySelector('.live')?.textContent||''`);
+    check('Names that link to the player’s page (PokerNow before November 16) still give a play',layout.links>=3&&layout.names===0&&/Complex\./.test(text)&&/Call|Fold|Raise|All-in/.test(verdict),{layout,verdict,text:text.slice(0,160)});
+  }catch(e){check('HUD seats, linked names: scenario completed',false,e.message);}
+  check('HUD seats, linked names: no page errors or Atlas warnings',!q.errors.length&&!atlasWarnings(q).length,[...q.errors,...atlasWarnings(q)].slice(0,3));
+  await q.close();
+}
 async function hudLargeText(b){
   if(only&&!'hud large text'.includes(only))return;
   console.log('\nHUD · 24px default font at 1024×768 (large text on a mid-size window)');
@@ -1018,7 +1064,7 @@ if(captureDir)await mkdir(captureDir,{recursive:true});
 const started=Date.now();let chromePath='';
 // Each group gets its own throwaway profile so fixture state from one group never affects another.
 try{
-  for(const group of [hudScenarios,hudStates,hudStaleSpot,hudDeadButton,hudReplayedStreet,hudLargeText,hudDealing,hudLifecycle,hudFullTable,hudAdvice,hudReview,hudDock,hudNarrowLong,journalScenarios,journalFeatures,journalSettings,journalStress]){
+  for(const group of [hudScenarios,hudStates,hudStaleSpot,hudDeadButton,hudReplayedStreet,hudSeats,hudLargeText,hudDealing,hudLifecycle,hudFullTable,hudAdvice,hudReview,hudDock,hudNarrowLong,journalScenarios,journalFeatures,journalSettings,journalStress]){
     const browser=await launch();chromePath=browser.chrome;
     try{await group(browser);}catch(e){check(`${group.name}: group completed`,false,e.message);}finally{await browser.close();}
   }

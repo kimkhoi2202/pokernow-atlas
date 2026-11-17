@@ -1,4 +1,4 @@
-# PokerNow Atlas 1.12.3
+# PokerNow Atlas 1.12.4
 
 A decision HUD for PokerNow with a real local postflop solver, honest player statistics, automatic hand recording, and a hand journal backed up to your Convex development deployment.
 
@@ -9,6 +9,10 @@ Version 1.4.1 stops the "equity estimate unavailable: Invalid Hold’em input" w
 Version 1.5 moves Atlas into PokerNow's own interface. Its button sits at the foot of PokerNow's control column (sound, pause, stop) and copies those buttons' size, outline and colour from PokerNow's live styles. The card uses PokerNow's font, dark panels and outlined uppercase buttons by default, and never covers PokerNow's controls. When a flop is too big to solve in the browser, Atlas now says how much memory it would need. Heads-up hands use heads-up default ranges, and strategy shares never round a sliver to 0% or a near-certainty to 100%.
 
 Version 1.4.2 makes the HUD appear on games you create from PokerNow's start page. PokerNow opens these without loading a new page, and Chrome only adds extension scripts on a page load, so before this fix the table stayed blank until you reloaded it. Atlas now runs on every PokerNow page and starts when the address becomes a game. A tab left open while Atlas is reloaded shows **Reload this tab** instead of stale advice and "Extension context invalidated" errors.
+
+Version 1.12.4 makes Atlas work again after PokerNow changed its table on November 16, 2026. Until then PokerNow linked every player's name to their page, and Atlas took each seat's player ID from that link. The names are now plain text, so Atlas found no players at any table. It gave no plays, and neither the card nor `atlas.log` said why.
+- **Seats are identified again.** Atlas reads each seat's player ID through the small bridge that already read the hand number from PokerNow's page. It is the same ID as before, the one PokerNow's public log gives each player, so your journal, stats and earlier hands carry on unchanged. A table that still links its names is read from the links.
+- **A table Atlas can't read says so.** If PokerNow's page stops saying who sits in a seat, the card shows *Cannot read this table* instead of nothing, and `atlas.log` gets a warning that counts the seats. A play never comes from a table with a player missing: someone who has just sat down is identified within a second, and Atlas reads the table again until then.
 
 Version 1.12.3 lets the solver take a street that began with three or more players and became heads-up before your decision. Until now the Simple guide was the final answer there, and waiting didn't help, because nothing else was working on the spot: in the games of November 8, that was the case in 6 of about 120 decisions after the flop. Now, when everyone who left the street folded without putting a chip in on it (they checked, or folded to the first bet), Atlas solves the street as if only the two of you had played it from the start. The pot is the same, and their checks and folds drop out of the line.
 - **Shown as an estimate.** A bet made while more players were in usually means a stronger hand than the solver assumes, so the play is yellow even when the solve converged. The card says who folded, for example *Complex. Bo folded, so this street is solved as if only you and Ana had played it.*, and the model sheet and the journal say why it is an estimate.
@@ -200,7 +204,7 @@ Local ignored credentials live in the workspace’s `.secrets/convex.env` (deplo
 
 ## Calculation and capture limits
 
-The content script reads visible cards and the public table UI, and from the deal on keeps a record of the hand from it (who is to act, chips, folds and the board) for live advice; the archive keeps PokerNow's own log. A small MAIN-world bridge exposes only the public hand number from React UI props; it does not copy sockets, authentication or private player state. While a game is tracked, the background worker polls the numbered public hand log about every seven seconds, refetches transitions and backfills earlier hands. Chrome lifecycle throttling, network failures or unavailable PokerNow logs can delay capture; queue and cloud status stay visible.
+The content script reads visible cards and the public table UI, and from the deal on keeps a record of the hand from it (who is to act, chips, folds and the board) for live advice; the archive keeps PokerNow's own log. A small MAIN-world bridge exposes two public things from React UI props: the hand number, and the player ID of each occupied seat (the ID in PokerNow's public log, which the page linked from every name until November 16, 2026). It does not copy sockets, authentication, cards or any other player state. While a game is tracked, the background worker polls the numbered public hand log about every seven seconds, refetches transitions and backfills earlier hands. Chrome lifecycle throttling, network failures or unavailable PokerNow logs can delay capture; queue and cloud status stay visible.
 
 Recorded equity samples unknown hands uniformly. Revealed cards are fixed, and folded revealed cards leave the deck. Pot math excludes fees, future action and side-pot eligibility. Live odds support standard 52-card Texas Hold’em only. Omaha, short deck, multiple boards and other variants are unsupported, and unrevealed opponent cards cannot be recovered. PokerNow markup or log changes may require adapter updates.
 
@@ -231,7 +235,7 @@ The fixture runs at `http://127.0.0.1:8766/games/atlas-preview` (QA controls swi
 | `extension/hud-style.js` | HUD stylesheet (PokerNow look, and the Paper and Night themes) |
 | `extension/ui-core.js` | Shared formatting, cards, icons, honest solver wording, focus-preserving DOM patcher |
 | `extension/review.html`, `review.css`, `review.js` | Atlas Journal: games and hands, replay, your decisions, notes, the Settings page |
-| `extension/adapter.js`, `hand-number.js` | Visible UI capture and the minimal public hand counter |
+| `extension/adapter.js`, `hand-number.js` | Visible UI capture, and the page bridge for the public hand counter and each seat's player ID |
 | `extension/engine.js` | Evaluator, simulations, public-log player metrics |
 | `extension/history-core.js` | Lossless log parsing, merge, replay state, seat positions, decision points, your decisions with what you did |
 | `extension/history-db.js`, `recorder.js` | Durable storage, capture/backfill, close cutoff and retry queue |

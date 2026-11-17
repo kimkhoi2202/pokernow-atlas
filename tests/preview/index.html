@@ -16,14 +16,23 @@ body{margin:0;background:#202021}#qa-label{position:fixed;bottom:8px;left:10px;c
 <script>
 const cardMarkup=(c,i=0,med=false)=>`<div class="card-container ${c?'flipped card-'+c[1]:''} ${med?'med card-p'+(i+1):'big'}"><div class="card-flipper"><div class="front"></div><div class="card">${c?`<span class="value">${c[0]==='T'?'10':c[0]}</span><span class="suit">${c[1]}</span>`:''}</div></div></div>`;
 const seats=document.querySelector('.seats'),players={};
+// PokerNow's table since 16 Nov 2026: a name is plain text, and a seat's player ID is only in the page's React props,
+// which Atlas's page bridge reads (extension/hand-number.js). ?names=links draws the table as it was before, with
+// every name a link to /players/ID.
+const LINKS=new URLSearchParams(location.search).get('names')==='links',FIBER='__reactInternalInstance$fixture',fibers={};
+const nameMarkup=(id,name)=>LINKS?`<span><a href="/players/${id}">${name}</a></span>`:`<span><span class="table-player-name-text">${name}</span></span>`;
+// The part of React's bookkeeping the bridge reads: a seat's element points at its node, whose parent is the seat
+// component with the player in its props.
+const seatProps=(el,seat,id,name)=>{fibers[seat]={memoizedProps:{},return:{memoizedProps:{seatPosition:seat,player:{id,name}}}};el[FIBER]=fibers[seat];};
+const rename=(seat,name)=>{players[seat].querySelector('.table-player-name-text,.table-player-name a').textContent=name;fibers[seat].return.memoizedProps.player.name=name;};
 for(const [seat,id,name,hole] of [[1,'yBVkcZtgdn','Atlas Test',['Qh','5h']],[2,'lYoq2R_pgH','River Test',[null,null]],[3,'t3rdPlayer','Third Seat',[null,null]]]){
   const el=document.createElement('div');el.className=`table-player table-player-${seat} ${seat===1?'you-player':''}`;
-  el.innerHTML=`<div class="player-table-signals-container top"></div><div class="table-player-cards">${hole.map((c,i)=>cardMarkup(c,i,true)).join('')}</div><div class="player-table-signals-container bottom"></div><div class="table-player-infos-ctn"><div class="infos-ctn-container"><div class="table-player-name"><span><a href="/players/${id}">${name}</a></span></div><p class="table-player-stack"><span class="chips-value"><span class="normal-value">1980</span></span></p></div></div>`;
-  seats.append(el);players[seat]=el;
+  el.innerHTML=`<div class="player-table-signals-container top"></div><div class="table-player-cards">${hole.map((c,i)=>cardMarkup(c,i,true)).join('')}</div><div class="player-table-signals-container bottom"></div><div class="table-player-infos-ctn"><div class="infos-ctn-container"><div class="table-player-name">${nameMarkup(id,name)}</div><p class="table-player-stack"><span class="chips-value"><span class="normal-value">1980</span></span></p></div></div>`;
+  seats.append(el);players[seat]=el;seatProps(el,seat,id,name);
 }
 // A full ring: seven players who have folded take seats 4-10, so the seats around the table are filled while the pot stays heads-up.
-for(let seat=4;seat<=10;seat++){const el=document.createElement('div');el.className=`table-player table-player-${seat} fold`;el.style.display='none';el.innerHTML=`<div class="table-player-cards"></div><div class="table-player-infos-ctn"><div class="infos-ctn-container"><div class="table-player-name"><span><a href="/players/seat${seat}">Seat ${seat}</a></span></div><p class="table-player-stack"><span class="chips-value"><span class="normal-value">2000</span></span></p></div></div>`;seats.append(el);players[seat]=el;}
-const S={hand:6,board:['8h','9d','8s'],turn:true,folded:false,three:false,full:false,omaha:false,bet:0,long:false,paused:false,raise:false,dealer:1,actor:null,thirdFolded:false};
+for(let seat=4;seat<=10;seat++){const el=document.createElement('div');el.className=`table-player table-player-${seat} fold`;el.style.display='none';el.innerHTML=`<div class="table-player-cards"></div><div class="table-player-infos-ctn"><div class="infos-ctn-container"><div class="table-player-name">${nameMarkup('seat'+seat,'Seat '+seat)}</div><p class="table-player-stack"><span class="chips-value"><span class="normal-value">2000</span></span></p></div></div>`;seats.append(el);players[seat]=el;seatProps(el,seat,'seat'+seat,'Seat '+seat);}
+const S={hand:6,board:['8h','9d','8s'],turn:true,folded:false,three:false,full:false,omaha:false,bet:0,long:false,paused:false,raise:false,dealer:1,actor:null,thirdFolded:false,lost:false};
 const PRESETS={flop:{hand:6,board:['8h','9d','8s'],bet:0},turn:{hand:7,board:['8h','9d','8s','Ah'],bet:0},river:{hand:8,board:['8h','9d','8s','Ah','2h'],bet:0},bet:{hand:9,board:['8h','9d','8s','Ah','2h'],bet:30},preflop:{hand:10,board:[],bet:20,heroBet:10,pot:30},multi:{hand:11,board:['8h','9d','8s'],bet:0,three:true,pot:60},ahead:{hand:12,board:['8h','9d','8s'],bet:30},review:{hand:13,board:['8h','9d','8s','Ah','2h'],bet:30},refused:{hand:14,board:[],bet:20,heroBet:10,pot:30},dead:{hand:15,board:[],bet:20,heroBet:10,pot:30,three:true,dealer:10,actor:'third'},deadlog:{hand:16,board:[],bet:20,heroBet:10,pot:30,three:true,dealer:10,thirdFolded:true},replay:{hand:17,board:['8h','9d','8s','Ah','2h'],bet:30,three:true,pot:90,thirdFolded:true}};
 function apply(){
   document.documentElement.setAttribute('data-atlas-hand-number',String(S.hand));
@@ -39,8 +48,10 @@ function apply(){
   document.querySelector('.add-on-container').classList.toggle('hidden',!S.bet);document.getElementById('pot-total').textContent=String(S.pot??40+S.bet);
   villain.querySelector('.table-player-stack .normal-value').textContent=S.long?'12,345,678':String(1980-S.bet);
   hero.querySelector('.table-player-stack .normal-value').textContent=S.long?'9,876,543':String(2000-(S.heroBet||20));
-  villain.querySelector('a').textContent=S.long?'ThisIsAnExtremelyLongPokerNowNicknameWithoutAnySpacesAtAll':'River Test';
-  hero.querySelector('a').textContent=S.long?'Maximilian-Alexander Featherstonehaugh III':'Atlas Test';
+  rename(2,S.long?'ThisIsAnExtremelyLongPokerNowNicknameWithoutAnySpacesAtAll':'River Test');
+  rename(1,S.long?'Maximilian-Alexander Featherstonehaugh III':'Atlas Test');
+  // lost: PokerNow's page stops carrying the seats' player IDs where the bridge reads them (another change to its page).
+  for(const [seat,el] of Object.entries(players)){if(S.lost)delete el[FIBER];else el[FIBER]=fibers[seat];}
   document.querySelector('.table-warning-ctn').textContent=S.paused?'The room owner paused the game.':'';
   const labels=S.turn&&!S.folded?(S.bet?[`Call ${S.bet-(S.heroBet||0)}`,'Raise','Fold']:['Bet','Check','Fold']):[];
   document.querySelector('.action-buttons').innerHTML=labels.map(l=>`<button class="button-1 action-button ${/Fold/.test(l)?'red':'green'}">${l}</button>`).join('');

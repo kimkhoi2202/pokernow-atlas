@@ -25,11 +25,12 @@ THIRD = '"Third Seat @ t3rdPlayer"'
 
 
 def content_scripts():
-    """The isolated-world content scripts, in manifest order, with the simulated runtime
-    inserted before the adapter (the MAIN-world hand counter is replaced by a fixture attribute)."""
+    """The manifest's content scripts, the MAIN-world page bridge first, with the simulated runtime inserted
+    before the adapter. The fixture sets the hand counter attribute itself and gives each seat the React props
+    the bridge reads its player ID from."""
     manifest = json.loads((project / 'extension/manifest.json').read_text())
     scripts = next(s['js'] for s in manifest['content_scripts'] if s.get('world') != 'MAIN')
-    tags, inserted = [], False
+    tags, inserted = ['/extension/' + name for s in manifest['content_scripts'] if s.get('world') == 'MAIN' for name in s['js']], False
     for name in scripts:
         if name == 'adapter.js' and not inserted:
             tags += FIXTURE_RUNTIME
